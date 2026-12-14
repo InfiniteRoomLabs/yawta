@@ -92,6 +92,9 @@ The Phase 3 rows above are done (Phase 3 gate and fix round).
 - 2026-12-11 (Phase 3): Gradle keeps the key alias in the project's execution history and, after a failed signed build, in a daemon log in the Gradle user home; no password was found anywhere (`docs/release.md`).
 - 2026-12-14 (Phase 3 ship): repository role id 5 is the admin role (the `tag-creation` ruleset reads `current_user_can_bypass: always` for the owner's login); fact X-10 is CONFIRMED.
 
+- 2026-12-14 (Phase 3 ship): v0.1.0 was published by the release workflow (guard, gate, build, publish all green); the downloaded APK passed its checksum and `mise run release:verify` against the certificate variable. Pull request #5, a throwaway with a failing test, failed `check` and GitHub reported its merge state as BLOCKED; it was closed unmerged. The merge itself was not attempted: the session's permission check refused that command.
+- 2026-12-14 (Phase 4 premise): the three font license files were read directly (fact X-11 CONFIRMED); kotlinx.serialization 1.13.0 is the newest stable release, without advisories, built on Kotlin 2.4.10 (spec section 5 callout).
+
 ## Next action
 
 Run `/goal complete everything in @GOAL.md` to ship Phase 4 (plan-view).
