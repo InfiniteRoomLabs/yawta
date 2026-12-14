@@ -29,6 +29,12 @@ Tag test names so triage can grep them. A feature is not done until every applic
 | `edge` | boundaries: empty, one, maximum, unicode, time zones |
 | `corner` | two or more edges at once |
 
+## Device preconditions
+
+An end-to-end test sometimes has to put the device right before it can test the app, such as closing a "System UI isn't responding" dialog that a slow first boot left in the managed device's snapshot. Such a precondition lives in one shared JUnit rule under `app/src/androidTest` (`SystemDialogRule`), never inline in a test. It finds what it clicks only by a system resource name (`android:id/aerr_wait`), never by text, which differs by language and version; it never takes a destructive choice (it presses Wait, never Close app); and when what it finds is not the exact case it handles (a dialog about the app itself, a title it cannot read), it fails the test instead of clicking.
+
+In an end-to-end test that uses a Compose test rule, wait for app state through the rule (`compose.waitUntil`, `waitForIdle`), not only through UiAutomator: the rule drives recomposition only while the test waits through it, so a screen that changes after start (the plan is read on a background thread) never updates while the test polls with UiAutomator alone.
+
 ## Coverage
 
 Set a floor and enforce it in the gate (`scripts/check.sh`), not in promises. Excluding files from the measurement is a design decision: flag it in the same commit and keep the excluded set tiny (an entrypoint with one statement, not "everything hard to test").

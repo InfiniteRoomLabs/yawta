@@ -20,6 +20,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The domain import rule also fails when its scans read no domain class or source
 - Robolectric tests of the Plan and Notes screens in both themes and at font scale 2.0 on a 320 dp wide screen (native graphics, with a check that no text is clipped, itself tested against planted clipped text), of the view model over the real plan store with a fake clock, and of the navigation
 
+### Changed
+
+- The end-to-end test is E2E-01 (spec section 11): a cold start through the launcher entry shows the bundled sample plan, "Today is <weekday>", and today selected in the week strip; the sample plan banner arrives with import (Phase 5)
+- The System UI "isn't responding" precondition of the end-to-end test is one shared JUnit rule (`SystemDialogRule`), and `TESTING.md` says how a device precondition may click (a system resource name only, never text, never a destructive choice) and that an end-to-end test waits for app state through its Compose rule
+
 ## [0.1.0] - 2026-12-14
 
 The first signed release of yawta. The app is a skeleton that opens and shows its name, with no features yet; what this release delivers is the build, test, and release machinery every later release goes through. It is signed with the key every later release must also be signed with, so that each update installs over it.
