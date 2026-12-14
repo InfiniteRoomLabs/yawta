@@ -2,4 +2,6 @@
 <resources>
     <!-- The light theme's accent token (spec section 8). -->
     <color name="ic_launcher_background">#A12D66</color>
+    <!-- The bg token (spec section 8): the window behind the first frame. -->
+    <color name="window_background">#F3F1F6</color>
 </resources>

@@ -1,0 +1,47 @@
+package com.infiniteroomlabs.yawta.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import org.junit.Assert.assertEquals
+
+/** [content] with text scaled by [fontScale], as the system font size setting scales it (spec F-18). */
+@Composable
+fun FontScale(
+    fontScale: Float,
+    content: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale), content = content)
+}
+
+/**
+ * Fails when a text on screen is clipped or cut off: a line that reaches past the width the text
+ * was given, text taller than its height, or lines dropped by a line limit. `hasVisualOverflow`
+ * cannot say this: Compose lays a short line out in a paragraph as wide as the constraint and
+ * then reports the text's own, narrower size, so every short single line would count.
+ */
+fun ComposeTestRule.assertNoTextOverflows() {
+    val clipped =
+        onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult))
+            .fetchSemanticsNodes()
+            .flatMap { node ->
+                val results = mutableListOf<TextLayoutResult>()
+                val laidOut = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results) == true
+                check(laidOut) { "no text layout for node ${node.id}" }
+                results.filter { it.isClipped() }.map { "${it.layoutInput.text.text} (${it.size})" }
+            }
+    assertEquals("texts that overflow their bounds", emptyList<String>(), clipped)
+}
+
+private fun TextLayoutResult.isClipped(): Boolean {
+    val tolerance = 1f
+    val wider = (0 until lineCount).any { getLineRight(it) > size.width + tolerance || getLineLeft(it) < -tolerance }
+    val taller = multiParagraph.height > size.height + tolerance
+    return wider || taller || multiParagraph.didExceedMaxLines
+}

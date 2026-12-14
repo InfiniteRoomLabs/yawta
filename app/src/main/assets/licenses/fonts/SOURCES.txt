@@ -1,0 +1,17 @@
+Fonts bundled with yawta (app/src/main/res/font), each taken unchanged from
+its upstream repository at the commit named below. Both families are under
+the SIL Open Font License, Version 1.1; each family's license text is the
+OFL.txt in the directory of that name next to this file. A unit test
+(FontRecordTest) checks every font file against the SHA-256 recorded here.
+
+Format, one line per file: res/font file | family | upstream path | commit | SHA-256
+
+bricolage_grotesque_bold.ttf | Bricolage Grotesque | https://github.com/ateliertriay/bricolage fonts/ttf/BricolageGrotesque-Bold.ttf | 84745e5b96261ae5f8c6c856e262fe78d1d6efdd | f83cb3f1ddb91bdb02868eeddb4f817b326aef993f96fe6f8a3b40b0f31c689b
+bricolage_grotesque_extrabold.ttf | Bricolage Grotesque | https://github.com/ateliertriay/bricolage fonts/ttf/BricolageGrotesque-ExtraBold.ttf | 84745e5b96261ae5f8c6c856e262fe78d1d6efdd | 20ca28c496aef07993031176c1a02da6959682abbc4cbf73776f83e63ef80c00
+atkinson_hyperlegible_regular.ttf | Atkinson Hyperlegible | https://github.com/googlefonts/atkinson-hyperlegible fonts/ttf/AtkinsonHyperlegible-Regular.ttf | 1cb311624b2ddf88e9e37873999d165a8cd28b46 | 7fb917c89019896d0b52ee84b7cbb3304c18cb90b19a62f5e32712bd23e97669
+atkinson_hyperlegible_bold.ttf | Atkinson Hyperlegible | https://github.com/googlefonts/atkinson-hyperlegible fonts/ttf/AtkinsonHyperlegible-Bold.ttf | 1cb311624b2ddf88e9e37873999d165a8cd28b46 | 5a3b0c8cc8ca545155150b4512a1fa248298df121c50d6557e651e61fbdab92f
+
+License texts:
+
+bricolage-grotesque/OFL.txt | https://github.com/ateliertriay/bricolage OFL.txt | 84745e5b96261ae5f8c6c856e262fe78d1d6efdd | 4b5a7d8f37f5602621c8a8d7358a6a2e71317e6c231c661e15aef0275d3e07ba
+atkinson-hyperlegible/OFL.txt | https://github.com/googlefonts/atkinson-hyperlegible OFL.txt | 1cb311624b2ddf88e9e37873999d165a8cd28b46 | f32d22b3908fcad2c86a74000614ec22e6a7f66ea7e867e616026a27aebdc143
