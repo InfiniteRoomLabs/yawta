@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The end-to-end test is E2E-01 (spec section 11): a cold start through the launcher entry shows the bundled sample plan, "Today is <weekday>", and today selected in the week strip; the sample plan banner arrives with import (Phase 5)
 - The System UI "isn't responding" precondition of the end-to-end test is one shared JUnit rule (`SystemDialogRule`), and `TESTING.md` says how a device precondition may click (a system resource name only, never text, never a destructive choice) and that an end-to-end test waits for app state through its Compose rule
+- `arch`, `mise run arch:gen`, and the `arch:validate`, `arch:fmt`, and `arch:dev` tasks give LikeC4 `docs/architecture` as its workspace instead of the repository root, so a second copy of the model elsewhere in the repository (a clone under `build/`, a worktree under `.worktrees/`) no longer fails `arch` with "Specify exact project"
+- `mise run deps:metadata -- --with-device` also runs `:app:connectedDebugAndroidTest` on the device `ANDROID_SERIAL` names, when it is set, so the connected-device path of `e2e` gets its checksums recorded too
+- ktlint's line length is 120 columns, as detekt's; the build scripts were reformatted to it
+- `README.md` says what the app shows now and that the bundled fonts are under the SIL Open Font License 1.1; `CLAUDE.md` and `docs/architecture/README.md` describe the LikeC4 workspace; design spec sections 4, 5, 6, 8, 9, 10, 11, and fact X-11 record what Phase 4 built and found
 
 ## [0.1.0] - 2026-12-14
 

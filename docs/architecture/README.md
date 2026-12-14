@@ -1,6 +1,6 @@
 # Architecture
 
-The architecture of yawta is modelled as code with [LikeC4](https://likec4.dev). Sources live beside this file (`spec.c4`, `model.c4`, `views.c4`); the LikeC4 workspace is the repo root and this directory is the project (`likec4.config.json`).
+The architecture of yawta is modelled as code with [LikeC4](https://likec4.dev). Sources live beside this file (`spec.c4`, `model.c4`, `views.c4`); this directory is the project (`likec4.config.json`) and, for the gate and the `arch:*` tasks, also the LikeC4 workspace, so a second copy of the model elsewhere in the repository is never read; the `likec4` MCP server uses the repository root.
 
 ## Landscape
 
@@ -28,7 +28,7 @@ Every view is also exported to `generated/<view>.mmd`.
 - **Regenerate and commit:** `mise run arch:gen`, then commit `generated/` and this README together with the change. `mise run check` fails when they are stale.
 - **Validate and format:** `mise run arch:validate`, `mise run arch:fmt`.
 - **Browse:** `mise run arch:dev` (live reload at http://localhost:5173). The VS Code extension `likec4.likec4-vscode` (recommended in `.vscode/extensions.json`) gives inline validation, previews, and safe renames.
-- **Share:** `pnpm dlx --config.enable-global-virtual-store=false -y likec4@$LIKEC4_VERSION build -o docs/architecture/dist --base ./` for a relocatable static site (`--output-single-file` for one HTML file), `... export png -o /tmp/arch` for images (needs Playwright), `... export drawio --uncompressed` for draw.io.
+- **Share:** `pnpm dlx --config.enable-global-virtual-store=false -y likec4@$LIKEC4_VERSION build docs/architecture -o docs/architecture/dist --base ./` for a relocatable static site (`--output-single-file` for one HTML file), `... export png -o /tmp/arch` for images (needs Playwright), `... export drawio --uncompressed` for draw.io.
 
 ## Later
 

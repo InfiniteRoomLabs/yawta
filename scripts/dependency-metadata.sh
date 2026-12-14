@@ -16,7 +16,7 @@
 #
 # Every call runs without the configuration cache, which would skip the
 # dependency resolution that writes the entries.
-#USAGE flag "--with-device" help="Also run the instrumented tests on the managed device (needs hardware virtualization); the gate's e2e step resolved nothing more in Phase 3"
+#USAGE flag "--with-device" help="Also run the instrumented tests on the managed device (needs hardware virtualization), and on the connected device ANDROID_SERIAL names when it is set (that run installs the debug build there and removes the app, data included); the gate's e2e step resolved nothing more in Phase 3"
 
 set -euo pipefail
 
@@ -38,6 +38,15 @@ write --warning-mode=all -Pyawta.coverage=true --continue \
   :app:koverXmlReportDebug :app:koverHtmlReportDebug :app:koverHtmlReportDomain
 if [ "${usage_with_device:-false}" = "true" ]; then
   write --warning-mode=fail :app:api37DebugAndroidTest --rerun
+  # The gate's other e2e path (a device adb lists) resolves its own test
+  # platform artifacts. It runs only on the device ANDROID_SERIAL names, never
+  # on whatever adb happens to list: the task removes the app and its data
+  # from the device when it ends.
+  if [ -n "${ANDROID_SERIAL:-}" ]; then
+    write --warning-mode=fail :app:connectedDebugAndroidTest --rerun
+  else
+    echo "dependency-metadata: ANDROID_SERIAL is not set, so the connected-device path (:app:connectedDebugAndroidTest) was not run"
+  fi
 fi
 # Gradle writes the platform's line endings; the repository keeps LF.
 metadata=gradle/verification-metadata.xml

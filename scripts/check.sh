@@ -357,8 +357,12 @@ run_arch() {
     return 1
   fi
   local likec4="pnpm dlx --config.enable-global-virtual-store=false -y likec4@${LIKEC4_VERSION:-1.59.2}"
-  $likec4 validate
-  $likec4 format --check
+  # The workspace is docs/architecture, not the repository root: LikeC4 also
+  # reads ignored directories, so a second copy of the model anywhere else
+  # under the root (a clone under build/, a worktree) would load as a second
+  # project and fail validation ("Specify exact project").
+  $likec4 validate docs/architecture
+  $likec4 format docs/architecture --check
   # --check regenerates in place and fails if anything changed; a current
   # model leaves the tree untouched, so the dirty-tree check stays meaningful.
   scripts/arch-gen.sh --check
