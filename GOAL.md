@@ -102,7 +102,7 @@ When no approved phase remains, replace the `## Goal` block with a park block: s
 
 ### Approved roadmap
 
-The phases the user signed off on 2026-12-09 (spec section 13.1 has the full deliverables, exits, and architecture changes). This is the ceiling: the loop runs these and stops. Strike and mark `SHIPPED` as they land. "Attended" means the lead parks for the user at that point. Adding a row here requires the user's approval -- the lead may reorder these but never append a new one on its own.
+The phases the user signed off on 2026-12-09 (spec section 13.1 has the full deliverables, exits, and architecture changes), plus rows 9.1 and 9.2 and the additions to row 10, which the user approved on 2026-12-14 (spec 13.1 gets the matching callout in the Phase 4 ship commit). This is the ceiling: the loop runs these and stops. Strike and mark `SHIPPED` as they land. "Attended" means the lead parks for the user at that point. Adding a row here requires the user's approval -- the lead may reorder these but never append a new one on its own.
 
 | Phase | Branch | Implementer -> Reviewers | Effort | Notes |
 |---|---|---|---|---|
@@ -116,7 +116,9 @@ The phases the user signed off on 2026-12-09 (spec section 13.1 has the full del
 | **7 tracked-values-log** | `phase-7/tracked-values-log` | sonnet -> opus | med | Tracked fields with carry-forward, Log screen. v0.5.0. |
 | **8 timers** | `phase-8/timers` | opus -> fable | high | Timer bar, end alarm, notifications. v0.6.0. |
 | **9 reminders** | `phase-9/reminders` | opus -> fable | med | Reminder scheduling, system event receiver. v0.7.0. |
-| **10 hardening** | `phase-10/hardening` | sonnet -> opus | med | **Attended:** parks for the manual tests on the owner's phone. v1.0.0. |
+| **9.1 release-script-tests** | `phase-9.1/release-script-tests` | sonnet -> opus | low | Approved by the owner on 2026-12-14 (was a Proposed row, Phase 3 code review advisory 5 and simplification 3 and 4). Automated tests and a shell linter for `scripts/release-*.sh`, `scripts/lib/release.sh`, and `scripts/rulesets.sh` as part of the gate; with it, remove the `release:version` task and keep one Build Tools version variable in the SDK script. Patch release. |
+| **9.2 emulator-manual-tests** | `phase-9.2/emulator-manual-tests` | sonnet -> opus | low | Approved by the owner on 2026-12-14 (was a Proposed row). Automate MT-004 and MT-005 and rehearse MT-001 on the emulator, so Phase 10 needs the phone only for MT-002 and MT-003. Patch release. |
+| **10 hardening** | `phase-10/hardening` | sonnet -> opus | med | **Attended:** parks for the manual tests on the owner's phone. v1.0.0. Approved on 2026-12-14 to ride with this phase's park, both owner-only: the repository security settings that only the settings pages offer (immutable releases, secret scanning and push protection, no admin bypass on the `release` environment) and publishing the certificate SHA-256 outside the repository. The lead applies whatever of these the REST API offers and lists the rest under `## Blocked on user`. Also approved: report the template's placeholder-grep inconsistency upstream (opens an issue on the template repository; spec Appendix A). |
 | **11 history-scrub** | `phase-11/history-scrub` | opus -> fable | low | **Attended.** Always the final row. `public-readiness` audit over tree + full history + commit messages. Release tags cannot move (spec R-12), so this phase rewrites nothing unless the audit finds a leak; then the owner decides. Precondition for nothing else, since the repository is already public. |
 
 **Batch option:** none. Each phase runs in its own `/goal` run.
@@ -127,8 +129,4 @@ Follow-on work the review lanes surfaced mid-run. The lead writes rows here free
 
 | Proposed phase | Why (surfaced by) | Effort | Attended? |
 |---|---|---|---|
-| Report the template's placeholder-grep inconsistency upstream | Phase 0: spec Appendix A, "Known template inconsistency" | trivial | yes (opens an issue on another repository) |
-| Automated tests and a shell linter for the release scripts (`scripts/release-*.sh`, `scripts/lib/release.sh`, `scripts/rulesets.sh`) as a gate step | Phase 3 code review advisory 5: their failure cases were checked by hand only | low | no |
-| Automate MT-004 and MT-005 and rehearse MT-001 on the emulator, so Phase 10 needs the phone only for MT-002 and MT-003 | Owner's question on 2026-12-10 about why Phase 10 needs the phone | low | no |
-| Repository security settings: immutable releases, secret scanning and push protection, no admin bypass on the `release` environment; publish the certificate SHA-256 outside the repository | Phase 3 security advisories 3 and 8; code review advisory 10 | trivial | yes (settings pages, owner only) |
-| Optional simplifications of the release tooling (remove the `release:version` task, one Build Tools version variable in the SDK script) | Phase 3 simplification 3 and 4 | trivial | no |
+| (none) | The five rows proposed through Phase 3 were approved by the owner on 2026-12-14 and moved into *Approved roadmap* as rows 9.1 and 9.2 and as additions to row 10 | | |
