@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
+The app now shows a plan. It opens on the bundled sample plan with today's session, the week, and the plan's notes, all read-only: nothing can be ticked off yet, and your own plan cannot be imported until the next release.
+
 ### Added
 
 - The plan file reader (`domain.plan`): plan file format v1 read into a plan model, every rule of `docs/reference/plan.schema.json` and V-01 to V-09 checked, unknown properties refused at every level, and at most 20 errors reported, each with a JSON pointer and a rule id; another `schemaVersion` is refused with a message naming version 1, and a leading byte order mark is stripped. It never throws on what a file holds: a file over 262144 bytes, text that is not UTF-8, nesting deeper than 16 levels (checked before the JSON parser, which recurses), a property named twice in one object, a number of any size, a number written with more than 40 characters (refused before it is read, since a long digit string costs quadratic time), and a string with a control character or a lone surrogate are each reported as an error. `schemaVersion` is read like every other number, so text that is not a JSON number (`01`, `+1`, `1.`) is not version 1; leading zeros in an exponent do not change a number; a `step` above zero that is zero as a double is refused; an error's message quotes at most 40 characters of the file

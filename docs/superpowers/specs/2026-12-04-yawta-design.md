@@ -520,6 +520,15 @@ Approved by the owner on 2026-12-09. This table is the ceiling: the loop runs th
 | 10 | `phase-10/hardening` | sonnet -> opus | med | yes: the manual tests need the owner's phone | Accessibility pass, backup rules, About screen, user docs (install, update, write a plan file), all manual tests run | Section 1 success criteria all hold | v1.0.0 | none |
 | 11 | `phase-11/history-scrub` | opus -> fable | low | yes | `public-readiness` audit over the tree, the full history, and the commit messages. Because release tags cannot move (R-12), this phase rewrites nothing unless the audit finds a leak; then the owner decides how to proceed | Audit report clean, or the owner's decision recorded | none | none |
 
+> **STATE AS OF 2026-12-14** (owner's approval of the rows proposed through Phase 3). Two rows are added between 9 and 10, and row 10 gains three items; `GOAL.md` has the full text.
+>
+> | Phase | Branch | Implementer -> reviewers | Effort | Attended | Delivers | Release |
+> |---|---|---|---|---|---|---|
+> | 9.1 | `phase-9.1/release-script-tests` | sonnet -> opus | low | no | Automated tests and a shell linter for the release scripts as part of the gate; the `release:version` task removed; one Build Tools version variable in the SDK script | patch |
+> | 9.2 | `phase-9.2/emulator-manual-tests` | sonnet -> opus | low | no | MT-004 and MT-005 automated and MT-001 rehearsed on the emulator, so Phase 10 needs the phone only for MT-002 and MT-003 | patch |
+>
+> Row 10 also carries, at its park: the repository security settings that only the settings pages offer, publishing the certificate SHA-256 outside the repository, and the upstream report of the template's placeholder-grep inconsistency.
+>
 > **STATE AS OF 2026-12-11.** Row 3's "Attended" column is out of date. The attended part of Phase 3 was the owner creating the signing key and setting its secrets, and that was done before the phase started (section 12.5 callout of 2026-12-10), so Phase 3 does not park for it. Phases 10 and 11 remain the attended ones.
 
 ### 13.2 Process
