@@ -17,6 +17,10 @@ kotlin = "2.5.0"
 kover = "0.9.11"
 composeBom = "2026.12.00"
 activityCompose = "1.13.0"
+# The newest stable release (2026-11-11), built on Kotlin 2.4.10; no published
+# security advisory. Only the JSON runtime is used (the plan parser reads a
+# JsonElement tree), so the serialization compiler plugin is not applied.
+kotlinxSerialization = "1.13.0"
 junit = "4.13.2"
 robolectric = "4.18.1"
 # The instrumented Android framework jar Robolectric 4.18.1 runs API 37
@@ -39,6 +43,7 @@ androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "a
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
 junit = { module = "junit:junit", version.ref = "junit" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 robolectric-android-all = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectricAndroidAll" }
 # Gate tools, run as plain programs (never shipped in the APK).

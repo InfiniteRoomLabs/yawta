@@ -11,5 +11,8 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
 ktlint_code_style = ktlint_official
+# detekt's MaxLineLength is 120; ktlint_official alone allows 140 and joins
+# wrapped lines up to that, which detekt then refuses.
+max_line_length = 120
 # Composable functions are named like types (Compose API guidelines).
 ktlint_function_naming_ignore_when_annotated_with = Composable

@@ -2,4 +2,53 @@
 <resources>
     <!-- The launcher label and the title on the first screen (spec K-14). -->
     <string name="app_name" translatable="false">yawta</string>
+
+    <!-- Bottom navigation (spec F-01). -->
+    <string name="nav_plan">Plan</string>
+    <string name="nav_log">Log</string>
+    <string name="nav_notes">Notes</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Destinations that arrive in later versions. -->
+    <string name="log_placeholder">The log of past sessions arrives in a later version of the app.</string>
+    <string name="settings_placeholder">Settings arrive in a later version of the app.</string>
+
+    <!-- While the plan is read. -->
+    <string name="loading_plan">Loading the plan</string>
+
+    <!-- Today card (spec F-03). %1$s: the weekday. -->
+    <string name="today_is">Today is %1$s</string>
+    <!-- %1$s: the name of today's first item. -->
+    <string name="next_up">Next up: %1$s.</string>
+    <!-- %1$s: the weekday, %2$s: the start time, %3$s: the day type's label. -->
+    <string name="next_session">Next session: %1$s at %2$s, %3$s.</string>
+
+    <!-- Week strip (spec F-04, F-18). %1$s: the weekday, %2$s: the day type's label. -->
+    <string name="week_day">%1$s, %2$s</string>
+    <string name="week_day_today">%1$s, %2$s, today</string>
+
+    <!-- Day plan (spec F-05). -->
+    <string name="todays_plan">Today\'s plan</string>
+    <!-- %1$s: the weekday. -->
+    <string name="days_plan">%1$s\'s plan</string>
+    <!-- %1$d: items done, %2$d: items of the day (the quantity). -->
+    <plurals name="day_progress">
+        <item quantity="one">%1$d of %2$d done</item>
+        <item quantity="other">%1$d of %2$d done</item>
+    </plurals>
+    <!-- A day type without blocks. %1$s: the day type's label. -->
+    <string name="day_type_day">%1$s day</string>
+    <!-- The plan's sets choice on a block. %1$s: its label, %2$s: the chosen choice's label. -->
+    <string name="sets_option">%1$s: %2$s</string>
+    <!-- How many sets a sets item has. -->
+    <plurals name="sets_count">
+        <item quantity="one">%1$d set</item>
+        <item quantity="other">%1$d sets</item>
+    </plurals>
+
+    <!-- Notes (spec F-12). -->
+    <string name="notes_empty">This plan has no notes.</string>
+
+    <!-- Spec section 6: an unreadable plan file was set aside. -->
+    <string name="data_reset">Saved data was unreadable and has been reset</string>
 </resources>

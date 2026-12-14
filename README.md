@@ -2,7 +2,9 @@
 
 Native Android companion for a weekly workout plan: today's session, set tracking, timers, and session reminders.
 
-MIT licensed. Built by [Infinite Room Labs](https://github.com/InfiniteRoomLabs).
+MIT licensed. Built by [Infinite Room Labs](https://github.com/InfiniteRoomLabs). The bundled fonts, Bricolage Grotesque and Atkinson Hyperlegible, are under the SIL Open Font License 1.1; their license texts, upstream sources, and checksums are in [app/src/main/assets/licenses/fonts/](app/src/main/assets/licenses/fonts/).
+
+The app shows a weekly plan read-only: today, the week, each day's blocks and items, and the plan's notes, from the synthetic sample plan bundled with it ([docs/reference/sample.plan.json](docs/reference/sample.plan.json)). Importing your own plan, tracking, timers, and reminders arrive in later versions ([GOAL.md](GOAL.md) has the roadmap).
 
 ## Install / run
 

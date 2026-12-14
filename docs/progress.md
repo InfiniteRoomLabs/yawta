@@ -4,6 +4,9 @@ Living status doc. Read first, update at every phase boundary. Last updated: 202
 
 ## Current state
 
+- Phase 4 is done (v0.2.0): the app reads plan file format v1 (`domain.plan`: model, parser, validator that never throws on what a file holds), resolves the week (`domain.schedule`), and shows the bundled sample plan on a read-only Plan screen and a Notes screen, in light and dark, with Bricolage Grotesque and Atkinson Hyperlegible bundled. The plan store reads `files/plan/active.json` and falls back to the sample; nothing writes that file yet (import is Phase 5). 143 unit tests and one device test (E2E-01); `domain` coverage is 98 percent of lines and 96 percent of branches.
+- Approved on 2026-12-14 by the owner: roadmap rows 9.1 (release script tests) and 9.2 (manual tests on the emulator), and three additions to row 10 (`GOAL.md`, spec 13.1 callout).
+- CI flake seen three times on 2026-12-14: Maven Central answered HTTP 429 for Robolectric's `android-all-instrumented` jar on a runner with an empty Gradle cache; `gh run rerun <id> --failed` cleared it each time. It is not a defect of the branch.
 - Phase 3 is done: releases are cut by the pipeline. A `v*` tag on a commit of `main` starts `.github/workflows/release.yml` (guard, the gate, a signed build in the `release` environment with no cache, publish), which publishes the signed APK and its SHA-256 file as a GitHub release; `docs/release.md` is the runbook. v0.1.0 is the first release: the skeleton app, signed with the organization's release key.
 - `main` takes pull requests only. Three rulesets are applied from `.github/rulesets/` (`main`: pull request, the `check` run from GitHub Actions on an up-to-date branch, merge commits only, no force push, no deletion, no bypass; `tags`: a `v*` tag cannot be moved or deleted; `tag-creation`: only the repository admin role creates a `v*` tag). The `release` environment accepts only `v*` tags. Applied on 2026-12-14 with `mise run release:environment` and `mise run rulesets`.
 - Gradle verifies every artifact against `gradle/verification-metadata.xml` in strict mode, forced on the command line; `mise.lock` pins the mise tools; the signed build exports the signing inputs to Gradle only and deletes the keystore as soon as Gradle returns.
@@ -28,12 +31,14 @@ A shipped phase is identified by its pull request; the merge commit is the one `
 | 1 skeleton-and-gate | SHIPPED 2026-12-09 | `phase-1/skeleton-and-gate`, pull request #2 | Toolchain, Gradle skeleton, seven gate steps, CI. Reports in `docs/phases/1/reports/` |
 | 2 e2e-and-ci | SHIPPED 2026-12-10 | `phase-2/e2e-and-ci`, pull request #3 | Instrumented test, `e2e` step on a managed device, KVM in CI. Reports in `docs/phases/2/reports/` |
 | 3 release-and-enforcement | SHIPPED 2026-12-14 | `phase-3/release-and-enforcement`, pull request #4 | Signing, dependency verification, release workflow, rulesets, v0.1.0. Reports in `docs/phases/3/reports/` |
-| 4 plan-view | not started | `phase-4/plan-view` | v0.2.0 |
+| 4 plan-view | SHIPPED 2026-12-14 | `phase-4/plan-view`, pull request #6 | Plan reader and validator, week calendar, read-only Plan and Notes screens, theme and fonts, v0.2.0. Reports in `docs/phases/4/reports/` |
 | 5 plan-import | not started | `phase-5/plan-import` | v0.3.0 |
 | 6 tracking | not started | `phase-6/tracking` | v0.4.0 |
 | 7 tracked-values-log | not started | `phase-7/tracked-values-log` | v0.5.0 |
 | 8 timers | not started | `phase-8/timers` | v0.6.0 |
 | 9 reminders | not started | `phase-9/reminders` | v0.7.0 |
+| 9.1 release-script-tests | not started | `phase-9.1/release-script-tests` | Approved 2026-12-14. Patch release |
+| 9.2 emulator-manual-tests | not started | `phase-9.2/emulator-manual-tests` | Approved 2026-12-14. Patch release |
 | 10 hardening | not started | `phase-10/hardening` | Attended (manual tests on the phone). v1.0.0 |
 | 11 history-scrub | not started | `phase-11/history-scrub` | Attended. Audit only unless a leak is found |
 
@@ -57,6 +62,12 @@ Findings of the review gates that were triaged as "not in this phase". Each belo
 | Phase 4 | Add `:app:connectedDebugAndroidTest` to the `--with-device` branch of `scripts/dependency-metadata.sh` if the fix round left it out, so an empty-cache run records what the connected-device path resolves | Phase 3 QA finding 10 |
 | Phase 4 | Before any parallel batch: give `likec4 validate` the project name or move worktrees outside the repository; a second copy of the model anywhere under the root turns `arch` red | Phase 3 QA finding 11 |
 | Next bump of `jdx/mise-action` or the mise pin | Apply the seven-day release-age rule and re-read the action's inputs (`github_token`) | Phase 3 SEC advisories 9 and 10 |
+| Phase 5 | The plan store sets a refused file aside with `Files.move(..., REPLACE_EXISTING)` and no `ATOMIC_MOVE`, while the spec section 6 callout calls it "one atomic move": add the flag (keeping the `IOException` path for a directory, which `PlanStoreTest` has) or correct the callout to "one move, a rename in practice" | Phase 4 SEC advisory 6 |
+| Phase 5 | Stored and imported files: never show or log `PlanError.message` (it quotes file content, cut to 40 characters since the Phase 4 fix round); if `PlanError.path` is shown, cut it and show control and direction characters visibly; bound what import ever writes, so the only large `active.json.bad` is one made by hand. Hostile inputs for the Phase 5 lanes: a `schemaVersion` string of 200000 characters, and a property named with 100000 characters used twice | Phase 4 SEC advisories 5 and 7 |
+| Phase 5 | One Notes section is one lazy item, so a valid plan of 12 sections with 50 bulleted blocks of 30 entries each composes about 1500 texts at once when a section scrolls in; measure it on a device once import can bring such a plan, and make the blocks the lazy items if it takes seconds | Phase 4 SEC advisory 9 |
+| Phase 5 | Before import ships, decide with the owner whether `text` fields allow a line feed and a tab, and whether the `characters` rule also refuses direction controls and strings with no visible character (spec section 5, review-gate callout) | Phase 4 CR advisory 5; SEC advisory 4 (b) |
+| Phase 10 | With the backup rules: exclude `plan/active.json.bad` from cloud backup and device transfer | Phase 4 SEC advisory 7 |
+| Phase 10 | At font scale 2.0 on a 320 dp wide screen the navigation labels "Notes" and "Settings" break inside the word (nothing is clipped): `labelMedium` is 15 sp display bold for the week strip, and the navigation bar takes its labels from the same slot. A style of its own for the week strip or a smaller label, with a `YawtaApp` test at that size | Phase 4 QA finding 6; CR advisory 7 |
 
 The Phase 3 rows above are done (Phase 3 gate and fix round).
 
@@ -92,9 +103,12 @@ The Phase 3 rows above are done (Phase 3 gate and fix round).
 - 2026-12-11 (Phase 3): Gradle keeps the key alias in the project's execution history and, after a failed signed build, in a daemon log in the Gradle user home; no password was found anywhere (`docs/release.md`).
 - 2026-12-14 (Phase 3 ship): repository role id 5 is the admin role (the `tag-creation` ruleset reads `current_user_can_bypass: always` for the owner's login); fact X-10 is CONFIRMED.
 
+- 2026-12-14 (Phase 3 ship): v0.1.0 was published by the release workflow (guard, gate, build, publish all green); the downloaded APK passed its checksum and `mise run release:verify` against the certificate variable. Pull request #5, a throwaway with a failing test, failed `check` and GitHub reported its merge state as BLOCKED; it was closed unmerged. The merge itself was not attempted: the session's permission check refused that command.
+- 2026-12-14 (Phase 4 premise): the three font license files were read directly (fact X-11 CONFIRMED); kotlinx.serialization 1.13.0 is the newest stable release, without advisories, built on Kotlin 2.4.10 (spec section 5 callout).
+
 ## Next action
 
-Run `/goal complete everything in @GOAL.md` to ship Phase 4 (plan-view).
+Run `/goal complete everything in @GOAL.md` to ship Phase 5 (plan-import).
 
 ## How to resume in a fresh session
 

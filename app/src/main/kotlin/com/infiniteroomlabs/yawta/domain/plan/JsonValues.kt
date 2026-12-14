@@ -1,0 +1,181 @@
+package com.infiniteroomlabs.yawta.domain.plan
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * Reads typed values out of a JSON tree the way the plan schema
+ * (`docs/reference/plan.schema.json`) describes them. Each reader reports what
+ * is wrong to the [ErrorSink] and returns null; a null element (a member that
+ * is absent, which [members] already reported when it is required) returns
+ * null without a report. Numbers are read by [JsonNumbers].
+ */
+internal class JsonValues(
+    private val sink: ErrorSink,
+) {
+    /** The element as an object, or a `type` error. */
+    fun obj(
+        element: JsonElement?,
+        at: Pointer,
+    ): JsonObject? = sink.typed(element, at, "an object") { it as? JsonObject }
+
+    /** Reports each property of [required] that [obj] lacks and each property outside [required] and [optional]. */
+    fun members(
+        obj: JsonObject,
+        at: Pointer,
+        required: List<String>,
+        optional: List<String> = emptyList(),
+    ) {
+        required.filter { it !in obj }.forEach { sink.report(at, "required", "missing property '$it'") }
+        obj.keys
+            .filter { it !in required && it !in optional }
+            .forEach { sink.report(at.child(it), "additionalProperties", "unknown property '${excerpt(it)}'") }
+    }
+
+    /** Whether [name], a property name of a map such as `blocks`, is a slug; reports `propertyNames` if not. */
+    fun propertyName(
+        name: String,
+        at: Pointer,
+    ): Boolean {
+        val ok = SLUG.matches(name)
+        if (!ok) sink.report(at.child(name), "propertyNames", "the key must be a slug: $SLUG_RULE")
+        return ok
+    }
+
+    /** The element as an array of [minItems] to [maxItems] elements. */
+    fun array(
+        element: JsonElement?,
+        at: Pointer,
+        minItems: Int,
+        maxItems: Int,
+    ): JsonArray? {
+        val array = sink.typed(element, at, "an array") { it as? JsonArray }
+        when {
+            array == null -> Unit
+            array.size < minItems -> sink.report(at, "minItems", "needs at least $minItems entries, has ${array.size}")
+            array.size > maxItems -> sink.report(at, "maxItems", "allows at most $maxItems entries, has ${array.size}")
+        }
+        return array
+    }
+
+    /**
+     * The element as a string of [minLength] to [maxLength] characters (code points), without a
+     * control character or a lone surrogate.
+     */
+    fun string(
+        element: JsonElement?,
+        at: Pointer,
+        minLength: Int,
+        maxLength: Int,
+    ): String? {
+        val text = text(element, at)
+        val length = text?.let { it.codePointCount(0, it.length) }
+        val bad = text?.let { firstBadCharacter(it) }
+        when {
+            length == null -> Unit
+            length < minLength -> sink.report(at, "minLength", "needs at least $minLength characters, has $length")
+            length > maxLength -> sink.report(at, "maxLength", "allows at most $maxLength characters, has $length")
+            bad != null -> sink.report(at, PlanRules.CHARACTERS, "holds a control character or lone surrogate at $bad")
+        }
+        return text
+    }
+
+    /** The element as a slug ([SLUG_RULE]); a string that is not one is reported and read as null. */
+    fun slug(
+        element: JsonElement?,
+        at: Pointer,
+    ): String? {
+        val text = text(element, at)
+        if (text != null && !SLUG.matches(text)) sink.report(at, "pattern", "must be a slug: $SLUG_RULE")
+        return text?.takeIf { SLUG.matches(it) }
+    }
+
+    /** The element as a 24-hour `HH:mm` time. */
+    fun time(
+        element: JsonElement?,
+        at: Pointer,
+    ): ClockTime? {
+        val text = text(element, at)
+        val match = text?.let { TIME.matchEntire(it) }
+        if (text != null && match == null) sink.report(at, "pattern", "must be a 24-hour time such as 18:00")
+        return match?.let { ClockTime(it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
+    }
+
+    /** The element as `true` or `false`. */
+    fun boolean(
+        element: JsonElement?,
+        at: Pointer,
+    ): Boolean? =
+        sink.typed(element, at, "a boolean") {
+            literalOf(it)?.toBooleanStrictOrNull()
+        }
+
+    /** The element as one of the strings [allowed]; a string outside them is a [rule] error. */
+    fun stringIn(
+        element: JsonElement?,
+        at: Pointer,
+        allowed: List<String>,
+        rule: String = "enum",
+    ): String? {
+        val text = text(element, at)
+        if (text != null && text !in allowed) sink.report(at, rule, "must be one of ${allowed.joinToString()}")
+        return text?.takeIf { it in allowed }
+    }
+
+    /** The element as a string, or a `type` error. */
+    private fun text(
+        element: JsonElement?,
+        at: Pointer,
+    ): String? = sink.typed(element, at, "a string") { stringOf(it) }
+
+    private companion object {
+        const val SLUG_RULE = "1 to 40 lowercase letters, digits, or hyphens, not starting with a hyphen"
+        val SLUG = Regex("[a-z0-9][a-z0-9-]{0,39}")
+        val TIME = Regex("([01][0-9]|2[0-3]):([0-5][0-9])")
+
+        fun stringOf(element: JsonElement): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
+    }
+}
+
+/** The text of an unquoted primitive (a number, `true`, `false`, or another bare word), or null for anything else. */
+internal fun literalOf(element: JsonElement): String? =
+    (element as? JsonPrimitive)?.takeIf { it !is JsonNull && !it.isString }?.content
+
+/** Converts [element] with [read]; a non-null element it cannot convert is a `type` error. */
+internal fun <T : Any> ErrorSink.typed(
+    element: JsonElement?,
+    at: Pointer,
+    expected: String,
+    read: (JsonElement) -> T?,
+): T? {
+    val value = element?.let(read)
+    if (element != null && value == null) report(at, "type", "expected $expected, found ${describe(element)}")
+    return value
+}
+
+/** What kind of JSON value [element] is, for a message. */
+private fun describe(element: JsonElement): String =
+    when {
+        element is JsonNull -> "null"
+        element is JsonObject -> "an object"
+        element is JsonArray -> "an array"
+        (element as JsonPrimitive).isString -> "a string"
+        element.content == "true" || element.content == "false" -> "a boolean"
+        else -> "a number"
+    }
+
+/** The index of the first control character (Unicode category Cc) or lone surrogate in [text], or null. */
+private fun firstBadCharacter(text: String): Int? {
+    var index = 0
+    var bad: Int? = null
+    while (index < text.length && bad == null) {
+        val c = text[index]
+        val pair = c.isHighSurrogate() && text.getOrNull(index + 1)?.isLowSurrogate() == true
+        if (c.isISOControl() || (c.isSurrogate() && !pair)) bad = index
+        index += if (pair) 2 else 1
+    }
+    return bad
+}

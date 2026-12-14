@@ -34,6 +34,18 @@ class DomainImportRuleTest {
     }
 
     @Test
+    fun sad_the_domain_scans_read_classes_and_sources_so_an_empty_scan_cannot_pass() {
+        // Spec section 9 callout: from Phase 4 `domain` has code, so a scan that finds no class
+        // file or no source (a moved package, a changed output layout) must fail, not pass.
+        val classes = compiledClasses(DOMAIN_PATH).map { it.first }
+        val sources = domainSources()
+
+        assertTrue("no class read under $DOMAIN_PATH", classes.any { it.endsWith("/plan/PlanParser.class") })
+        assertTrue("no class read under $DOMAIN_PATH/schedule", classes.any { "/schedule/" in it })
+        assertTrue("no source read under $DOMAIN_PATH: $sources", sources.any { it.endsWith("/plan/PlanParser.kt") })
+    }
+
+    @Test
     fun sad_both_scans_report_the_android_types_the_ui_package_uses() {
         val classes = classViolations(UI_PATH)
         val sources = sourceViolations(UI_PATH)
@@ -51,7 +63,19 @@ class DomainImportRuleTest {
         }
 
     /** Every `android.` or `androidx.` name in a package's Kotlin and Java sources, comments included. */
-    private fun sourceViolations(packagePath: String): List<String> {
+    private fun sourceViolations(packagePath: String): List<String> =
+        sourceFiles(packagePath).flatMap { file ->
+            file.readLines().withIndex().flatMap { (index, line) ->
+                val at = "${file.invariantSeparatorsPath}:${index + 1}"
+                ANDROID_NAME.findAll(line).map { "$at: ${it.value}" }.toList()
+            }
+        }
+
+    /** The domain's source files, as paths. */
+    private fun domainSources(): List<String> = sourceFiles(DOMAIN_PATH).map { it.invariantSeparatorsPath }
+
+    /** The Kotlin and Java sources of a package under `src/main`. */
+    private fun sourceFiles(packagePath: String): List<File> {
         // Gradle runs unit tests in the module directory.
         val sources = File("src/main")
         assertTrue("main sources not found at ${sources.absolutePath}", sources.isDirectory)
@@ -59,12 +83,7 @@ class DomainImportRuleTest {
             .walkTopDown()
             .filter { it.isFile && it.extension in setOf("kt", "java") }
             .filter { "$packagePath/" in it.relativeTo(sources).invariantSeparatorsPath }
-            .flatMap { file ->
-                file.readLines().withIndex().flatMap { (index, line) ->
-                    val at = "${file.invariantSeparatorsPath}:${index + 1}"
-                    ANDROID_NAME.findAll(line).map { "$at: ${it.value}" }.toList()
-                }
-            }.toList()
+            .toList()
     }
 
     /** Every class file under a package of the app's main output. */

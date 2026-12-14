@@ -4,41 +4,34 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import com.infiniteroomlabs.yawta.R
+import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.infiniteroomlabs.yawta.YawtaApplication
+import com.infiniteroomlabs.yawta.ui.plan.PlanViewModel
+import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 
 /** The only activity: the launcher entry point that hosts the Compose UI. */
 class MainActivity : ComponentActivity() {
+    private val viewModel: PlanViewModel by viewModels {
+        PlanViewModel.factory((application as YawtaApplication).container)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { YawtaApp() }
-    }
-}
-
-/** The root of the Compose UI. For now it shows the app's name. */
-@Composable
-internal fun YawtaApp() {
-    MaterialTheme {
-        Scaffold { innerPadding ->
-            Box(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.displayMedium,
-                )
+        setContent {
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            YawtaTheme {
+                YawtaApp(state, viewModel::selectDay, viewModel::recoveredMessageShown)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Spec F-02: after the local date changed while the app was away, the week and the
+        // selection follow today.
+        viewModel.refreshToday()
     }
 }

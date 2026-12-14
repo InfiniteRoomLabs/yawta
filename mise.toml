@@ -81,11 +81,11 @@ run = "scripts/rulesets.sh"
 
 [tasks."arch:validate"]
 description = "Validate the LikeC4 model (syntax + layout drift)"
-run = "pnpm dlx --config.enable-global-virtual-store=false -y likec4@$LIKEC4_VERSION validate"
+run = "pnpm dlx --config.enable-global-virtual-store=false -y likec4@$LIKEC4_VERSION validate docs/architecture"
 
 [tasks."arch:fmt"]
 description = "Format .c4 sources in place"
-run = "pnpm dlx --config.enable-global-virtual-store=false -y likec4@$LIKEC4_VERSION format"
+run = "pnpm dlx --config.enable-global-virtual-store=false -y likec4@$LIKEC4_VERSION format docs/architecture"
 
 [tasks."arch:gen"]
 description = "Regenerate the committed Mermaid diagrams from the model"
@@ -93,4 +93,4 @@ run = "scripts/arch-gen.sh"
 
 [tasks."arch:dev"]
 description = "Live-reloading diagram browser at http://localhost:5173"
-run = "pnpm dlx --config.enable-global-virtual-store=false -y likec4@$LIKEC4_VERSION start"
+run = "pnpm dlx --config.enable-global-virtual-store=false -y likec4@$LIKEC4_VERSION start docs/architecture"

@@ -6,6 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
+The app now shows a plan. It opens on the bundled sample plan with today's session, the week, and the plan's notes, all read-only: nothing can be ticked off yet, and your own plan cannot be imported until the next release.
+
+### Added
+
+- The plan file reader (`domain.plan`): plan file format v1 read into a plan model, every rule of `docs/reference/plan.schema.json` and V-01 to V-09 checked, unknown properties refused at every level, and at most 20 errors reported, each with a JSON pointer and a rule id; another `schemaVersion` is refused with a message naming version 1, and a leading byte order mark is stripped. It never throws on what a file holds: a file over 262144 bytes, text that is not UTF-8, nesting deeper than 16 levels (checked before the JSON parser, which recurses), a property named twice in one object, a number of any size, a number written with more than 40 characters (refused before it is read, since a long digit string costs quadratic time), and a string with a control character or a lone surrogate are each reported as an error. `schemaVersion` is read like every other number, so text that is not a JSON number (`01`, `+1`, `1.`) is not version 1; leading zeros in an exponent do not change a number; a `step` above zero that is zero as a double is refused; an error's message quotes at most 40 characters of the file
+- The week calendar (`domain.schedule`): the Monday-to-Sunday week that contains a date, the plan's day type, blocks, and items on a date, the next session within seven days, and the today card's third line; today's date comes from an injected clock
+- kotlinx.serialization JSON 1.13.0 (the JSON runtime only; no compiler plugin), with its checksums in `gradle/verification-metadata.xml`
+- The bundled sample plan (`app/src/main/assets/sample.plan.json`, kept byte-identical to `docs/reference/sample.plan.json` by a test) and the plan store's read path: `files/plan/active.json` is the active plan, and without it the sample is; an unreadable or invalid file, or one on which reading or parsing fails in any other recoverable way, is moved to `active.json.bad` and the sample is shown with the one-shot message "Saved data was unreadable and has been reset"; at most one byte more than a plan may have is read
+- The Plan screen, read-only: the plan's header, the today card ("Today is <weekday>", the day's summary, and "Next up: <first item>." or the next session in the device's 12 or 24 hour format), the week strip (Monday to Sunday, today outlined, the selected day inverted, each day announced as "<weekday>, <label>", scrolling sideways instead of clipping when text is large), and the selected day's title, progress, and blocks with their items numbered from 1, dose, cue, and set count; the selected day is not stored and returns to today when the date has changed on resume. Plan text inside the app's own sentences is wrapped in a first-strong isolate, so a direction control in the plan cannot reorder the app's words; the session time falls back to a plain 12 or 24 hour form in a locale whose pattern `java.time` refuses; item and list numbers stay on one line at font scale 2.0
+- The Notes screen, read-only: every note section under a strong rule, with subheadings, paragraphs and list entries with a bold lead, numbered and bulleted lists, definitions, and footnotes
+- Bottom navigation with Plan, Log, Notes, and Settings; Log and Settings say that they arrive in a later version; back from any of them returns to Plan
+- Theme: light and dark from the design tokens of spec section 8, following the system setting, with the window background matching before the first frame and the snackbar in ink and bg; Bricolage Grotesque (bold, extra bold) and Atkinson Hyperlegible (regular, bold) bundled as font resources, taken unchanged from their upstream repositories at a recorded commit, with each family's SIL Open Font License text shipped in the APK (`assets/licenses/fonts/`) and every file's SHA-256 recorded and checked by a test; every user interface string is a resource
+- `yawta.domain` and `yawta.planStore` in the architecture model, used by `yawta.ui`; `yawta.planStore` uses `yawta.domain` to parse and validate the plan file
+- The domain import rule also fails when its scans read no domain class or source
+- Robolectric tests of the Plan and Notes screens in both themes and at font scale 2.0 on a 320 dp wide screen (native graphics, with a check that no text is clipped, itself tested against planted clipped text), of the view model over the real plan store with a fake clock, and of the navigation
+
+### Changed
+
+- The end-to-end test is E2E-01 (spec section 11): a cold start through the launcher entry shows the bundled sample plan, "Today is <weekday>", and today selected in the week strip; the sample plan banner arrives with import (Phase 5)
+- The System UI "isn't responding" precondition of the end-to-end test is one shared JUnit rule (`SystemDialogRule`), and `TESTING.md` says how a device precondition may click (a system resource name only, never text, never a destructive choice) and that an end-to-end test waits for app state through its Compose rule
+- `arch`, `mise run arch:gen`, and the `arch:validate`, `arch:fmt`, and `arch:dev` tasks give LikeC4 `docs/architecture` as its workspace instead of the repository root, so a second copy of the model elsewhere in the repository (a clone under `build/`, a worktree under `.worktrees/`) no longer fails `arch` with "Specify exact project"
+- `mise run deps:metadata -- --with-device` also runs `:app:connectedDebugAndroidTest` on the device `E2E_DEVICE_SERIAL` names, when it is set, as the gate's `e2e` step does (never on what adb's own `ANDROID_SERIAL` names), so the connected-device path of `e2e` gets its checksums recorded too
+- ktlint's line length is 120 columns, as detekt's; the build scripts were reformatted to it
+- `README.md` says what the app shows now and that the bundled fonts are under the SIL Open Font License 1.1; `CLAUDE.md` and `docs/architecture/README.md` describe the LikeC4 workspace; design spec sections 4, 5, 6, 8, 9, 10, 11, and fact X-11 record what Phase 4 built and found
+
 ## [0.1.0] - 2026-12-14
 
 The first signed release of yawta. The app is a skeleton that opens and shows its name, with no features yet; what this release delivers is the build, test, and release machinery every later release goes through. It is signed with the key every later release must also be signed with, so that each update installs over it.

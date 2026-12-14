@@ -16,7 +16,9 @@ out=docs/architecture/generated
 readme=docs/architecture/README.md
 likec4="pnpm dlx --config.enable-global-virtual-store=false -y likec4@${LIKEC4_VERSION:-1.59.2}"
 
-$likec4 gen mmd -o "$out"
+# The model's own directory is the workspace, so a second copy of the model
+# elsewhere under the repository root is never read (scripts/check.sh, arch).
+$likec4 gen mmd docs/architecture -o "$out"
 
 # LikeC4 writes the platform's line endings (CRLF on Windows). The repository
 # is LF everywhere (.gitattributes), so normalise before splicing; otherwise a
