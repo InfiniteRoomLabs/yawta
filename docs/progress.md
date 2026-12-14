@@ -106,6 +106,9 @@ The Phase 3 rows above are done (Phase 3 gate and fix round).
 - 2026-12-14 (Phase 3 ship): v0.1.0 was published by the release workflow (guard, gate, build, publish all green); the downloaded APK passed its checksum and `mise run release:verify` against the certificate variable. Pull request #5, a throwaway with a failing test, failed `check` and GitHub reported its merge state as BLOCKED; it was closed unmerged. The merge itself was not attempted: the session's permission check refused that command.
 - 2026-12-14 (Phase 4 premise): the three font license files were read directly (fact X-11 CONFIRMED); kotlinx.serialization 1.13.0 is the newest stable release, without advisories, built on Kotlin 2.4.10 (spec section 5 callout).
 
+- 2026-12-14 (Phase 4 ship): v0.2.0 was published by the release workflow on its first run; the downloaded APK passed its checksum and `mise run release:verify`. The pull request's `check` needed two re-runs for Maven Central HTTP 429 answers.
+- 2026-12-14 (Phase 5 premise): the gate is green on clean `main` at `93f5e54`. What the emulator's Files app declares for a shared `.json` file (fact X-12) is observed by the Phase 5 implementer on the managed device and recorded in the spec, since the end-to-end tests need the same setup.
+
 ## Next action
 
 Run `/goal complete everything in @GOAL.md` to ship Phase 5 (plan-import).
