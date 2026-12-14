@@ -106,6 +106,16 @@ class PlanHostileInputTest {
     }
 
     @Test
+    fun raging_a_zero_with_an_extreme_exponent_is_still_zero() {
+        val rest = planOf(parse(sample().edit("/defaultRestSeconds", rawNumber("0e999999999999"))))
+        val start = "/blocks/walk-day/items/0/track/0/start"
+        val field = planOf(parse(sample().edit(start, rawNumber("-0.000e-999999999999")))).blocks.getValue("walk-day")
+
+        assertEquals(0, rest.defaultRestSeconds)
+        assertEquals(0.0, field.items[0].track[0].start ?: -1.0, 0.0)
+    }
+
+    @Test
     fun raging_bytes_that_are_not_utf8_are_refused() {
         val cases =
             listOf(

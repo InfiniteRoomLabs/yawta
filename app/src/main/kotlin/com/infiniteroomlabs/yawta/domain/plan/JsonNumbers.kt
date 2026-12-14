@@ -75,8 +75,9 @@ internal class JsonNumbers(
 
         // The longest exponent part ("e", a sign, six digits) handed to
         // BigDecimal as written. A longer one could overflow its scale, so
-        // such a number is taken as far outside every range of the schema
-        // (or, with a negative exponent, as next to zero) instead.
+        // such a number is taken as zero when its digits are all zeros, and
+        // otherwise as far outside every range of the schema (or, with a
+        // negative exponent, as next to zero).
         const val MAX_EXPONENT_LENGTH = 8
         val HUGE: BigDecimal = BigDecimal("1e7")
         val TINY: BigDecimal = BigDecimal("1e-7")
@@ -100,7 +101,13 @@ internal class JsonNumbers(
             number: String,
             exponent: String,
         ): BigDecimal {
-            val magnitude = if (exponent.getOrNull(1) == '-') TINY else HUGE
+            val zero = number.removeSuffix(exponent).all { it == '0' || it == '.' || it == '-' }
+            val magnitude =
+                when {
+                    zero -> BigDecimal.ZERO
+                    exponent.getOrNull(1) == '-' -> TINY
+                    else -> HUGE
+                }
             return if (number.startsWith('-')) magnitude.negate() else magnitude
         }
     }
