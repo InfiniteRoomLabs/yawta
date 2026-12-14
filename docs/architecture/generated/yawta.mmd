@@ -5,5 +5,6 @@ graph TB
   User@{ icon: "fa:user", shape: rounded, label: "User" }
   subgraph Yawta["`yawta`"]
     Yawta.Ui@{ shape: rectangle, label: "UI" }
+    Yawta.Domain@{ shape: rectangle, label: "Domain" }
   end
   User -. "`uses`" .-> Yawta.Ui

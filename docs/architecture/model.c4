@@ -14,6 +14,11 @@ model {
       description 'Screens, navigation, view models'
       technology 'Kotlin, Jetpack Compose'
     }
+
+    domain = component 'Domain' {
+      description 'Plan, schedule, progress, timer, and reminder rules'
+      technology 'Kotlin, no Android imports'
+    }
   }
 
   releases = system 'GitHub Releases' {

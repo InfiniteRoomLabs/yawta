@@ -43,7 +43,9 @@ require(yawtaCommit.matches(Regex("dev|[0-9a-f]{7,40}"))) {
 val signingVariableNames =
     listOf("YAWTA_KEYSTORE_FILE", "YAWTA_KEYSTORE_PASSWORD", "YAWTA_KEY_ALIAS", "YAWTA_KEY_PASSWORD")
 val signingValues: Map<String, String?> =
-    signingVariableNames.associateWith { name -> providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() } }
+    signingVariableNames.associateWith { name ->
+        providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+    }
 val missingSigningVariables = signingValues.filterValues { it == null }.keys
 val signedBuildDemanded: Boolean =
     when (val value = providers.gradleProperty("yawta.signed").getOrElse("false")) {
@@ -202,6 +204,7 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.junit)
@@ -392,10 +395,15 @@ abstract class RemoveManifestComponents : DefaultTask() {
                 .filter { ManifestXml.android(it, "name") in components.get() }
         val missing = components.get() - found.map { ManifestXml.android(it, "name") }.toSet()
         if (missing.isNotEmpty()) {
-            throw GradleException("No longer in the merged manifest, so drop them from the removal list: ${missing.joinToString()}")
+            throw GradleException(
+                "No longer in the merged manifest, so drop them from the removal list: ${missing.joinToString()}",
+            )
         }
         found.forEach { it.parentNode.removeChild(it) }
-        TransformerFactory.newInstance().newTransformer().transform(DOMSource(document), StreamResult(updatedManifest.get().asFile))
+        TransformerFactory.newInstance().newTransformer().transform(
+            DOMSource(document),
+            StreamResult(updatedManifest.get().asFile),
+        )
     }
 }
 

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The plan file reader (`domain.plan`): plan file format v1 read into a plan model, every rule of `docs/reference/plan.schema.json` and V-01 to V-09 checked, unknown properties refused at every level, and at most 20 errors reported, each with a JSON pointer and a rule id; another `schemaVersion` is refused with a message naming version 1, and a leading byte order mark is stripped. It never throws on what a file holds: a file over 262144 bytes, text that is not UTF-8, nesting deeper than 16 levels (checked before the JSON parser, which recurses), a property named twice in one object, a number of any size, and a string with a control character or a lone surrogate are each reported as an error
+- The week calendar (`domain.schedule`): the Monday-to-Sunday week that contains a date, the plan's day type, blocks, and items on a date, the next session within seven days, and the today card's third line; today's date comes from an injected clock
+- kotlinx.serialization JSON 1.13.0 (the JSON runtime only; no compiler plugin), with its checksums in `gradle/verification-metadata.xml`
+- `yawta.domain` in the architecture model
+- The domain import rule also fails when its scans read no domain class or source
+
 ## [0.1.0] - 2026-12-14
 
 The first signed release of yawta. The app is a skeleton that opens and shows its name, with no features yet; what this release delivers is the build, test, and release machinery every later release goes through. It is signed with the key every later release must also be signed with, so that each update installs over it.
