@@ -16,6 +16,12 @@ internal object PlanFixtures {
     /** The bytes of `docs/reference/sample.plan.json` (Gradle runs unit tests in the module directory). */
     val sampleBytes: ByteArray by lazy { File("../docs/reference/sample.plan.json").readBytes() }
 
+    /** The sample plan, parsed once; a plan is immutable, so tests share it. */
+    val samplePlan: Plan by lazy { planOf(PlanParser.parse(sampleBytes)) }
+
+    /** The byte order mark in UTF-8. */
+    val BOM: ByteArray = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+
     /** The sample plan as a JSON tree. */
     fun sample(): JsonObject = Json.parseToJsonElement(sampleBytes.decodeToString()).jsonObject
 

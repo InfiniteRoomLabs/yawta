@@ -1,5 +1,7 @@
 package com.infiniteroomlabs.yawta.ui.notes
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -9,15 +11,19 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.domain.plan.Plan
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
-import com.infiniteroomlabs.yawta.domain.plan.PlanParser
+import com.infiniteroomlabs.yawta.domain.plan.edit
 import com.infiniteroomlabs.yawta.ui.ComponentActivityRegistration
 import com.infiniteroomlabs.yawta.ui.FontScale
 import com.infiniteroomlabs.yawta.ui.assertNoTextOverflows
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -38,7 +44,7 @@ class NotesScreenTest {
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(ComponentActivityRegistration()).around(compose)
 
-    private val sample = PlanFixtures.planOf(PlanParser.parse(PlanFixtures.sampleBytes))
+    private val sample = PlanFixtures.samplePlan
 
     private fun show(
         plan: Plan = sample,
@@ -125,5 +131,36 @@ class NotesScreenTest {
             compose.assertNoTextOverflows()
         }
         compose.onNodeWithText("Add a side plank to the daily mobility block.").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun edge_at_font_scale_two_a_two_digit_list_number_stays_on_one_line() {
+        // The first section's numbered list with 30 entries, the most a list may hold.
+        val entries = JsonArray((1..MAX_ENTRIES).map { buildJsonObject { put("text", "Entry $it") } })
+        val plan =
+            PlanFixtures.planOf(
+                PlanFixtures.parse(PlanFixtures.sample().edit("/notes/0/blocks/0/entries", entries)),
+            )
+        show(plan, fontScale = 2f)
+        compose.onNodeWithTag(NOTES_LIST_TAG).performScrollToIndex(0)
+
+        val lines =
+            (1..MAX_ENTRIES).associateWith { number ->
+                compose.onAllNodesWithText(number.toString()).fetchSemanticsNodes().map { lineCountOf(it) }
+            }
+        assertEquals(emptyMap<Int, List<Int>>(), lines.filterValues { it.isEmpty() || it.any { count -> count != 1 } })
+    }
+
+    /** How many lines the text of [node] is laid out on. */
+    private fun lineCountOf(node: SemanticsNode): Int {
+        val results = mutableListOf<TextLayoutResult>()
+        val laidOut = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results) == true
+        check(laidOut) { "no text layout for node ${node.id}" }
+        return results.single().lineCount
+    }
+
+    private companion object {
+        const val MAX_ENTRIES = 30
     }
 }

@@ -34,6 +34,7 @@ model {
 
   user -> yawta.ui 'uses'
   user -> releases 'downloads the APK'
-  yawta.ui -> yawta.domain 'validates the plan, resolves the week'
+  yawta.ui -> yawta.domain 'reads the plan model, resolves the week'
   yawta.ui -> yawta.planStore 'reads the active plan, sets an unreadable one aside'
+  yawta.planStore -> yawta.domain 'parses and validates the plan file'
 }

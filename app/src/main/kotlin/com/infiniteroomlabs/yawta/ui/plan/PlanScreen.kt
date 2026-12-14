@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,7 +95,7 @@ private fun TodayCard(state: PlanUiState.Ready) {
     val line =
         when (val todayLine = state.todayLine) {
             is TodayLine.NextUp -> {
-                stringResource(R.string.next_up, todayLine.item.name)
+                stringResource(R.string.next_up, isolate(todayLine.item.name))
             }
 
             is TodayLine.Upcoming -> {
@@ -104,7 +104,7 @@ private fun TodayCard(state: PlanUiState.Ready) {
                     R.string.next_session,
                     weekdayName(session.date.dayOfWeek, locale),
                     clockText(session.start, timePattern(locale), locale),
-                    session.dayType.label,
+                    isolate(session.dayType.label),
                 )
             }
 
@@ -188,7 +188,7 @@ private fun DayTypeCard(dayType: DayType) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            stringResource(R.string.day_type_day, dayType.label),
+            stringResource(R.string.day_type_day, isolate(dayType.label)),
             style = MaterialTheme.typography.titleMedium,
             color = colors.ink,
             modifier = Modifier.semantics { heading() },
@@ -219,7 +219,7 @@ private fun BlockCard(
                 // The plan's default choice; choosing another arrives with tracking (Phase 6).
                 val chosen = sets.choices.first { it.value == sets.default }
                 Text(
-                    stringResource(R.string.sets_option, sets.label, chosen.label),
+                    stringResource(R.string.sets_option, isolate(sets.label), isolate(chosen.label)),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = colors.ink,
@@ -246,7 +246,7 @@ private fun ItemRow(
             number.toString(),
             style = MaterialTheme.typography.labelMedium,
             color = colors.muted,
-            modifier = Modifier.width(28.dp),
+            modifier = Modifier.widthIn(min = 28.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             FlowRow(

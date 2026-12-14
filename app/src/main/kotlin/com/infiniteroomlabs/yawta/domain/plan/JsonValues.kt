@@ -32,7 +32,7 @@ internal class JsonValues(
         required.filter { it !in obj }.forEach { sink.report(at, "required", "missing property '$it'") }
         obj.keys
             .filter { it !in required && it !in optional }
-            .forEach { sink.report(at.child(it), "additionalProperties", "unknown property '$it'") }
+            .forEach { sink.report(at.child(it), "additionalProperties", "unknown property '${excerpt(it)}'") }
     }
 
     /** Whether [name], a property name of a map such as `blocks`, is a slug; reports `propertyNames` if not. */
@@ -71,7 +71,7 @@ internal class JsonValues(
         minLength: Int,
         maxLength: Int,
     ): String? {
-        val text = sink.typed(element, at, "a string") { stringOf(it) }
+        val text = text(element, at)
         val length = text?.let { it.codePointCount(0, it.length) }
         val bad = text?.let { firstBadCharacter(it) }
         when {
@@ -88,7 +88,7 @@ internal class JsonValues(
         element: JsonElement?,
         at: Pointer,
     ): String? {
-        val text = sink.typed(element, at, "a string") { stringOf(it) }
+        val text = text(element, at)
         if (text != null && !SLUG.matches(text)) sink.report(at, "pattern", "must be a slug: $SLUG_RULE")
         return text?.takeIf { SLUG.matches(it) }
     }
@@ -98,7 +98,7 @@ internal class JsonValues(
         element: JsonElement?,
         at: Pointer,
     ): ClockTime? {
-        val text = sink.typed(element, at, "a string") { stringOf(it) }
+        val text = text(element, at)
         val match = text?.let { TIME.matchEntire(it) }
         if (text != null && match == null) sink.report(at, "pattern", "must be a 24-hour time such as 18:00")
         return match?.let { ClockTime(it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
@@ -110,7 +110,7 @@ internal class JsonValues(
         at: Pointer,
     ): Boolean? =
         sink.typed(element, at, "a boolean") {
-            (it as? JsonPrimitive)?.takeIf { p -> p !is JsonNull && !p.isString }?.content?.toBooleanStrictOrNull()
+            literalOf(it)?.toBooleanStrictOrNull()
         }
 
     /** The element as one of the strings [allowed]; a string outside them is a [rule] error. */
@@ -120,10 +120,16 @@ internal class JsonValues(
         allowed: List<String>,
         rule: String = "enum",
     ): String? {
-        val text = sink.typed(element, at, "a string") { stringOf(it) }
+        val text = text(element, at)
         if (text != null && text !in allowed) sink.report(at, rule, "must be one of ${allowed.joinToString()}")
         return text?.takeIf { it in allowed }
     }
+
+    /** The element as a string, or a `type` error. */
+    private fun text(
+        element: JsonElement?,
+        at: Pointer,
+    ): String? = sink.typed(element, at, "a string") { stringOf(it) }
 
     private companion object {
         const val SLUG_RULE = "1 to 40 lowercase letters, digits, or hyphens, not starting with a hyphen"
@@ -133,6 +139,10 @@ internal class JsonValues(
         fun stringOf(element: JsonElement): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
     }
 }
+
+/** The text of an unquoted primitive (a number, `true`, `false`, or another bare word), or null for anything else. */
+internal fun literalOf(element: JsonElement): String? =
+    (element as? JsonPrimitive)?.takeIf { it !is JsonNull && !it.isString }?.content
 
 /** Converts [element] with [read]; a non-null element it cannot convert is a `type` error. */
 internal fun <T : Any> ErrorSink.typed(

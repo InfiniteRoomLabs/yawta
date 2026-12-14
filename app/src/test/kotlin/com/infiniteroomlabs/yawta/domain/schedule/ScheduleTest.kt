@@ -1,7 +1,6 @@
 package com.infiniteroomlabs.yawta.domain.schedule
 
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
-import com.infiniteroomlabs.yawta.domain.plan.PlanParser
 import com.infiniteroomlabs.yawta.domain.plan.Weekday
 import com.infiniteroomlabs.yawta.domain.plan.edit
 import com.infiniteroomlabs.yawta.domain.plan.str
@@ -21,7 +20,7 @@ import java.time.ZoneId
 
 /** The week calendar, day resolution, and next session (spec F-02, F-03), on fixed clocks and zones. */
 class ScheduleTest {
-    private val sample = PlanFixtures.planOf(PlanParser.parse(PlanFixtures.sampleBytes))
+    private val sample = PlanFixtures.samplePlan
 
     private fun today(
         instant: String,

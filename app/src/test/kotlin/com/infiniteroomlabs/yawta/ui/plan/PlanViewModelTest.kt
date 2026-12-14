@@ -1,7 +1,6 @@
 package com.infiniteroomlabs.yawta.ui.plan
 
 import android.content.Context
-import android.os.Looper
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
@@ -20,7 +19,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -178,16 +176,13 @@ class PlanViewModelTest {
 
     @Test
     fun happy_the_factory_builds_a_model_from_the_app_container() {
-        val factory = PlanViewModel.factory(AppContainer(context))
+        // The read runs on the given dispatcher, here on the test's thread; the app reads on
+        // Dispatchers.IO, which MainActivityTest waits through.
+        val factory = PlanViewModel.factory(AppContainer(context), Dispatchers.Unconfined)
         val model = ViewModelProvider.create(ViewModelStore(), factory)[PlanViewModel::class.java]
 
-        // The container's store reads on a background thread and its clock is the system's.
-        val deadline = System.nanoTime() + TIMEOUT_NANOS
-        while (model.state.value !is PlanUiState.Ready && System.nanoTime() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(POLL_MS)
-        }
-        assertEquals("sample-week", (model.state.value as PlanUiState.Ready).plan.id)
+        assertEquals("sample-week", model.ready().plan.id)
+        assertTrue(model.ready().isSample)
     }
 
     /** Takes every task and runs none. */
@@ -200,7 +195,5 @@ class PlanViewModelTest {
 
     private companion object {
         val WEDNESDAY: LocalDate = LocalDate.of(2026, 12, 16)
-        const val TIMEOUT_NANOS = 10_000_000_000L
-        const val POLL_MS = 10L
     }
 }

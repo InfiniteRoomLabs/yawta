@@ -10,9 +10,7 @@ import com.infiniteroomlabs.yawta.domain.plan.SchemaLimits.MAX_SETS_CHOICES
 import com.infiniteroomlabs.yawta.domain.plan.SchemaLimits.SHORT_TEXT
 import com.infiniteroomlabs.yawta.domain.plan.SchemaLimits.TEXT
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import java.math.BigDecimal
 
 /**
@@ -34,22 +32,20 @@ internal class PlanReader(
 
     /**
      * A `schemaVersion` other than 1 means a format this app does not know, so nothing else in the
-     * file is checked; a missing one is an ordinary `required` error.
+     * file is checked; a missing one is an ordinary `required` error. The version is read like
+     * every other number, so text that is not a JSON number (`01`, `+1`, `1.`) is not version 1.
      */
     private fun versionSupported(obj: JsonObject): Boolean {
         val version = obj["schemaVersion"]
-        val number =
-            (version as? JsonPrimitive)
-                ?.takeIf { it !is JsonNull && !it.isString }
-                ?.content
-                ?.toBigDecimalOrNull()
+        val number = version?.let { JsonNumbers.numberOf(it) }
         val supported = version == null || number?.compareTo(BigDecimal.ONE) == 0
         if (!supported) {
             val supportedVersion = PlanRules.SUPPORTED_SCHEMA_VERSION
             sink.report(
                 Pointer.ROOT.child("schemaVersion"),
                 PlanRules.SCHEMA_VERSION,
-                "this app reads plan files of schemaVersion $supportedVersion only; this file says $version",
+                "this app reads plan files of schemaVersion $supportedVersion only; " +
+                    "this file says ${excerpt(version.toString())}",
             )
         }
         return supported
@@ -60,15 +56,12 @@ internal class PlanReader(
         values.members(obj, root, required = REQUIRED, optional = OPTIONAL)
         val id = values.slug(obj["id"], root.child("id"))
         val name = values.string(obj["name"], root.child("name"), 1, SHORT_TEXT)
-        val tagline = obj["tagline"]?.let { values.string(it, root.child("tagline"), 1, TEXT) }
-        val summary = obj["summary"]?.let { values.string(it, root.child("summary"), 1, TEXT) }
+        val tagline = values.string(obj["tagline"], root.child("tagline"), 1, TEXT)
+        val summary = values.string(obj["summary"], root.child("summary"), 1, TEXT)
         val setsOption = obj["setsOption"]?.let { setsOption(it, root.child("setsOption")) }
         val defaultRest =
-            obj["defaultRestSeconds"]?.let {
-                numbers.integer(it, root.child("defaultRestSeconds"), 0, MAX_REST_SECONDS)
-            }
-        val lead =
-            obj["reminderLeadMinutes"]?.let { numbers.integerIn(it, root.child("reminderLeadMinutes"), LEAD_MINUTES) }
+            numbers.integer(obj["defaultRestSeconds"], root.child("defaultRestSeconds"), 0, MAX_REST_SECONDS)
+        val lead = numbers.integerIn(obj["reminderLeadMinutes"], root.child("reminderLeadMinutes"), LEAD_MINUTES)
         val week = week(obj["week"], (obj["dayTypes"] as? JsonObject)?.keys)
         val dayTypes = dayTypes(obj["dayTypes"], (obj["blocks"] as? JsonObject)?.keys)
         val blocks = BlockReader(sink, values, numbers).blocks(obj["blocks"], root.child("blocks"))
@@ -206,7 +199,7 @@ internal class PlanReader(
         val obj = values.obj(element, at) ?: return null
         values.members(obj, at, required = listOf("start"), optional = listOf("end"))
         val start = values.time(obj["start"], at.child("start"))
-        val end = obj["end"]?.let { values.time(it, at.child("end")) }
+        val end = values.time(obj["end"], at.child("end"))
         if (start != null && end != null && end <= start) {
             sink.report(at.child("end"), "V-05", "the session must end after it starts")
         }

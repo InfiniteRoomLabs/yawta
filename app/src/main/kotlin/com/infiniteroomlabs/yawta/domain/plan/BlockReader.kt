@@ -55,8 +55,8 @@ internal class BlockReader(
         val obj = values.obj(element, at) ?: return null
         values.members(obj, at, required = listOf("title", "items"), optional = listOf("meta", "showSetsOption"))
         val title = values.string(obj["title"], at.child("title"), 1, SHORT_TEXT)
-        val meta = obj["meta"]?.let { values.string(it, at.child("meta"), 1, TEXT) }
-        val showSetsOption = obj["showSetsOption"]?.let { values.boolean(it, at.child("showSetsOption")) }
+        val meta = values.string(obj["meta"], at.child("meta"), 1, TEXT)
+        val showSetsOption = values.boolean(obj["showSetsOption"], at.child("showSetsOption"))
         val itemsAt = at.child("items")
         val items =
             values.array(obj["items"], itemsAt, 1, MAX_ITEMS_PER_BLOCK)?.let { array ->
@@ -79,11 +79,10 @@ internal class BlockReader(
             Item(
                 id = id.orEmpty(),
                 name = name.orEmpty(),
-                dose = obj["dose"]?.let { values.string(it, at.child("dose"), 1, SHORT_TEXT) },
-                cue = obj["cue"]?.let { values.string(it, at.child("cue"), 1, TEXT) },
+                dose = values.string(obj["dose"], at.child("dose"), 1, SHORT_TEXT),
+                cue = values.string(obj["cue"], at.child("cue"), 1, TEXT),
                 kind = kind ?: ItemKind.CHECK,
-                restSeconds =
-                    obj["restSeconds"]?.let { numbers.integer(it, at.child("restSeconds"), 0, MAX_REST_SECONDS) },
+                restSeconds = numbers.integer(obj["restSeconds"], at.child("restSeconds"), 0, MAX_REST_SECONDS),
                 timers = obj["timers"]?.let { timers(it, at.child("timers")) }.orEmpty(),
                 track = obj["track"]?.let { track(it, at.child("track")) }.orEmpty(),
             )
@@ -140,10 +139,10 @@ internal class BlockReader(
             TrackField(
                 key = key.orEmpty(),
                 label = label.orEmpty(),
-                unit = obj["unit"]?.let { values.string(it, at.child("unit"), 1, UNIT) },
-                start = obj["start"]?.let { numbers.number(it, at.child("start"), ZERO, false, MAX_TRACK_START) },
-                step = obj["step"]?.let { numbers.number(it, at.child("step"), ZERO, true, MAX_TRACK_STEP) },
-                carry = obj["carry"]?.let { values.boolean(it, at.child("carry")) } ?: true,
+                unit = values.string(obj["unit"], at.child("unit"), 1, UNIT),
+                start = numbers.number(obj["start"], at.child("start"), ZERO, false, MAX_TRACK_START),
+                step = numbers.number(obj["step"], at.child("step"), ZERO, true, MAX_TRACK_STEP),
+                carry = values.boolean(obj["carry"], at.child("carry")) ?: true,
             )
         return field.takeIf { key != null && label != null }
     }

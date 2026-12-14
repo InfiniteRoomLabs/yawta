@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -24,7 +25,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.plan.Definition
@@ -32,7 +37,6 @@ import com.infiniteroomlabs.yawta.domain.plan.ListEntry
 import com.infiniteroomlabs.yawta.domain.plan.NoteBlock
 import com.infiniteroomlabs.yawta.domain.plan.NoteSection
 import com.infiniteroomlabs.yawta.domain.plan.Plan
-import com.infiniteroomlabs.yawta.ui.plan.withLead
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
 
 /** Test tag of the Notes screen's scrolling list. */
@@ -124,7 +128,7 @@ private fun Numbered(entries: List<ListEntry>) {
                     (index + 1).toString(),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.accent,
-                    modifier = Modifier.width(28.dp).padding(top = 3.dp),
+                    modifier = Modifier.widthIn(min = 28.dp).padding(top = 3.dp),
                 )
                 Text(withLead(entry.lead, entry.text), style = MaterialTheme.typography.bodyLarge, color = colors.ink)
             }
@@ -169,6 +173,19 @@ private fun Definitions(entries: List<Definition>) {
         }
     }
 }
+
+/** [text] led by [lead] in bold, as plan notes write paragraphs and list entries (spec F-12). */
+private fun withLead(
+    lead: String?,
+    text: String,
+): AnnotatedString =
+    buildAnnotatedString {
+        if (lead != null) {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(lead) }
+            append(' ')
+        }
+        append(text)
+    }
 
 /** The share of a definition row the term takes. */
 private const val TERM_WEIGHT = 0.35f

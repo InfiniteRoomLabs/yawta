@@ -7,7 +7,7 @@ package com.infiniteroomlabs.yawta.domain.plan
  * @property rule which rule failed: a JSON Schema keyword such as `required` or `maxLength`, one of
  *   V-01 to V-09, or one of the parser's own rules in [PlanRules].
  * @property message an English description for logs and tests. The user interface shows its own
- *   text, chosen by [rule].
+ *   text, chosen by [rule]. Text from the file appears in it only as an [excerpt].
  */
 data class PlanError(
     val path: String,
@@ -74,7 +74,30 @@ object PlanRules {
 
     /** Rule id: a string holds a control character or a lone surrogate. */
     const val CHARACTERS = "characters"
+
+    /**
+     * The most characters a number may be written with. No value the schema allows needs more,
+     * and a longer digit string costs quadratic time to read.
+     */
+    const val MAX_NUMBER_LENGTH = 40
+
+    /** Rule id: a number is written with more than [MAX_NUMBER_LENGTH] characters. */
+    const val NUMBER = "number"
 }
+
+/**
+ * [text] from a plan file as an error message quotes it: whole when it is short, otherwise its
+ * first [MAX_EXCERPT_LENGTH] characters and "...", so a message never carries much of the file.
+ */
+internal fun excerpt(text: String): String =
+    if (text.length <= MAX_EXCERPT_LENGTH) {
+        text
+    } else {
+        // Never ends on the first half of a surrogate pair.
+        text.take(MAX_EXCERPT_LENGTH).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it } + "..."
+    }
+
+private const val MAX_EXCERPT_LENGTH = 40
 
 /** A JSON pointer (RFC 6901), built one segment at a time. */
 internal class Pointer private constructor(

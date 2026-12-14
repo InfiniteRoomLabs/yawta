@@ -76,7 +76,7 @@ internal class NoteReader(
         at: Pointer,
     ): NoteBlock.Paragraph? {
         values.members(obj, at, required = listOf("type", "text"), optional = listOf("lead"))
-        val lead = obj["lead"]?.let { values.string(it, at.child("lead"), 1, TEXT) }
+        val lead = values.string(obj["lead"], at.child("lead"), 1, TEXT)
         return values.string(obj["text"], at.child("text"), 1, TEXT)?.let { NoteBlock.Paragraph(lead, it) }
     }
 
@@ -90,7 +90,7 @@ internal class NoteReader(
             val entryAt = entriesAt.child(index)
             values.obj(entry, entryAt)?.let { entryObj ->
                 values.members(entryObj, entryAt, required = listOf("text"), optional = listOf("lead"))
-                val lead = entryObj["lead"]?.let { values.string(it, entryAt.child("lead"), 1, TEXT) }
+                val lead = values.string(entryObj["lead"], entryAt.child("lead"), 1, TEXT)
                 values.string(entryObj["text"], entryAt.child("text"), 1, TEXT)?.let { ListEntry(lead, it) }
             }
         }

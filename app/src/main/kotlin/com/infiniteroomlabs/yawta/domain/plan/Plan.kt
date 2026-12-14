@@ -39,9 +39,6 @@ data class Plan(
     /** The blocks of [dayType], in the day type's order; V-02 guarantees each exists. */
     fun blocksOf(dayType: DayType): List<Block> = dayType.blockIds.map { blocks.getValue(it) }
 
-    /** The items of [dayType] in plan order: blocks in the day type's order, items in block order. */
-    fun itemsOf(dayType: DayType): List<Item> = blocksOf(dayType).flatMap { it.items }
-
     /** The number of items in the whole plan (V-07 caps it). */
     val itemCount: Int get() = blocks.values.sumOf { it.items.size }
 }

@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.infiniteroomlabs.yawta.AppContainer
-import com.infiniteroomlabs.yawta.data.ActivePlan
 import com.infiniteroomlabs.yawta.data.PlanStore
 import com.infiniteroomlabs.yawta.domain.plan.Plan
 import com.infiniteroomlabs.yawta.domain.schedule.PlanDay
@@ -54,6 +53,27 @@ sealed interface PlanUiState {
 
         /** The selected day of the plan. */
         val selectedDay: PlanDay get() = week.first { it.date == selected }
+
+        /** How a state is built. */
+        companion object {
+            /** The state of [plan] on the week of [today], showing [selected]. */
+            fun of(
+                plan: Plan,
+                isSample: Boolean,
+                today: LocalDate,
+                selected: LocalDate = today,
+                showRecoveredMessage: Boolean = false,
+            ): Ready =
+                Ready(
+                    plan = plan,
+                    isSample = isSample,
+                    today = today,
+                    week = Schedule.week(plan, today),
+                    selected = selected,
+                    todayLine = Schedule.todayLine(plan, today),
+                    showRecoveredMessage = showRecoveredMessage,
+                )
+        }
     }
 }
 
@@ -79,7 +99,8 @@ class PlanViewModel(
         viewModelScope.launch {
             val active = withContext(io) { store.read() }
             val today = Schedule.today(clock())
-            mutableState.value = ready(active, today)
+            mutableState.value =
+                PlanUiState.Ready.of(active.plan, active.isSample, today, showRecoveredMessage = active.recovered)
         }
     }
 
@@ -98,11 +119,11 @@ class PlanViewModel(
         val today = Schedule.today(clock())
         mutableState.update { state ->
             if (state is PlanUiState.Ready && state.today != today) {
-                state.copy(
-                    today = today,
-                    week = Schedule.week(state.plan, today),
-                    selected = today,
-                    todayLine = Schedule.todayLine(state.plan, today),
+                PlanUiState.Ready.of(
+                    state.plan,
+                    state.isSample,
+                    today,
+                    showRecoveredMessage = state.showRecoveredMessage,
                 )
             } else {
                 state
@@ -117,25 +138,15 @@ class PlanViewModel(
         }
     }
 
-    private fun ready(
-        active: ActivePlan,
-        today: LocalDate,
-    ) = PlanUiState.Ready(
-        plan = active.plan,
-        isSample = active.isSample,
-        today = today,
-        week = Schedule.week(active.plan, today),
-        selected = today,
-        todayLine = Schedule.todayLine(active.plan, today),
-        showRecoveredMessage = active.recovered,
-    )
-
     /** How the activity makes one. */
     companion object {
-        /** A factory that takes the plan store and the clock from [container]. */
-        fun factory(container: AppContainer): ViewModelProvider.Factory =
+        /** A factory that takes the plan store and the clock from [container] and reads on [io]. */
+        fun factory(
+            container: AppContainer,
+            io: CoroutineDispatcher = Dispatchers.IO,
+        ): ViewModelProvider.Factory =
             viewModelFactory {
-                initializer { PlanViewModel(container.planStore, container.clock) }
+                initializer { PlanViewModel(container.planStore, container.clock, io) }
             }
     }
 }

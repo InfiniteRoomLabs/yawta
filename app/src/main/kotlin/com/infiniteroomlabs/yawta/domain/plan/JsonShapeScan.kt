@@ -66,7 +66,8 @@ internal class JsonShapeScan(
         if (frame != null && frame.isObject && nextSignificant() == ':') {
             frame.name = value
             if (!frame.names.add(value)) {
-                sink.report(here(), PlanRules.DUPLICATE_KEY, "the property '$value' appears twice in one object")
+                val message = "the property '${excerpt(value)}' appears twice in one object"
+                sink.report(here(), PlanRules.DUPLICATE_KEY, message)
             }
         }
     }

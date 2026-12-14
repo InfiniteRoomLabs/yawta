@@ -2,9 +2,7 @@ package com.infiniteroomlabs.yawta.domain.plan
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
-import java.nio.charset.CodingErrorAction
 
 /**
  * Parses and validates a plan file, format version 1 (spec section 5): the
@@ -55,12 +53,7 @@ object PlanParser {
         sink: ErrorSink,
     ): String? =
         try {
-            Charsets.UTF_8
-                .newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(bytes))
-                .toString()
+            bytes.decodeToString(throwOnInvalidSequence = true)
         } catch (ignored: CharacterCodingException) {
             sink.report(Pointer.ROOT, PlanRules.ENCODING, "the file is not UTF-8 text")
             null

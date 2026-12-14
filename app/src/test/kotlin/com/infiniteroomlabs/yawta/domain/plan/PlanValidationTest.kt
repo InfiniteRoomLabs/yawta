@@ -1,6 +1,7 @@
 package com.infiniteroomlabs.yawta.domain.plan
 
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures.errorsOf
+import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures.found
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures.item
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures.parse
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures.sample
@@ -50,7 +51,7 @@ class PlanValidationTest {
     private fun assertEachReportsOnly(vararg cases: Case) {
         val failures =
             cases.mapNotNull { case ->
-                val errors = errorsOf(parse(case.input)).map { it.path to it.rule }
+                val errors = found(case.input)
                 if (errors == listOf(case.path to case.rule)) null else "${case.name}: got $errors"
             }
         assertEquals(emptyList<String>(), failures)
@@ -326,6 +327,25 @@ class PlanValidationTest {
     }
 
     @Test
+    fun sad_a_schema_version_that_is_not_a_json_number_is_refused() {
+        // The JSON library keeps such unquoted text as written; none of it is a JSON number.
+        for (literal in listOf("01", "+1", "1.", ".1e1", "001.000")) {
+            assertEquals(literal, listOf("/schemaVersion" to PlanRules.SCHEMA_VERSION), found(withVersion(literal)))
+        }
+    }
+
+    @Test
+    fun edge_a_schema_version_written_as_another_json_number_equal_to_one_is_version_one() {
+        for (literal in listOf("1", "1.0", "1e0", "10e-1")) {
+            assertEquals(literal, emptyList<Pair<String, String>>(), found(withVersion(literal)))
+        }
+    }
+
+    /** The sample plan's text with its `schemaVersion` written exactly as [literal]. */
+    private fun withVersion(literal: String): String =
+        sample().edit("/schemaVersion", str("VERSION")).toString().replace("\"VERSION\"", literal)
+
+    @Test
     fun sad_an_empty_file_or_text_that_is_not_json_is_refused() {
         val cases =
             mapOf(
@@ -343,8 +363,8 @@ class PlanValidationTest {
                 "null" to "type",
             )
         for ((text, rule) in cases) {
-            val errors = errorsOf(parse(text))
-            assertEquals("'$text': $errors", listOf("" to rule), errors.map { it.path to it.rule })
+            val errors = found(text)
+            assertEquals("'$text': $errors", listOf("" to rule), errors)
         }
     }
 
@@ -352,7 +372,7 @@ class PlanValidationTest {
     fun sad_a_plan_with_a_sets_item_and_no_sets_option_breaks_v04() {
         val plan = PlanFixtures.minimal().edit("/blocks/main/items/0/kind", str("sets"))
 
-        assertEquals(listOf("" to "V-04"), errorsOf(parse(plan)).map { it.path to it.rule })
+        assertEquals(listOf("" to "V-04"), found(plan))
     }
 
     @Test
@@ -365,7 +385,7 @@ class PlanValidationTest {
                 .edit("/blocks/walk-day", null)
                 .edit("/blocks/Walk Day", walkDay)
                 .edit("/dayTypes/walk/blocks/0", str("Walk Day"))
-        val errors = errorsOf(parse(plan)).map { it.path to it.rule }
+        val errors = found(plan)
 
         assertEquals(listOf("/dayTypes/walk/blocks/0" to "pattern", "/blocks/Walk Day" to "propertyNames"), errors)
     }

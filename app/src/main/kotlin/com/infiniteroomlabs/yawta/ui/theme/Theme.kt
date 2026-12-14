@@ -27,6 +27,9 @@ fun colorSchemeOf(
         onSurfaceVariant = tokens.muted,
         outline = tokens.line,
         outlineVariant = tokens.line,
+        // The snackbar: ink is the token for such bars (spec section 8), with bg text on it.
+        inverseSurface = tokens.ink,
+        inverseOnSurface = tokens.bg,
     )
 }
 

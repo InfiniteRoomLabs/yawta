@@ -5,6 +5,7 @@ import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures.found
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures.parse
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures.planOf
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures.sample
+import kotlinx.serialization.json.JsonElement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,6 +49,20 @@ class PlanHostileInputTest {
         val text = "{\"blocks\":{\"b\":{\"title\":\"t\",\"items\":[$items]}}}"
 
         assertEquals(listOf("" to "V-08"), found(text))
+    }
+
+    @Test
+    fun raging_eighteen_hundred_items_inside_the_size_limit_are_refused_by_the_item_count() {
+        // The sample's four blocks and 36 more of 50 items each: the most blocks a plan may have,
+        // each as full as it may be, so only V-07 is broken.
+        val crowded =
+            (1..36).fold<Int, JsonElement>(sample()) { json, b ->
+                json.edit("/blocks/hostile-$b", PlanFixtures.block((1..50).map { PlanFixtures.item("h$b-$it") }))
+            }
+        val text = crowded.toString()
+
+        assertTrue(text.length < PlanRules.MAX_BYTES)
+        assertEquals(listOf("/blocks" to "V-07"), found(text))
     }
 
     @Test
@@ -97,12 +112,65 @@ class PlanHostileInputTest {
 
     @Test
     fun raging_an_extreme_exponent_on_a_decimal_field_is_judged_by_its_sign() {
-        val step = "/blocks/walk-day/items/0/track/0/step"
-        val start = "/blocks/walk-day/items/0/track/0/start"
+        assertEquals(listOf(STEP to "maximum"), found(sample().edit(STEP, rawNumber("1e99999999"))))
+        assertEquals(listOf(START to "minimum"), found(sample().edit(START, rawNumber("-1e-99999999"))))
+        // Next to zero is zero for the app, and a step must be above zero.
+        assertEquals(listOf(STEP to "exclusiveMinimum"), found(sample().edit(STEP, rawNumber("1e-99999999"))))
+        assertEquals(0.0, trackField(rawNumber("1e-99999999"), START).start ?: -1.0, 0.0)
+    }
 
-        assertEquals(listOf(step to "maximum"), found(sample().edit(step, rawNumber("1e99999999"))))
-        assertEquals(listOf(start to "minimum"), found(sample().edit(start, rawNumber("-1e-99999999"))))
-        assertTrue(planOf(parse(sample().edit(step, rawNumber("1e-99999999")))).itemCount > 0)
+    @Test
+    fun raging_a_step_above_zero_that_is_zero_as_a_double_is_refused() {
+        // 1e-400 is above zero as a decimal and 0.0 as a double; so is any exponent of six
+        // digits or fewer below about -324, which is read as written.
+        for (literal in listOf("1e-400", "1e-324", "1e-999999", "0")) {
+            assertEquals(literal, listOf(STEP to "exclusiveMinimum"), found(sample().edit(STEP, rawNumber(literal))))
+        }
+        assertEquals(4.9e-324, trackField(rawNumber("5e-324")).step ?: -1.0, 0.0)
+    }
+
+    @Test
+    fun edge_leading_zeros_in_an_exponent_do_not_change_the_number() {
+        val itemRest = "/blocks/strength-circuit/items/2/restSeconds"
+        val restOf = { literal: String ->
+            planOf(parse(sample().edit(itemRest, rawNumber(literal))))
+                .blocks
+                .getValue("strength-circuit")
+                .items[2]
+                .restSeconds
+        }
+
+        assertEquals(0.5, trackField(rawNumber("5e-0000000001")).step ?: -1.0, 0.0)
+        assertEquals(50.0, trackField(rawNumber("5e+00000000000000001")).step ?: -1.0, 0.0)
+        assertEquals(100, planOf(parse(sample().edit(REST, rawNumber("1e+0000000002")))).defaultRestSeconds)
+        assertEquals(1, restOf("1e-00000000"))
+        assertEquals(1, restOf("10e-0000001"))
+    }
+
+    @Test
+    fun raging_a_number_written_with_very_many_digits_is_refused_before_it_is_read() {
+        // Read as written, each of these took over a second on a desktop JVM and over a minute
+        // on the managed device; B is a valid plan, so it was paid on every start.
+        val zeros = "0".repeat(250_000)
+        val a = sample().edit(REST, rawNumber("1$zeros"))
+        val b = sample().edit(REST, rawNumber("1.$zeros"))
+        val c = sample().edit("/schemaVersion", rawNumber("1.$zeros"))
+
+        assertTrue(b.toString().length < PlanRules.MAX_BYTES)
+        assertEquals(listOf(REST to PlanRules.NUMBER), found(a))
+        assertEquals(listOf(REST to PlanRules.NUMBER), found(b))
+        assertEquals(listOf(STEP to PlanRules.NUMBER), found(sample().edit(STEP, rawNumber("0.$zeros" + "1"))))
+        assertEquals(listOf("/schemaVersion" to PlanRules.SCHEMA_VERSION), found(c))
+    }
+
+    @Test
+    fun edge_a_number_of_forty_characters_is_read_and_one_of_forty_one_is_not() {
+        val forty = "60." + "0".repeat(37)
+        val fortyOne = forty + "0"
+
+        assertEquals(PlanRules.MAX_NUMBER_LENGTH, forty.length)
+        assertEquals(60, planOf(parse(sample().edit(REST, rawNumber(forty)))).defaultRestSeconds)
+        assertEquals(listOf(REST to PlanRules.NUMBER), found(sample().edit(REST, rawNumber(fortyOne))))
     }
 
     @Test
@@ -169,14 +237,65 @@ class PlanHostileInputTest {
                 "{\"a\\q\": 1}",
                 "{\"a\": \"unterminated",
                 "]]]]}}}}",
-                "{\"week\": NaN}",
-                "{\"week\": Infinity}",
-                "{\"schemaVersion\": 1, \"id\": hello}",
             )
         for (text in cases) {
             assertTrue("'$text' must be refused", errorsOf(parse(text)).isNotEmpty())
         }
     }
+
+    @Test
+    fun raging_a_bare_word_where_a_value_belongs_is_a_type_error_of_that_value() {
+        // The JSON library keeps an unquoted word as written; each reader refuses it as its own.
+        val show = "/blocks/strength-circuit/showSetsOption"
+        val cases =
+            listOf(
+                REST to "NaN",
+                REST to "Infinity",
+                "/name" to "hello",
+                show to "TRUE",
+            )
+        for ((path, word) in cases) {
+            assertEquals(word, listOf(path to "type"), found(sample().edit(path, rawNumber(word))))
+        }
+    }
+
+    @Test
+    fun raging_an_error_message_quotes_at_most_a_short_excerpt_of_the_file() {
+        val long = "x".repeat(100_000)
+        val name = "\"name\":\"Sample Week\""
+        val messages =
+            listOf(
+                sample().edit("/schemaVersion", str(long)).toString(),
+                sample().edit("/schemaVersion", rawNumber("[\"$long\"]")).toString(),
+                sample().edit("/$long", str("x")).toString(),
+                sample().toString().replaceFirst(name, "\"$long\": 1, \"$long\": 2, $name"),
+            ).map { errorsOf(parse(it)).first().message }
+
+        for (message in messages) {
+            assertTrue(message, message.length < MAX_MESSAGE && "x".repeat(30) + "..." in message)
+        }
+    }
+
+    @Test
+    fun edge_an_excerpt_is_cut_after_forty_characters_and_never_inside_a_surrogate_pair() {
+        val smile = String(Character.toChars(0x1F600))
+
+        assertEquals("a".repeat(40), excerpt("a".repeat(40)))
+        assertEquals("a".repeat(40) + "...", excerpt("a".repeat(41)))
+        assertEquals("a".repeat(39) + "...", excerpt("a".repeat(39) + smile + "b"))
+        assertEquals("a".repeat(38) + smile + "...", excerpt("a".repeat(38) + smile + "b"))
+    }
+
+    /** The track field of the walk-day block's first item with [value] at [path] (its step by default). */
+    private fun trackField(
+        value: JsonElement,
+        path: String = STEP,
+    ): TrackField =
+        planOf(parse(sample().edit(path, value)))
+            .blocks
+            .getValue("walk-day")
+            .items[0]
+            .track[0]
 
     /** The sample plan's text with its name written as [jsonText], which may hold escapes. */
     private fun withName(jsonText: String): String {
@@ -192,5 +311,11 @@ class PlanHostileInputTest {
 
     private companion object {
         const val HEX = 16
+        const val REST = "/defaultRestSeconds"
+        const val STEP = "/blocks/walk-day/items/0/track/0/step"
+        const val START = "/blocks/walk-day/items/0/track/0/start"
+
+        // Far below the size of what the file may hold.
+        const val MAX_MESSAGE = 200
     }
 }

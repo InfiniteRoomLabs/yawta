@@ -5,10 +5,11 @@ graph TB
   User@{ icon: "fa:user", shape: rounded, label: "User" }
   subgraph Yawta["`yawta`"]
     Yawta.Ui@{ shape: rectangle, label: "UI" }
-    Yawta.Domain@{ shape: rectangle, label: "Domain" }
     Yawta.PlanStore@{ shape: disk, label: "Plan store" }
+    Yawta.Domain@{ shape: rectangle, label: "Domain" }
   end
   User -. "`uses`" .-> Yawta.Ui
-  Yawta.Ui -. "`validates the plan, resolves the week`" .-> Yawta.Domain
+  Yawta.Ui -. "`reads the plan model, resolves the week`" .-> Yawta.Domain
   Yawta.Ui -. "`reads the active plan, sets an 
 unreadable one aside`" .-> Yawta.PlanStore
+  Yawta.PlanStore -. "`parses and validates the plan file`" .-> Yawta.Domain

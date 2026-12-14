@@ -75,12 +75,15 @@ fun YawtaApp(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            when {
-                state !is PlanUiState.Ready -> Loading()
-                destination == Destination.PLAN -> PlanScreen(state, onSelectDay)
-                destination == Destination.NOTES -> NotesScreen(state.plan)
-                destination == Destination.LOG -> Placeholder(R.string.log_placeholder)
-                else -> Placeholder(R.string.settings_placeholder)
+            if (state !is PlanUiState.Ready) {
+                Loading()
+            } else {
+                when (destination) {
+                    Destination.PLAN -> PlanScreen(state, onSelectDay)
+                    Destination.NOTES -> NotesScreen(state.plan)
+                    Destination.LOG -> Placeholder(R.string.log_placeholder)
+                    Destination.SETTINGS -> Placeholder(R.string.settings_placeholder)
+                }
             }
         }
     }

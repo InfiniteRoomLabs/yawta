@@ -13,8 +13,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
-import com.infiniteroomlabs.yawta.domain.plan.PlanParser
-import com.infiniteroomlabs.yawta.domain.schedule.Schedule
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 import org.junit.Assert.assertEquals
@@ -32,19 +30,11 @@ class YawtaAppTest {
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(ComponentActivityRegistration()).around(compose)
 
-    private val sample = PlanFixtures.planOf(PlanParser.parse(PlanFixtures.sampleBytes))
+    private val sample = PlanFixtures.samplePlan
     private val today = LocalDate.of(2026, 12, 16)
 
     private fun ready(recovered: Boolean = false) =
-        PlanUiState.Ready(
-            plan = sample,
-            isSample = true,
-            today = today,
-            week = Schedule.week(sample, today),
-            selected = today,
-            todayLine = Schedule.todayLine(sample, today),
-            showRecoveredMessage = recovered,
-        )
+        PlanUiState.Ready.of(sample, isSample = true, today = today, showRecoveredMessage = recovered)
 
     private var shown = 0
 

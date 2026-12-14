@@ -32,13 +32,17 @@ data class ActivePlan(
  *
  * A file that cannot be read or does not validate is moved to `active.json.bad`, replacing an
  * earlier one, and the sample is returned with [ActivePlan.recovered] set; the next read finds no
- * `active.json` and returns the sample without it, so the message shows once.
+ * `active.json` and returns the sample without it, so the message shows once. A stored file on
+ * which reading or parsing fails in any other way (an unchecked exception, or a stack overflow)
+ * is treated the same, so no file can make every start fail (spec section 6).
  *
  * @param filesDir the app's private files directory.
+ * @param parseActive parses the active file's bytes; tests plant one that fails.
  * @param sample reads the bundled sample plan's bytes.
  */
 class PlanStore(
     filesDir: File,
+    private val parseActive: (ByteArray) -> PlanParseResult = PlanParser::parse,
     private val sample: () -> ByteArray,
 ) {
     private val directory = File(filesDir, DIRECTORY)
@@ -60,7 +64,7 @@ class PlanStore(
 
     /** Reads the active plan; call it off the main thread. */
     fun read(): ActivePlan {
-        val result = if (activeFile.exists()) readActive()?.let(PlanParser::parse) else null
+        val result = if (activeFile.exists()) parseStored() else null
         return when {
             result is PlanParseResult.Valid -> {
                 ActivePlan(result.plan, isSample = false, recovered = false)
@@ -76,6 +80,22 @@ class PlanStore(
             }
         }
     }
+
+    /**
+     * The active file read and parsed, or null when that fails in any way. The parser reports every
+     * flaw of a file as an error and is not known to throw; this is the trust boundary's belt for
+     * a failure nobody planted a test for. An unchecked exception or a stack overflow leaves the
+     * process sound, so the file is set aside like an invalid one; any other error (out of memory,
+     * a linkage error) is not caught.
+     */
+    private fun parseStored(): PlanParseResult? =
+        try {
+            readActive()?.let(parseActive)
+        } catch (ignored: RuntimeException) {
+            null
+        } catch (ignored: StackOverflowError) {
+            null
+        }
 
     /**
      * The active file's bytes, at most one more than a plan may have (enough for the parser to

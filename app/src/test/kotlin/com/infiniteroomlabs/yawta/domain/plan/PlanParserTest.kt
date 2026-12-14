@@ -1,5 +1,6 @@
 package com.infiniteroomlabs.yawta.domain.plan
 
+import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures.BOM
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures.found
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures.item
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures.minimal
@@ -19,7 +20,7 @@ import org.junit.Test
 
 /** Valid plan files and the limits they may reach (spec section 5, Appendix B "happy", "edge", "corner"). */
 class PlanParserTest {
-    private val plan = planOf(PlanParser.parse(PlanFixtures.sampleBytes))
+    private val plan = PlanFixtures.samplePlan
 
     @Test
     fun happy_the_sample_plan_parses_and_validates() {
@@ -92,8 +93,9 @@ class PlanParserTest {
         assertEquals("Lift", monday.label)
         val titles = listOf("Strength circuit", "Walk after strength", "Daily mobility")
         assertEquals(titles, plan.blocksOf(monday).map { it.title })
-        assertEquals(items + listOf("plank", "cat-cow", "hip-flexor-stretch"), plan.itemsOf(monday).map { it.id })
-        assertEquals(emptyList<Item>(), plan.itemsOf(plan.dayTypeOn(Weekday.SUNDAY)))
+        val mondayItems = plan.blocksOf(monday).flatMap { it.items }
+        assertEquals(items + listOf("plank", "cat-cow", "hip-flexor-stretch"), mondayItems.map { it.id })
+        assertEquals(emptyList<Block>(), plan.blocksOf(plan.dayTypeOn(Weekday.SUNDAY)))
     }
 
     @Test
@@ -326,9 +328,4 @@ class PlanParserTest {
             put("start", start)
             if (end != null) put("end", end)
         }
-
-    private companion object {
-        // The byte order mark in UTF-8.
-        val BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
-    }
 }

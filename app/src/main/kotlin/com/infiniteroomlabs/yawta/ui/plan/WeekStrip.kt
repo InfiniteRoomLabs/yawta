@@ -73,7 +73,7 @@ private fun DayButton(
     val locale = currentLocale()
     val name = weekdayName(day.date.dayOfWeek, locale)
     val description =
-        stringResource(if (isToday) R.string.week_day_today else R.string.week_day, name, day.dayType.label)
+        stringResource(if (isToday) R.string.week_day_today else R.string.week_day, name, isolate(day.dayType.label))
     val border =
         when {
             isSelected -> colors.ink

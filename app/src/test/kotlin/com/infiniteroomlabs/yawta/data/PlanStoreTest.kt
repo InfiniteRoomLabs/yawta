@@ -1,6 +1,7 @@
 package com.infiniteroomlabs.yawta.data
 
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
+import com.infiniteroomlabs.yawta.domain.plan.PlanParseResult
 import com.infiniteroomlabs.yawta.domain.plan.PlanRules
 import com.infiniteroomlabs.yawta.domain.plan.edit
 import com.infiniteroomlabs.yawta.domain.plan.str
@@ -27,6 +28,10 @@ class PlanStoreTest {
             .encodeToByteArray()
 
     private fun store(): PlanStore = PlanStore(folder.root) { PlanFixtures.sampleBytes }
+
+    /** A store whose active file is parsed by [parse]; the sample is parsed as always. */
+    private fun storeParsing(parse: (ByteArray) -> PlanParseResult): PlanStore =
+        PlanStore(folder.root, parse) { PlanFixtures.sampleBytes }
 
     private fun PlanStore.writeActive(bytes: ByteArray) {
         activeFile.parentFile?.mkdirs()
@@ -96,7 +101,7 @@ class PlanStoreTest {
     @Test
     fun edge_a_byte_order_mark_before_a_valid_plan_is_accepted() {
         val store = store()
-        store.writeActive(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + imported)
+        store.writeActive(PlanFixtures.BOM + imported)
 
         assertEquals("imported-plan", store.read().plan.id)
     }
@@ -149,6 +154,42 @@ class PlanStoreTest {
         // message, each time, instead of the app failing.
         assertTrue(first.isSample && first.recovered)
         assertTrue(second.isSample && second.recovered)
+    }
+
+    @Test
+    fun raging_a_parser_that_throws_on_the_stored_file_falls_back_and_sets_the_file_aside() {
+        val store = storeParsing { throw IllegalStateException("planted") }
+        store.writeActive(imported)
+
+        val first = store.read()
+
+        assertEquals("sample-week", first.plan.id)
+        assertTrue(first.isSample && first.recovered)
+        assertFalse(store.activeFile.exists())
+        assertArrayEquals(imported, store.badFile.readBytes())
+        assertFalse("the message shows once", store.read().recovered)
+    }
+
+    @Test
+    fun raging_a_stack_overflow_while_parsing_the_stored_file_falls_back_to_the_sample() {
+        val store = storeParsing { throw StackOverflowError("planted") }
+        store.writeActive(imported)
+
+        val active = store.read()
+
+        assertTrue(active.isSample && active.recovered)
+        assertArrayEquals(imported, store.badFile.readBytes())
+    }
+
+    @Test
+    fun corner_an_error_the_process_cannot_recover_from_is_not_swallowed() {
+        val store = storeParsing { throw OutOfMemoryError("planted") }
+        store.writeActive(imported)
+
+        val error = runCatching { store.read() }.exceptionOrNull()
+
+        assertTrue("got $error", error is OutOfMemoryError)
+        assertArrayEquals("nothing is set aside", imported, store.activeFile.readBytes())
     }
 
     @Test
