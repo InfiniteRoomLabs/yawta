@@ -47,6 +47,38 @@ run = "scripts/android-sdk.sh"
 description = "Public-repo hygiene check on the staged index; `mise run redact -- --range main..<branch>` for a branch"
 run = "scripts/redaction-check.sh"
 
+[tasks."deps:metadata"]
+description = "Add the SHA-256 of every artifact the gate resolves to gradle/verification-metadata.xml (after a version bump); review the diff"
+run = "scripts/dependency-metadata.sh"
+
+[tasks."changelog:section"]
+description = "Print the body of one version's CHANGELOG.md section: `mise run changelog:section -- 0.1.0`; fails when it is missing or empty"
+run = "scripts/changelog-section.sh"
+
+[tasks."release:version"]
+description = "Print the version name and version code a release tag gives: `mise run release:version -- v0.1.0`"
+run = "scripts/release-version.sh"
+
+[tasks."release:guard"]
+description = "The release guard: tag format, on main, newer than every release, changelog section, nothing under [Unreleased]; prints version_name, version_code, commit"
+run = "scripts/release-guard.sh"
+
+[tasks."release:build"]
+description = "Build, verify, and name the signed release APK: `fnox exec -- mise run release:build -- v0.1.0` (inputs in docs/release.md)"
+run = "scripts/release-build.sh"
+
+[tasks."release:verify"]
+description = "Verify an APK's signature and compare its certificate SHA-256: `mise run release:verify -- <apk> --expected <digest>`"
+run = "scripts/release-verify.sh"
+
+[tasks."release:environment"]
+description = "Restrict the release environment to v* tags through gh api (admin); `-- --dry-run` changes nothing"
+run = "scripts/release-environment.sh"
+
+[tasks.rulesets]
+description = "Apply .github/rulesets/*.json from a clean tree and the merge settings through gh api (admin); `-- --dry-run` changes nothing"
+run = "scripts/rulesets.sh"
+
 [tasks."arch:validate"]
 description = "Validate the LikeC4 model (syntax + layout drift)"
 run = "pnpm dlx --config.enable-global-virtual-store=false -y likec4@$LIKEC4_VERSION validate"

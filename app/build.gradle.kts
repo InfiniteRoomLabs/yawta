@@ -35,17 +35,33 @@ require(yawtaCommit.matches(Regex("dev|[0-9a-f]{7,40}"))) {
 }
 
 // Signing inputs (spec section 10): environment variables only, never
-// printed. All four or none; with none the release APK is built unsigned so
-// the gate still exercises the minified build.
+// printed. An empty or blank value counts as not set. All four or none; with
+// none the release APK is built unsigned so the gate still exercises the
+// minified build. -Pyawta.signed=true, which the release build passes
+// (scripts/release-build.sh), demands all four: an input that is missing or
+// empty then fails the build instead of producing an unsigned APK.
 val signingVariableNames =
     listOf("YAWTA_KEYSTORE_FILE", "YAWTA_KEYSTORE_PASSWORD", "YAWTA_KEY_ALIAS", "YAWTA_KEY_PASSWORD")
 val signingValues: Map<String, String?> =
-    signingVariableNames.associateWith { name -> providers.environmentVariable(name).orNull?.takeIf { it.isNotEmpty() } }
+    signingVariableNames.associateWith { name -> providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() } }
 val missingSigningVariables = signingValues.filterValues { it == null }.keys
+val signedBuildDemanded: Boolean =
+    when (val value = providers.gradleProperty("yawta.signed").getOrElse("false")) {
+        "true" -> true
+        "false" -> false
+        else -> throw GradleException("yawta.signed must be 'true' or 'false', got '$value'")
+    }
+require(!signedBuildDemanded || missingSigningVariables.isEmpty()) {
+    "yawta.signed=true needs every one of ${signingVariableNames.joinToString()}; empty or not set: ${missingSigningVariables.joinToString()}"
+}
 require(missingSigningVariables.isEmpty() || missingSigningVariables.size == signingVariableNames.size) {
-    "Release signing needs all of ${signingVariableNames.joinToString()}; not set: ${missingSigningVariables.joinToString()}"
+    "Release signing needs all of ${signingVariableNames.joinToString()}; empty or not set: ${missingSigningVariables.joinToString()}"
 }
 val releaseSigned = missingSigningVariables.isEmpty()
+val releaseKeystore: File? = signingValues.getValue("YAWTA_KEYSTORE_FILE")?.let { file(it) }
+require(releaseKeystore == null || releaseKeystore.isFile) {
+    "YAWTA_KEYSTORE_FILE names no file: $releaseKeystore"
+}
 
 android {
     namespace = "com.infiniteroomlabs.yawta"
@@ -69,12 +85,21 @@ android {
     signingConfigs {
         if (releaseSigned) {
             create("release") {
-                storeFile = file(signingValues.getValue("YAWTA_KEYSTORE_FILE")!!)
+                storeFile = releaseKeystore
+                // The release key is a PKCS12 keystore (spec section 12.5).
+                storeType = "pkcs12"
                 storePassword = signingValues.getValue("YAWTA_KEYSTORE_PASSWORD")
                 keyAlias = signingValues.getValue("YAWTA_KEY_ALIAS")
                 keyPassword = signingValues.getValue("YAWTA_KEY_PASSWORD")
             }
         }
+    }
+
+    // No dependency metadata in the APK's signing block: it is encrypted for
+    // Google Play, which this app is not distributed through (spec C-4).
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     buildTypes {

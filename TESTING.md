@@ -35,4 +35,10 @@ Set a floor and enforce it in the gate (`scripts/check.sh`), not in promises. Ex
 
 ## Manual tests
 
-Live checks the suite must never run are manual tests in `app/src/test/manual/` (the directory the automated tests use), one `MT-<nnn>-<slug>.md` beside its `.results` log, in the agent-ops `manual-test` format: one tool call per step, a `jq -e` or exact-shape expected result, a declared read budget, placeholders resolved from the gitignored `mise.local.toml`. They run at release (release-prep Step 4a) and a FAIL refuses the tag. Each names what blocks its automation; the count of active files is tracked debt. Active: none yet.
+Live checks the suite must never run are manual tests in `app/src/test/manual/` (the directory the automated tests use), one `MT-<nnn>-<slug>.md` beside its `.results` log, in the agent-ops `manual-test` format: one tool call per step, a `jq -e` or exact-shape expected result, a declared read budget, placeholders resolved from the gitignored `mise.local.toml`. They run at release (release-prep Step 4a), and a FAIL of a manual test that can run before publication refuses the tag. Each names what blocks its automation; the count of active files is tracked debt. Active: MT-001 (`MT-001-update-keeps-data.md`: a release installs over the previous one on a real phone and the app's data is intact).
+
+MT-001 cannot run before publication: it needs two published releases and the owner's phone, so it is first runnable once v0.2.0 is published, and it tests a release that already has its tag. So, settled here for every release before Phase 10:
+
+- The owner runs it on the phone, at will after any release, and at the latest in Phase 10 (spec section 13.1), which parks for the manual tests.
+- Until Phase 10, an empty `.results` file, or a last line about an older version, does not stop a tag. The `.results` file stays empty until the first run.
+- A last line with `result=FAIL` is fixed by the next patch release, never by refusing or moving a tag; a `result=PASS` line for that patch must follow before any further minor release is tagged, so the lead parks under `## Blocked on user` in `GOAL.md` for that run instead of tagging.

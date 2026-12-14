@@ -18,6 +18,8 @@ Native Android companion for a weekly workout plan: today's session, set trackin
 - The GOAL treadmill is driven by Claude Code's `/goal` Stop hook and the agent-ops `agency` plugin's hooks (changelog guard, version guard). Those are Claude-Code-only. You do not get them, so enforce the same rules by hand: conventional scoped commits, `CHANGELOG.md` updated on every `main` commit, never `--no-verify`.
 - The `likec4` MCP server in `.mcp.json` is Claude-Code-only. Read `docs/architecture/*.c4` directly and use the CLI for everything else: `mise run arch:validate`, `mise run arch:gen`, `mise run arch:dev`. The rule is the same as for Claude: a structural change to the code updates the model in the same commit, and `mise run check` fails if the committed diagrams in `docs/architecture/generated/` are stale.
 - Secrets come from `fnox exec -- <cmd>`; never read, echo, or log a value.
+- Releases: the signing key and the `release` environment's secrets are the owner's. Never run a signed build with the real key, read a keystore, or print a variable whose name starts with `YAWTA_`; `docs/release.md` is the runbook, and a `v*` tag is never moved or deleted.
+- `main` takes changes only through pull requests (rulesets in `.github/rulesets/`); a new script under `scripts/` needs the executable bit (`git update-index --chmod=+x`) or Linux CI stops with exit code 126.
 
 ## The gate
 

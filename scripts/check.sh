@@ -10,11 +10,13 @@ step="${usage_step:-all}"
 # The gate (spec section 10). Every step is also runnable alone:
 # `mise run check -- <step>`. Gradle runs only through the committed wrapper.
 
-# --warning-mode=fail on the command line outranks any gradle.properties, the
-# one in the Gradle user home included, so no machine can relax it. Only the
-# `cover` step passes another mode (see run_cover).
+# --warning-mode=fail and --dependency-verification strict on the command line
+# outrank any gradle.properties, the one in the Gradle user home included, so
+# no machine can relax them (a `lenient` verification mode there would turn a
+# changed checksum into a log line). Only the `cover` step passes another
+# warning mode (see run_cover); every Gradle call passes strict verification.
 gradle() {
-  ./gradlew --console=plain --warning-mode=fail "$@" || {
+  ./gradlew --console=plain --warning-mode=fail --dependency-verification strict "$@" || {
     local status=$?
     forget_configuration
     return "$status"
@@ -165,7 +167,7 @@ run_cover() {
   # still fails the step below. The output goes to a file, not a pipe: a
   # Gradle daemon started here would hold a pipe open and hang the gate.
   # --continue: check both floors and write the reports even when one fails.
-  ./gradlew --console=plain --warning-mode=all -Pyawta.coverage=true --continue \
+  ./gradlew --console=plain --warning-mode=all --dependency-verification strict -Pyawta.coverage=true --continue \
     :app:koverVerifyDebug :app:koverVerifyDomain \
     :app:koverLogDebug :app:koverLogDomain \
     :app:koverXmlReportDebug :app:koverHtmlReportDebug :app:koverHtmlReportDomain \
@@ -282,6 +284,9 @@ e2e_app_id=com.infiniteroomlabs.yawta
 run_e2e() {
   echo "== e2e =="
   local sdk adb listing listed serial state accel serials="" why
+  # The serials E2E_DEVICE_SERIAL names, without white space.
+  local wanted="${E2E_DEVICE_SERIAL:-}"
+  wanted="${wanted//[[:space:]]/}"
   [ -n "${ANDROID_HOME:-}" ] || {
     echo "e2e: ANDROID_HOME is not set; run the gate as 'mise run check'"
     return 1
@@ -305,7 +310,7 @@ run_e2e() {
     [ -n "$serial" ] || continue
     if [ "$state" != device ]; then
       echo "e2e: not using $serial: adb reports it as '$state'."
-    elif [[ ",${E2E_DEVICE_SERIAL:-}," == *",$serial,"* ]]; then
+    elif [[ ",$wanted," == *",$serial,"* ]]; then
       serials="${serials:+$serials,}$serial"
     elif [ "$("$adb" -s "$serial" shell getprop ro.kernel.qemu </dev/null | tr -d '\r' || true)" != 1 ]; then
       echo "e2e: not using $serial: it is not an emulator. Name it in E2E_DEVICE_SERIAL to run on it; the run installs the debug build and removes the app, data included, when it ends."
@@ -315,6 +320,20 @@ run_e2e() {
       serials="${serials:+$serials,}$serial"
     fi
   done <<<"$listed"
+  # A serial named in E2E_DEVICE_SERIAL that adb does not list as a usable
+  # device fails the step: falling through to another device or the managed
+  # one would run the tests somewhere the caller did not ask for.
+  local named missing=""
+  IFS=, read -r -a named <<<"$wanted"
+  for serial in ${named[@]+"${named[@]}"}; do
+    [ -n "$serial" ] || continue
+    [[ ",$serials," == *",$serial,"* ]] || missing="${missing:+$missing, }$serial"
+  done
+  if [ -n "$missing" ]; then
+    echo "e2e: E2E_DEVICE_SERIAL names $missing, which adb does not list as a usable device. adb lists: ${listed:-nothing}"
+    echo "e2e: connect the device, or correct or unset E2E_DEVICE_SERIAL; this step fails rather than runs elsewhere."
+    return 1
+  fi
   if [ -n "$serials" ]; then
     echo "e2e: on the device(s) $serials (passed to Gradle as ANDROID_SERIAL)"
     ANDROID_SERIAL="$serials" e2e_test :app:connectedDebugAndroidTest

@@ -16,5 +16,12 @@ model {
     }
   }
 
+  releases = system 'GitHub Releases' {
+    #external
+    description 'Signed APK distribution'
+    technology 'GitHub Releases'
+  }
+
   user -> yawta.ui 'uses'
+  user -> releases 'downloads the APK'
 }

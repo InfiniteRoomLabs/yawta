@@ -4,4 +4,6 @@ title: "Landscape"
 graph LR
   User@{ icon: "fa:user", shape: rounded, label: "User" }
   Yawta@{ shape: rectangle, label: "yawta" }
+  Releases@{ shape: rectangle, label: "GitHub Releases" }
   User -. "`uses`" .-> Yawta
+  User -. "`downloads the APK`" .-> Releases

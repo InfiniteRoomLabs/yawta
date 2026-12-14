@@ -16,11 +16,18 @@
 # 4. Platform, build tools, platform tools, the emulator, and one system image:
 #    `android sdk install` at exact versions. Every CLI call passes --sdk (the
 #    CLI otherwise defaults to an SDK elsewhere on the machine) and
-#    --no-metrics (no usage reporting). The repository index publishes only a
-#    SHA-1 for each package archive, no SHA-256, and the CLI downloads and
-#    unpacks the archive itself, so these packages are pinned by exact version
-#    and checked by the version they report once installed, not by a digest
-#    this script could compare (spec section 10).
+#    --no-metrics (no usage reporting). The pinned Android CLI downloads and
+#    unpacks each package archive itself, so this script does not see the
+#    archives; it pins each package by exact version and checks the version it
+#    reports once installed. The repository index does list each archive's URL
+#    and SHA-1 (no SHA-256), so this script could fetch and check the archives
+#    itself; spec section 10 records why it does not.
+# 5. apksigner: the one Build Tools file the release workflow runs on a signed
+#    APK (lib/apksigner.jar, started with the pinned JDK, not through the
+#    wrapper script) is checked against the SHA-256 pinned below on every run,
+#    after any install. The jar is identical in the Linux and Windows archives.
+#    --no-emulator leaves out the emulator and the system image, which only the
+#    `e2e` gate step needs (the release build installs without them).
 #
 # Every step checks what is installed first, from local files only, so a
 # second run changes nothing and needs no network.
@@ -31,8 +38,13 @@
 #   compare `sha1sum`, then pin its `sha256sum` for each operating system;
 # - Android CLI: https://dl.google.com/android/cli/<version>/<platform>/ holds
 #   the binary, METADATA, and a .sha256; compare, then pin;
-# - packages: `android sdk list --all --all-versions <pattern>`.
+# - packages: `android sdk list --all --all-versions <pattern>`;
+# - Build Tools: also re-pin apksigner_sha256. Read the build-tools archive
+#   URLs and SHA-1s for Linux and Windows in repository2-3.xml, download both,
+#   compare `sha1sum`, and pin the `sha256sum` of lib/apksigner.jar (under the
+#   archive's top directory), which must be the same in both.
 #USAGE flag "--accept-licenses" help="Accept the Android SDK license terms for this install (the owner accepted them, spec K-19)"
+#USAGE flag "--no-emulator" help="Leave out the emulator and the system image, which only the e2e gate step needs"
 
 set -euo pipefail
 
@@ -47,18 +59,31 @@ android_cli_sha256_windows=ab6e6a17a700c377561d0e34ddfd14703ce12edc9434224033bfd
 
 # <package path>@<version>. The platform matches compileSdk in
 # app/build.gradle.kts (release 37, minor API level 2); its version is the
-# package revision. The emulator and the system image are what the `e2e` gate
-# step's Gradle managed device runs on (testOptions.managedDevices in
-# app/build.gradle.kts, which must name the same image): the stable emulator,
-# and the API 37 image without Google services, which needs emulator 37.2.11
-# or later.
-sdk_packages=(
+# package revision. The Build Tools match buildToolsVersion there and
+# release_build_tools_version in scripts/lib/release.sh.
+build_packages=(
   "platforms/android-37.2@2"
   "build-tools/37.0.0@37.0.0"
   "platform-tools@37.0.3"
+)
+# What the `e2e` gate step's Gradle managed device runs on
+# (testOptions.managedDevices in app/build.gradle.kts, which must name the
+# same image): the stable emulator, and the API 37 image without Google
+# services, which needs emulator 37.2.11 or later.
+device_packages=(
   "emulator@37.3.10"
   "system-images/android-37.0/default/x86_64@6"
 )
+
+# lib/apksigner.jar of build-tools 37.0.0 (build-tools_r37_linux.zip and
+# build-tools_r37_windows.zip, each checked against the SHA-1 the index lists).
+apksigner_jar="build-tools/37.0.0/lib/apksigner.jar"
+apksigner_sha256=2defad215d7ff52968a409cde528cdaef7918b115e276b8e3378ca7a178e4180
+
+sdk_packages=("${build_packages[@]}")
+if [ "${usage_no_emulator:-false}" != "true" ]; then
+  sdk_packages+=("${device_packages[@]}")
+fi
 
 die() {
   echo "android-sdk: $*" >&2
@@ -146,6 +171,15 @@ package_installed() {
   [ "$(installed_version "${1%@*}")" = "${1#*@}" ]
 }
 
+# Fails unless the installed apksigner jar has the pinned SHA-256.
+check_apksigner() {
+  local jar="$sdk_root/$apksigner_jar" actual
+  [ -f "$jar" ] || die "$apksigner_jar is missing although build-tools reports its pinned version; remove $ANDROID_HOME/build-tools and run 'mise run sdk -- --accept-licenses'"
+  actual="$(sha256_of "$jar")"
+  [ "$actual" = "$apksigner_sha256" ] ||
+    die "$apksigner_jar does not have the pinned SHA-256: expected $apksigner_sha256, got $actual; remove $ANDROID_HOME/build-tools and install again"
+}
+
 install_cmdline_tools() {
   local archive staging
   archive="$(fetch_verified "https://dl.google.com/android/repository/$cmdline_tools_archive" "$cmdline_tools_sha256")"
@@ -175,7 +209,8 @@ done
 todo+=(${missing_packages[@]+"${missing_packages[@]}"})
 
 if [ "${#todo[@]}" -eq 0 ]; then
-  echo "android-sdk: everything is at the pinned versions in $ANDROID_HOME"
+  check_apksigner
+  echo "android-sdk: everything is at the pinned versions in $ANDROID_HOME (apksigner checked by SHA-256)"
   exit 0
 fi
 if [ "${usage_accept_licenses:-false}" != "true" ]; then
@@ -192,4 +227,5 @@ fi
 for spec in "${sdk_packages[@]}"; do
   package_installed "$spec" || die "${spec%@*} is not at ${spec#*@} after the install (found '$(installed_version "${spec%@*}")')"
 done
-echo "android-sdk: installed ${todo[*]} in $ANDROID_HOME"
+check_apksigner
+echo "android-sdk: installed ${todo[*]} in $ANDROID_HOME (apksigner checked by SHA-256)"
