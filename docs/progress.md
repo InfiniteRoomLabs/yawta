@@ -1,14 +1,18 @@
 # Progress
 
-Living status doc. Read first, update at every phase boundary. Last updated: 2026-12-10.
+Living status doc. Read first, update at every phase boundary. Last updated: 2026-12-14.
 
 ## Current state
+
+- Phase 3 is done: releases are cut by the pipeline. A `v*` tag on a commit of `main` starts `.github/workflows/release.yml` (guard, the gate, a signed build in the `release` environment with no cache, publish), which publishes the signed APK and its SHA-256 file as a GitHub release; `docs/release.md` is the runbook. v0.1.0 is the first release: the skeleton app, signed with the organization's release key.
+- `main` takes pull requests only. Three rulesets are applied from `.github/rulesets/` (`main`: pull request, the `check` run from GitHub Actions on an up-to-date branch, merge commits only, no force push, no deletion, no bypass; `tags`: a `v*` tag cannot be moved or deleted; `tag-creation`: only the repository admin role creates a `v*` tag). The `release` environment accepts only `v*` tags. Applied on 2026-12-14 with `mise run release:environment` and `mise run rulesets`.
+- Gradle verifies every artifact against `gradle/verification-metadata.xml` in strict mode, forced on the command line; `mise.lock` pins the mise tools; the signed build exports the signing inputs to Gradle only and deletes the keystore as soon as Gradle returns.
 
 - Phase 2 is done: the app builds (`com.infiniteroomlabs.yawta`, one activity that shows the app name), and the gate (`mise run check`) has eight steps -- `fmt`, `lint`, `banned`, `test`, `cover`, `build`, `e2e`, `arch` -- green on the Windows development machine and in CI on Linux. A dirty tree fails the gate. A full local gate takes about two and a half minutes.
 - The `e2e` step runs one instrumented test on the Gradle managed device `api37` (emulator 37.3.10, image `system-images;android-37.0;default;x86_64`), locally through the Windows Hypervisor Platform and in CI through KVM. It fails when no test ran. It uses a device `adb` lists only when that device is an emulator without the app installed, or when `E2E_DEVICE_SERIAL` names it, because a connected run removes the app and its data from the device afterwards.
 - Toolchain, pinned: Temurin 25 (`mise.toml`), Gradle 9.9.3 (wrapper), Android Gradle plugin 9.5.3, Kotlin 2.5.0, Compose BOM 2026.12.00, Robolectric 4.18.1, Kover 0.9.11, ktlint 1.8.0, detekt 1.23.8 as its CLI (`gradle/libs.versions.toml`), platform API 37 and Build Tools 37.0.0 (`scripts/android-sdk.sh`). `mise install` plus `mise run sdk -- --accept-licenses` is the whole setup.
 - The merged manifest requests no platform permission, keeps androidx.core's own signature permission, and exports only the launcher activity; the `build` step checks all three.
-- The repository is `InfiniteRoomLabs/yawta`. No ruleset exists yet; `main` takes direct pushes through Phase 2 (K-17).
+- The repository is `InfiniteRoomLabs/yawta`.
 - No template placeholder is left; Phase 2 filled `<gate-steps>` in `TESTING.md`.
 - Tooling on the development machine: `mise`, `adb`, and an Android emulator image with hardware acceleration are present. `mise run redact` is wired through a gitignored `mise.local.toml`.
 - The release signing key exists (created by the owner on 2026-12-10, ahead of Phase 3): the `release` environment holds the four `YAWTA_*` signing secrets and the repository variable `YAWTA_CERT_SHA256` is set. It is the organization's one Android release key (spec 12.5, STATE AS OF callout). Phase 3 confirms the names with `gh secret list --env release` instead of parking for the key.
@@ -23,7 +27,7 @@ A shipped phase is identified by its pull request; the merge commit is the one `
 | 0 template-cut | SHIPPED 2026-12-09 | `phase-0/template-cut`, merge `24d0baa` | Template cut, decisions, locked spec, `GOAL.md`, work orders |
 | 1 skeleton-and-gate | SHIPPED 2026-12-09 | `phase-1/skeleton-and-gate`, pull request #2 | Toolchain, Gradle skeleton, seven gate steps, CI. Reports in `docs/phases/1/reports/` |
 | 2 e2e-and-ci | SHIPPED 2026-12-10 | `phase-2/e2e-and-ci`, pull request #3 | Instrumented test, `e2e` step on a managed device, KVM in CI. Reports in `docs/phases/2/reports/` |
-| 3 release-and-enforcement | not started | `phase-3/release-and-enforcement` | The signing key exists; parks only if its secrets are missing. Rulesets, release workflow, v0.1.0 |
+| 3 release-and-enforcement | SHIPPED 2026-12-14 | `phase-3/release-and-enforcement`, pull request #4 | Signing, dependency verification, release workflow, rulesets, v0.1.0. Reports in `docs/phases/3/reports/` |
 | 4 plan-view | not started | `phase-4/plan-view` | v0.2.0 |
 | 5 plan-import | not started | `phase-5/plan-import` | v0.3.0 |
 | 6 tracking | not started | `phase-6/tracking` | v0.4.0 |
@@ -50,6 +54,18 @@ Findings of the review gates that were triaged as "not in this phase". Each belo
 | Phase 3 | Restrict the `release` environment to `v*` tags before the release workflow reads a secret; it was created without any protection rule | spec 12.5 callout of 2026-12-10 |
 | Phase 3 | The key alias is not `yawta` and the two password secrets are equal (PKCS12); the fingerprint variable uses keytool's colon-separated form | spec 12.5 callout of 2026-12-10 |
 | Phase 10 | Backup rules (`dataExtractionRules`), with fact X-9 | SEC advisory 10 |
+| Phase 4 | Add `:app:connectedDebugAndroidTest` to the `--with-device` branch of `scripts/dependency-metadata.sh` if the fix round left it out, so an empty-cache run records what the connected-device path resolves | Phase 3 QA finding 10 |
+| Phase 4 | Before any parallel batch: give `likec4 validate` the project name or move worktrees outside the repository; a second copy of the model anywhere under the root turns `arch` red | Phase 3 QA finding 11 |
+| Next bump of `jdx/mise-action` or the mise pin | Apply the seven-day release-age rule and re-read the action's inputs (`github_token`) | Phase 3 SEC advisories 9 and 10 |
+
+The Phase 3 rows above are done (Phase 3 gate and fix round).
+
+## Waiting on the owner (not blocking any phase)
+
+- Repository security settings that only the settings pages offer: immutable releases, secret scanning and push protection, and turning off the `release` environment's admin bypass (Phase 3 SEC advisories 3 and 8).
+- The commits carry the owner's name and a no-reply address derived from a personal account name; with v0.1.0 tagged the history can no longer be rewritten (R-12). Recorded as accepted, since the owner chose that identity on 2026-12-10 (Phase 3 SEC advisory 4).
+- The Phase 3 QA lane ran a cleanup that removed `.worktrees/` in the development clone without first confirming it had created it. Git showed no linked worktree; if the owner kept anything there, it is gone (Phase 3 QA finding 12).
+- Publishing the signing certificate's SHA-256 somewhere outside the repository, so a downloader has a second source for it (Phase 3 CR advisory 10).
 
 ## Discoveries
 
@@ -70,9 +86,15 @@ Findings of the review gates that were triaged as "not in this phase". Each belo
 - 2026-12-10 (Phase 2): an `aosp_atd` image for API 37 does exist; the gate keeps the `default` image because ATD images drop the system UI the later end-to-end cases need (spec section 12.1).
 - 2026-12-10 (Phase 2): the managed device's boot snapshot can hold a "System UI isn't responding" dialog on a slow first boot; the device test presses Wait on it as a precondition (spec section 10).
 
+- 2026-12-11 (Phase 3): a workflow runs from the tagged commit, so a `v*` tag on a commit that is not on `main` would run that commit's own `release.yml`, guard included; creating a `v*` tag is therefore limited to the admin role by a ruleset of its own (spec 12.2).
+- 2026-12-11 (Phase 3): a `GRADLE_OPTS` or a `gradle.properties` outside the repository can set dependency verification to lenient, which turns a changed checksum into a log line; every Gradle call of the gate and of the signed build passes `--dependency-verification strict` (spec section 10).
+- 2026-12-11 (Phase 3): a warm Gradle cache hides parent POMs and BOMs from the metadata generation; the Linux run from an empty cache records them, so its artifact is always taken (`CLAUDE.md` Gotchas).
+- 2026-12-11 (Phase 3): Gradle keeps the key alias in the project's execution history and, after a failed signed build, in a daemon log in the Gradle user home; no password was found anywhere (`docs/release.md`).
+- 2026-12-14 (Phase 3 ship): repository role id 5 is the admin role (the `tag-creation` ruleset reads `current_user_can_bypass: always` for the owner's login); fact X-10 is CONFIRMED.
+
 ## Next action
 
-Run `/goal complete everything in @GOAL.md` to ship Phase 3 (release-and-enforcement).
+Run `/goal complete everything in @GOAL.md` to ship Phase 4 (plan-view).
 
 ## How to resume in a fresh session
 

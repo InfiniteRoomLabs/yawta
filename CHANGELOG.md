@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-11
+## [0.1.0] - 2026-12-14
 
 The first signed release of yawta. The app is a skeleton that opens and shows its name, with no features yet; what this release delivers is the build, test, and release machinery every later release goes through. It is signed with the key every later release must also be signed with, so that each update installs over it.
 
