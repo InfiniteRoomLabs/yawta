@@ -10,7 +10,11 @@ The app shows a weekly plan: today, the week, each day's blocks and items, and t
 
 Tap a set's circle when you finish the set (tap the last filled circle again to take it back), and tap Mark done on an item without sets. The day shows how many items are done, the today card names the next item, and a day with every item done gets a check in the week strip. Pick how many sets an exercise has with the plan's sets option. You can mark any day of the current week; progress is kept on the device, per plan and per day, and is still there after the app or the phone restarts. At midnight, or when the time zone or the clock changes, the screen moves to the new day.
 
-Tracked values (weight, speed), the log, timers, and reminders arrive in later versions ([GOAL.md](GOAL.md) has the roadmap). Nothing starts a rest timer yet.
+## Track weights and other numbers
+
+An item whose plan defines tracked fields (weight on an exercise, speed and incline on a walk) shows each as a labelled number input with its unit, and minus and plus buttons when the plan gives a step. An input shows the value you entered for that day; if you entered none, the last value from an earlier day (unless the plan says the field does not carry over), then the plan's starting value, and otherwise it is empty. Marking a set done or an item done writes the shown values into the day, and clearing an input removes the day's value. Under the inputs, "Last time" says what you entered last and when. A value is a number from 0 to 100000 with at most two decimals; anything else you type is refused and the stored value stays. The Log tab lists every day with progress or values for the active plan, newest first, one line for each item with its values and its sets done; it is read-only, so to change a day, select it on the Plan screen.
+
+Timers and reminders arrive in later versions ([GOAL.md](GOAL.md) has the roadmap). Nothing starts a rest timer yet.
 
 ## Import your own plan
 

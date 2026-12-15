@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Tracked values on the Plan screen (spec F-20): each field an item defines is a labelled number input with its unit, minus and plus buttons when the field has a step, and a "Last time: <value> <unit> on <date>." line (or a line saying no earlier session is logged) for the first field. An input shows the value stored for the day, else the last earlier day's value unless the field says `carry: false`, else the field's start, else it is empty. Marking a set or an item done writes the shown values into the day in the same transaction; a field with `carry: false` is written only by an edit; clearing an input removes the day's value. A value is a number from 0 to 100000 with at most two decimals: a typed negative number, text, an exponent, or a text of more than 16 characters is refused, the input says so, and the stored value stays. A comma or a point is read as the decimal separator, and the device's own separator and digits are read too. The text a user is typing survives a scroll, a rotation, and a store emission; the keyboard's Done shows what is stored again. Inputs and buttons are at least 48 dp, announce their label and unit, and show nothing clipped at font scale 2.0
+- The Log (spec F-21), on the Log destination: every date of the active plan with progress or tracked values, newest first, a row for each date and one for each item (its name, its tracked values with units, and "<n> of <m> sets done", "done", or "not marked done"). It is a list of rows made when the list asks for them, so a log of thousands of dates, or a date with a line for each of 200 items, composes only what is on screen, and it is read-only. An item or a field the plan no longer has is named by what is stored (the item's id with "(no longer in the plan)", the field's key without a unit)
+- The progress store reads and writes a day's `values` (spec section 6, item id -> field key -> number) on the Phase 6 store, inside its limits, with no format change: a file the last release wrote reads as it is. On read it keeps only that shape, finite numbers from 0 to 100000 read by the bounded number rule of counts (an exponent of more than six digits never reaches `BigDecimal`: `1000e2147483647` is dropped), and drops everything else entry by entry, never the whole file. A day keeps values for at most 200 items of at most four fields each, which a plan cannot exceed, so an object of 100000 items neither holds the start nor fills the heap; a write that would take the file past a limit is refused
+- A device test (`TrackedValuesLogTest`): a weight typed on Monday shows as "Last time" on Tuesday and in the Log, on the managed device
+
+### Changed
+
+- `DayProgress` is a data class over its inputs, so two equal states are equal and a store emission that changes nothing no longer recomposes the screen; the Plan screen's state is built from one `StoredPlan` (counts, sets choice, tracked values) instead of three arguments
+- The import-keeps-progress test asserts the progress file's bytes across an import and a restore of the sample; one JUnit rule (`StoreScopes`) ends the scopes of the store tests; `DayRolloverTest` says where it reads the real clock
+- The "Log" placeholder text is gone
+
 ## [0.4.0] - 2026-12-15
 
 You can now track a session. Tap the circles to count your sets and mark the other items done; the app shows how far through the day you are and what is next, and it keeps your progress when you close it. Timers and reminders come with later releases.
