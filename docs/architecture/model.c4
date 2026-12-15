@@ -33,7 +33,7 @@ model {
 
   android = system 'Android OS' {
     #external
-    description 'The document picker and the share sheet, from which a plan file reaches the app'
+    description 'The document picker and the share sheet, from which a plan file reaches the app, and the date, time, and time zone broadcasts'
     technology 'Android OS'
   }
 
@@ -51,5 +51,5 @@ model {
   yawta.planStore -> yawta.domain 'parses and validates the plan file'
   yawta.stateStore -> yawta.domain 'checks the shape of a store file, clamps stored counts'
   yawta.ui -> android 'opens the system document picker, reads the chosen or shared file through the content resolver'
-  android -> yawta.ui 'delivers a plan file shared from another app (ACTION_SEND)'
+  android -> yawta.ui 'delivers a plan file shared from another app (ACTION_SEND), and the date, time, and time zone broadcasts to the visible screen'
 }

@@ -12,7 +12,9 @@ graph TB
   end
   User -. "`uses`" .-> Yawta.Ui
   Android -. "`delivers a plan file shared from another 
-app (ACTION_SEND)`" .-> Yawta.Ui
+app (ACTION_SEND), and the date, time, 
+and time zone broadcasts to the visible 
+screen`" .-> Yawta.Ui
   Yawta.Ui -. "`reads the plan model, resolves the week, 
 applies the tracking rules, names the 
 rule a refused file breaks`" .-> Yawta.Domain
