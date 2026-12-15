@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
+You can now use your own plan. Import a plan file from Settings or share one to the app from a file manager; the app checks the file, tells you what is wrong with it if it cannot be read, and asks before it replaces the plan you have. Nothing can be ticked off yet: tracking comes with the next release.
+
 ### Added
 
 - Plan import (spec F-14), one flow for two entry points: Settings, then Import plan, opens the system document picker, and the share sheet (`ACTION_SEND`, accepted for `application/json`, `text/json`, `application/octet-stream`, and `text/plain`) hands the app a file; the file's content decides, never its declared type or its name. The app reads at most 262144 bytes plus one off the main thread, checks the file with the plan reader, and shows either the plan's name, number of training days, and number of items, to confirm, or the first problem, the number of problems ("at least 20" at the limit), and where it is, with the note that the current plan is unchanged. Only a confirmation replaces the active plan: the validated bytes are written to a temporary file next to `active.json` and renamed over it in one atomic move, so a failed write leaves the old plan as it was. A share that arrives while a confirmation is open, a second share, and the same file twice each replace what is on screen with the newest request; a write that has started always finishes; a configuration change, a process recreation, or the system re-delivering the intent from the recents list does not import again. The share intent is treated as untrusted: only a `content` URI whose authority has no user information and resolves to a provider of another package is read, nothing is read from an intent extra but the stream, and no permission is needed or added

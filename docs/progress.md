@@ -1,9 +1,11 @@
 # Progress
 
-Living status doc. Read first, update at every phase boundary. Last updated: 2026-12-14.
+Living status doc. Read first, update at every phase boundary. Last updated: 2026-12-15.
 
 ## Current state
 
+- Phase 5 is done (v0.3.0): a plan file is imported through the system document picker from Settings or through the share sheet, one flow for both. The flow reads a bounded file off the main thread, checks it with the Phase 4 reader, shows the first problem and the count in the app's own words, asks before it replaces the active plan, and writes it atomically; Settings has its plan section with Restore sample plan, and the Plan screen shows the sample banner. 310 unit tests and 5 device tests (E2E-01, E2E-08 twice, E2E-09, the Notes load measurement); line coverage is 98 percent.
+- The Phase 5 fix round changed hands: the session that led Phases 3 to 5 stopped with the fix round uncommitted, and the session that led Phases 0 to 2 finished it (one agent checked the uncommitted work against the QA report, proved each blocking fix with a test that fails without it, and corrected an obscured-touch filter that did nothing). The lead's gate re-run on the fix commit was green.
 - Phase 4 is done (v0.2.0): the app reads plan file format v1 (`domain.plan`: model, parser, validator that never throws on what a file holds), resolves the week (`domain.schedule`), and shows the bundled sample plan on a read-only Plan screen and a Notes screen, in light and dark, with Bricolage Grotesque and Atkinson Hyperlegible bundled. The plan store reads `files/plan/active.json` and falls back to the sample; nothing writes that file yet (import is Phase 5). 143 unit tests and one device test (E2E-01); `domain` coverage is 98 percent of lines and 96 percent of branches.
 - Approved on 2026-12-14 by the owner: roadmap rows 9.1 (release script tests) and 9.2 (manual tests on the emulator), and three additions to row 10 (`GOAL.md`, spec 13.1 callout).
 - CI flake seen three times on 2026-12-14: Maven Central answered HTTP 429 for Robolectric's `android-all-instrumented` jar on a runner with an empty Gradle cache; `gh run rerun <id> --failed` cleared it each time. It is not a defect of the branch.
@@ -32,7 +34,7 @@ A shipped phase is identified by its pull request; the merge commit is the one `
 | 2 e2e-and-ci | SHIPPED 2026-12-10 | `phase-2/e2e-and-ci`, pull request #3 | Instrumented test, `e2e` step on a managed device, KVM in CI. Reports in `docs/phases/2/reports/` |
 | 3 release-and-enforcement | SHIPPED 2026-12-14 | `phase-3/release-and-enforcement`, pull request #4 | Signing, dependency verification, release workflow, rulesets, v0.1.0. Reports in `docs/phases/3/reports/` |
 | 4 plan-view | SHIPPED 2026-12-14 | `phase-4/plan-view`, pull request #6 | Plan reader and validator, week calendar, read-only Plan and Notes screens, theme and fonts, v0.2.0. Reports in `docs/phases/4/reports/` |
-| 5 plan-import | not started | `phase-5/plan-import` | v0.3.0 |
+| 5 plan-import | SHIPPED 2026-12-15 | `phase-5/plan-import`, pull request #7 | Settings plan section, picker and share import, sample banner, v0.3.0. Reports in `docs/phases/5/reports/` |
 | 6 tracking | not started | `phase-6/tracking` | v0.4.0 |
 | 7 tracked-values-log | not started | `phase-7/tracked-values-log` | v0.5.0 |
 | 8 timers | not started | `phase-8/timers` | v0.6.0 |
@@ -71,8 +73,10 @@ Findings of the review gates that were triaged as "not in this phase". Each belo
 | Phase 10 | Import: on API 35 and later, require `ComponentCaller.checkContentUriPermission(uri, FLAG_GRANT_READ_URI_PERMISSION)` for a shared URI (caller from `getCurrentCaller()` in `onCreate` and `onNewIntent(Intent, ComponentCaller)`; treat `IllegalArgumentException` and `SecurityException` as unusable), so the app reads only what the sender could read; needs a test with a real sender, and the `ClipData` rule of Phase 5 is the stand-in until then | Phase 5 SEC advisory 4; QA finding 10 |
 | Phase 10 | At font scale 2.0 on a 320 dp wide screen the navigation labels "Notes" and "Settings" break inside the word (nothing is clipped): `labelMedium` is 15 sp display bold for the week strip, and the navigation bar takes its labels from the same slot. A style of its own for the week strip or a smaller label, with a `YawtaApp` test at that size (Phase 5 QA saw "Setting" / "s" on the 1080 x 1920, 420 dpi emulator too, both themes) | Phase 4 QA finding 6; CR advisory 7; Phase 5 QA finding 13 |
 | Phase 9.2 | With the Files app automation: share a plan from the Files app, so the grant path a file manager takes (read access granted to the one file, which also makes its provider visible to the app) is tested; E2E-08 and E2E-09 name the test APK's exported provider with no grant, and Phase 5 checked the grant path by hand only | Phase 5 CR advisory 5 (b); QA finding 11 |
+| Phase 6 | Left from the Phase 5 code review, none blocking: an `Invalid` import result can carry no error (make that state unrepresentable or handle it); `PlanStore` reads the wall clock instead of an injected provider (spec section 9: time enters only through injected providers); one test that cannot fail and one view model test whose name does not say what it checks; the labels of `ui -> android` and `ui -> domain` in the architecture model; `active.json.bad` is not overwritten by the next import although spec section 6 says it is; the Restore sample plan question lives outside the import flow's state | Phase 5 CR advisories 4, 7, 8, 9, 10, 11 |
+| Phase 6 | The import confirmation's obscured-touch filter sits on the dialog window's decor view because Compose's own view never applies the platform check; any new dialog that confirms a destructive or trust-crossing action does the same and gets a test that sends a covered tap, not one that reads the flag back | Phase 5 fix round |
 
-The Phase 3 rows above are done (Phase 3 gate and fix round).
+The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 and Phase 5 rows are done or were re-carried in their gates.
 
 ## Waiting on the owner (not blocking any phase)
 
@@ -112,9 +116,11 @@ The Phase 3 rows above are done (Phase 3 gate and fix round).
 - 2026-12-14 (Phase 4 ship): v0.2.0 was published by the release workflow on its first run; the downloaded APK passed its checksum and `mise run release:verify`. The pull request's `check` needed two re-runs for Maven Central HTTP 429 answers.
 - 2026-12-14 (Phase 5 premise): the gate is green on clean `main` at `93f5e54`. What the emulator's Files app declares for a shared `.json` file (fact X-12) is observed by the Phase 5 implementer on the managed device and recorded in the spec, since the end-to-end tests need the same setup.
 
+- 2026-12-15 (Phase 5): a touch filter set on the view inside a Compose dialog does nothing, because `AndroidComposeView` handles touches itself; the filter belongs on the dialog window's decor view (`CLAUDE.md` Gotchas). A provider that never answers is given up on after 30 seconds and its stream closed; four stuck opens make later imports wait until the process ends (spec callout of 2026-12-15).
+
 ## Next action
 
-Run `/goal complete everything in @GOAL.md` to ship Phase 5 (plan-import).
+Run `/goal complete everything in @GOAL.md` to ship Phase 6 (tracking).
 
 ## How to resume in a fresh session
 
