@@ -58,6 +58,10 @@ fun ImportDialogs(
             ConfirmDialog(state, actions)
         }
 
+        ImportUiState.ConfirmRestore -> {
+            RestoreDialog(state, actions)
+        }
+
         is ImportUiState.Refused -> {
             RefusedDialog(state, actions.onDismiss)
         }
@@ -98,19 +102,28 @@ private fun Busy(
     )
 }
 
+/**
+ * Whether the question [state] has been on screen for [CONFIRM_ARM_MS]. The moment starts again
+ * for each question: a share that replaces a question (the same layout, the button in the same
+ * place) cannot be answered by a tap that was meant for the one before.
+ */
 @Composable
-private fun ConfirmDialog(
-    state: ImportUiState.Confirm,
-    actions: ImportActions,
-) {
-    // Import answers only once this question has been on screen for a moment, and the moment
-    // starts again for each question: a share that replaces the question (the same layout, the
-    // button in the same place) cannot be answered by a tap that was meant for the one before.
+private fun armedAfterAMoment(state: ImportUiState): Boolean {
     var armed by remember(state) { mutableStateOf(false) }
     LaunchedEffect(state) {
         delay(CONFIRM_ARM_MS)
         armed = true
     }
+    return armed
+}
+
+@Composable
+private fun ConfirmDialog(
+    state: ImportUiState.Confirm,
+    actions: ImportActions,
+) {
+    // Import answers only once this question has been on screen for a moment.
+    val armed = armedAfterAMoment(state)
     AlertDialog(
         onDismissRequest = actions.onDismiss,
         title = { Text(stringResource(R.string.import_confirm_title)) },
@@ -130,6 +143,35 @@ private fun ConfirmDialog(
                 onClick = actions.onConfirm,
                 enabled = armed,
             ) { Text(stringResource(R.string.import_confirm_action)) }
+        },
+        dismissButton = { TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.import_cancel)) } },
+    )
+}
+
+/**
+ * The restore question (spec F-13): the sample becomes the active plan and the imported plan is
+ * removed, progress is kept. It removes the user's plan, so like the import confirmation it answers
+ * only after a moment on screen and takes no touch that another window covers.
+ */
+@Composable
+private fun RestoreDialog(
+    state: ImportUiState,
+    actions: ImportActions,
+) {
+    val armed = armedAfterAMoment(state)
+    AlertDialog(
+        onDismissRequest = actions.onDismiss,
+        title = { Text(stringResource(R.string.restore_title)) },
+        text = {
+            Column {
+                IgnoreObscuredTouches()
+                Text(stringResource(R.string.restore_text))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = actions.onConfirmRestore, enabled = armed) {
+                Text(stringResource(R.string.restore_action))
+            }
         },
         dismissButton = { TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.import_cancel)) } },
     )

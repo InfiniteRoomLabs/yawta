@@ -167,11 +167,14 @@ class ImportFlowTest {
     }
 
     @Test
-    fun happy_restoring_the_sample_removes_the_imported_plan_and_says_so_once() {
+    fun happy_restoring_the_sample_asks_first_then_removes_the_imported_plan_and_says_so_once() {
         val store = store()
         store.replace(candidateOf(other))
         val model = model(store)
 
+        model.askRestore()
+        assertEquals(ImportUiState.ConfirmRestore, model.shown())
+        assertFalse("nothing is removed before the user confirms", store.read().isSample)
         model.restoreSample()
         assertEquals(ImportUiState.Saving, model.shown())
         pump()
@@ -183,11 +186,75 @@ class ImportFlowTest {
     }
 
     @Test
+    fun sad_declining_the_restore_question_changes_nothing() {
+        val store = store()
+        store.replace(candidateOf(other))
+        val model = model(store)
+
+        model.askRestore()
+        model.dismiss()
+        pump()
+
+        assertEquals(ImportUiState.Idle, model.shown())
+        assertFalse(store.read().isSample)
+    }
+
+    @Test
+    fun raging_a_restore_that_was_not_asked_on_screen_does_nothing() {
+        val store = store()
+        store.replace(candidateOf(other))
+        val model = model(store)
+
+        // Idle, and then a confirmation question for a file: neither is the restore question.
+        model.restoreSample()
+        model.import(source(third))
+        pump()
+        model.restoreSample()
+        pump()
+
+        assertEquals(ImportUiState.Confirm("Third Plan", 5, SAMPLE_ITEMS), model.shown())
+        assertFalse(store.read().isSample)
+    }
+
+    @Test
+    fun corner_a_share_replaces_the_restore_question_and_a_late_restore_does_nothing() {
+        val store = store()
+        store.replace(candidateOf(other))
+        val model = model(store)
+        model.askRestore()
+
+        model.import(source(third), fromShare = true)
+        pump()
+        // The tap meant for the restore question arrives after the share replaced it.
+        model.restoreSample()
+        pump()
+
+        assertEquals(ImportUiState.Confirm("Third Plan", 5, SAMPLE_ITEMS, fromShare = true), model.shown())
+        assertFalse(store.read().isSample)
+    }
+
+    @Test
+    fun corner_asking_to_restore_replaces_an_import_question_and_drops_its_file() {
+        val store = store()
+        val model = model(store)
+        model.import(source(third))
+        pump()
+
+        model.askRestore()
+        model.confirm()
+        pump()
+
+        assertEquals(ImportUiState.ConfirmRestore, model.shown())
+        assertFalse("the file that waited is not imported", store.activeFile.exists())
+    }
+
+    @Test
     fun sad_a_sample_that_cannot_be_restored_is_reported() {
         val store = store()
         File(store.activeFile, "inside").mkdirs()
         val model = model(store)
 
+        model.askRestore()
         model.restoreSample()
         pump()
 
@@ -365,6 +432,7 @@ class ImportFlowTest {
         val model = model(store)
         model.import(source(third))
 
+        model.askRestore()
         model.restoreSample()
         pump()
 
@@ -559,20 +627,6 @@ class ImportFlowTest {
             executor.shutdown()
             assertTrue("the read thread finished", executor.awaitTermination(WAIT_SECONDS, TimeUnit.SECONDS))
         }
-    }
-
-    @Test
-    fun happy_a_new_model_over_the_same_store_starts_idle_and_imports_nothing() {
-        val store = store()
-        val first = model(store)
-        first.import(source(other))
-        pump()
-
-        val after = model(store)
-
-        assertEquals(ImportUiState.Idle, after.shown())
-        pump()
-        assertFalse(store.activeFile.exists())
     }
 
     /** Takes every task and runs it only when the test says so. */

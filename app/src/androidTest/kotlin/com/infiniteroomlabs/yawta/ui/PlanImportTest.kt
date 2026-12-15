@@ -114,7 +114,10 @@ class PlanImportTest {
         waitForText("e2e-small")
         compose.onNodeWithText("Restore sample plan").performScrollTo().performClick()
         waitForText("Restore the sample plan?")
-        compose.onNodeWithText("Restore").performClick()
+        // Restore answers once the question has been on screen for a moment, like Import.
+        val restore = hasText("Restore") and hasClickAction()
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(restore and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(restore).performClick()
         waitForText("The sample plan is active again")
         assertFalse(activeFile.exists())
     }

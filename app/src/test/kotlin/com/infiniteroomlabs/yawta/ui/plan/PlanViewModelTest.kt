@@ -527,7 +527,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun corner_a_change_of_the_plan_while_the_first_read_runs_is_not_lost() {
+    fun corner_a_change_of_the_plan_while_the_first_read_waits_is_not_lost() {
         // The first read waits on a dispatcher the test runs by hand; the plan changes meanwhile.
         val io = HeldDispatcher()
         val model = viewModel(io)

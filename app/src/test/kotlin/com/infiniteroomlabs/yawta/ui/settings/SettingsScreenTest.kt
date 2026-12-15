@@ -73,7 +73,7 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun happy_an_imported_plan_is_described_and_restoring_the_sample_asks_first() {
+    fun happy_an_imported_plan_is_described_and_restoring_the_sample_asks_the_import_flow() {
         show(imported, isSample = false)
 
         compose.onNodeWithText("My Plan").assertIsDisplayed()
@@ -81,21 +81,8 @@ class SettingsScreenTest {
         compose.onNodeWithText("Imported plan").assertIsDisplayed()
         compose.onNodeWithText("Restore sample plan").assertIsEnabled().performClick()
 
-        compose.onNodeWithText("Restore the sample plan?").assertIsDisplayed()
-        assertEquals("nothing happens before the user answers", emptyList<String>(), calls)
-        compose.onNodeWithText("Restore").performClick()
+        // The question is the flow's (ImportUiState.ConfirmRestore), not the screen's own.
         assertEquals(listOf("restore"), calls)
-        compose.onNodeWithText("Restore the sample plan?").assertDoesNotExist()
-    }
-
-    @Test
-    fun sad_declining_the_restore_confirmation_changes_nothing() {
-        show(imported, isSample = false)
-        compose.onNodeWithText("Restore sample plan").performClick()
-
-        compose.onNodeWithText("Cancel").performClick()
-
-        assertEquals(emptyList<String>(), calls)
         compose.onNodeWithText("Restore the sample plan?").assertDoesNotExist()
     }
 

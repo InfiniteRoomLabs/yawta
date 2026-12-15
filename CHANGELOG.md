@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The instrumented tests run under the Android Test Orchestrator 1.6.1, one `am instrument` invocation and one app process for each test, with the app's data kept between tests; it installs its two APKs (the orchestrator and test-services 1.6.0) on the test device next to the test APK
 - Jetpack DataStore 1.3.0 (`datastore-core` only) is a dependency of the app, for the progress and settings stores; its native library, which only its multi-process store loads, is left out of the APK
 - A successful import removes `active.json.bad`, the plan an earlier read set aside, as spec section 6 says; the plan store reads the time from the injected clock
+- The "Restore the sample plan?" question belongs to the import flow, so a share and the question follow one rule (the latest request wins, and a Restore that arrives after a share replaced the question does nothing); like the import confirmation, its Restore button answers only after 700 milliseconds on screen and the dialog takes no touch that another window covers
+- A parser result that is invalid but names no reason is refused with the general reason instead of failing the import flow
 
 ## [0.3.0] - 2026-12-15
 

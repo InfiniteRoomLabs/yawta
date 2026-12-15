@@ -70,6 +70,13 @@ sealed interface ImportUiState {
         val fromShare: Boolean = false,
     ) : ImportUiState
 
+    /**
+     * The user asked to make the bundled sample the active plan again and is asked to confirm
+     * (spec F-13). It is a question of the flow like the import confirmation, so the same rule
+     * decides what happens when it and a share overlap: the latest request wins.
+     */
+    data object ConfirmRestore : ImportUiState
+
     /** The plan or the sample is being written. */
     data object Saving : ImportUiState
 
@@ -95,7 +102,8 @@ sealed interface ImportUiState {
 /**
  * The import flow (spec F-14), one for both entry points: the document picker and the share
  * sheet each hand it a source of bytes. It reads and checks off the main thread, shows the result,
- * and replaces the active plan only when the user confirms. It also restores the sample plan.
+ * and replaces the active plan only when the user confirms. It also asks whether to restore the
+ * sample plan and restores it.
  *
  * One rule decides what happens when things overlap: the latest request wins what is on screen.
  * A new file replaces whatever is shown or being read, a file that arrives while one is waiting
@@ -175,24 +183,9 @@ class ImportFlow(
         reading =
             scope.launch {
                 val work = async(readIo) { PlanImporter.check { source()?.also(handle::opened) } }
-                val check = withTimeoutOrNull(readTimeoutMs) { work.await() } ?: endedByDeadline(work, handle)
+                val check = withTimeoutOrNull(readTimeoutMs) { work.await() } ?: endedByDeadline(work, handle::end)
                 if (mine == generation) show(check, fromShare)
             }
-    }
-
-    /**
-     * The read has not ended in time: close its stream, which wakes a thread blocked in reading it,
-     * and give it [CLOSE_GRACE_MS] to say so. A source whose open never returns has no stream to
-     * close; the read is given up on and its thread, in the small view [readIo], waits for ever.
-     */
-    private suspend fun endedByDeadline(
-        work: Deferred<ImportCheck>,
-        handle: OpenSource,
-    ): ImportCheck {
-        handle.end()
-        val late = withTimeoutOrNull(CLOSE_GRACE_MS) { work.await() }
-        work.cancel()
-        return late ?: ImportCheck.Unreadable(UnreadableReason.READ_FAILED)
     }
 
     /** The user confirmed the plan that waits; it becomes the active plan. */
@@ -210,8 +203,22 @@ class ImportFlow(
         }
     }
 
-    /** Makes the bundled sample the active plan; progress is not touched. */
+    /**
+     * The user asked to restore the sample plan: the question replaces whatever is shown or being
+     * read, as a new file would (a file waiting for confirmation is not imported).
+     */
+    fun askRestore() {
+        supersede()
+        mutableState.value = ImportUiState.ConfirmRestore
+    }
+
+    /**
+     * The user confirmed the restore question: the bundled sample becomes the active plan;
+     * progress is not touched. Only the question on screen is answered, so a confirmation that
+     * arrives after a share replaced it does nothing.
+     */
     fun restoreSample() {
+        if (mutableState.value != ImportUiState.ConfirmRestore) return
         val mine = supersede()
         mutableState.value = ImportUiState.Saving
         scope.launch {
@@ -302,4 +309,20 @@ class ImportFlow(
         /** How long a read whose stream was closed may take to say so, before it is given up on. */
         const val CLOSE_GRACE_MS = 2_000L
     }
+}
+
+/**
+ * A read has not ended in time: [endRead] closes its stream, which wakes a thread blocked in
+ * reading it, and the read gets [ImportFlow.CLOSE_GRACE_MS] to say so. A source whose open never
+ * returns has no stream to close; the read is given up on and its thread, in the flow's small
+ * view of the background threads, waits for ever.
+ */
+private suspend fun endedByDeadline(
+    work: Deferred<ImportCheck>,
+    endRead: () -> Unit,
+): ImportCheck {
+    endRead()
+    val late = withTimeoutOrNull(ImportFlow.CLOSE_GRACE_MS) { work.await() }
+    work.cancel()
+    return late ?: ImportCheck.Unreadable(UnreadableReason.READ_FAILED)
 }

@@ -1,6 +1,7 @@
 package com.infiniteroomlabs.yawta.data
 
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
+import com.infiniteroomlabs.yawta.domain.plan.PlanParseResult
 import com.infiniteroomlabs.yawta.domain.plan.PlanRule
 import com.infiniteroomlabs.yawta.domain.plan.PlanRules
 import com.infiniteroomlabs.yawta.domain.plan.edit
@@ -133,6 +134,21 @@ class PlanImporterTest {
 
             assertEquals(PlanRules.JSON, refused(result).errors.single().rule)
         }
+    }
+
+    @Test
+    fun raging_a_parser_that_reports_no_reason_for_an_invalid_file_is_a_refusal_with_one() {
+        // The import flow shows the first reason; an empty list once meant a crash on the main thread.
+        val result = PlanImporter.check({ ByteArrayInputStream(sample) }) { PlanParseResult.Invalid(emptyList()) }
+
+        assertEquals(PlanRules.JSON, refused(result).errors.single().rule)
+    }
+
+    @Test
+    fun sad_a_refusal_without_a_reason_cannot_be_made() {
+        val failure = runCatching { ImportCheck.Refused(emptyList()) }.exceptionOrNull()
+
+        assertTrue("got $failure", failure is IllegalArgumentException)
     }
 
     @Test

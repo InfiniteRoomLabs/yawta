@@ -60,7 +60,8 @@ class MainActivity : ComponentActivity() {
                     onConfirm = importFlow::confirm,
                     onDismiss = importFlow::dismiss,
                     onCancel = importFlow::cancel,
-                    onRestoreSample = importFlow::restoreSample,
+                    onRestoreSample = importFlow::askRestore,
+                    onConfirmRestore = importFlow::restoreSample,
                     onMessageShown = importFlow::messageShown,
                 )
             val planActions =
