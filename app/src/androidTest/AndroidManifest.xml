@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+    Test APK only (spec section 7, 2026-12-10 callout; it never ships). The
+    end-to-end tests of the plan import share a file to the app, and a share
+    carries a content URI, so the test APK serves its own synthetic plan files
+    from this provider. The app needs no permission to read a shared content
+    URI. The authority does not begin with the app's package name: the app
+    refuses its own authorities as a share target.
+    -->
+    <application>
+        <provider
+            android:name="com.infiniteroomlabs.yawta.e2e.TestPlanProvider"
+            android:authorities="e2e.yawta.testplans"
+            android:exported="true" />
+    </application>
+
+</manifest>

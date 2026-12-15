@@ -1,0 +1,80 @@
+package com.infiniteroomlabs.yawta.e2e;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+/**
+ * Serves the synthetic plan files in this test APK's {@code assets/e2e} as content URIs, so an
+ * end-to-end test can share them to the app the way a file manager does. It lives in the test APK
+ * only; the app has no provider and needs no permission to read a shared URI.
+ *
+ * <p>It is Java on purpose: the provider runs in the test APK's own process, which has no Kotlin
+ * runtime (the instrumented tests use the app's, since they run inside the app's process), so any
+ * Kotlin class here fails to load.
+ */
+public class TestPlanProvider extends ContentProvider {
+    private static final String SAMPLE = "sample.plan.json";
+    private static final String SMALL = "small.plan.json";
+    private static final String INVALID = "invalid.plan.json";
+
+    @Override
+    public boolean onCreate() {
+        return true;
+    }
+
+    @Override
+    public String getType(Uri uri) {
+        return "application/json";
+    }
+
+    @Override
+    public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        String name = uri.getLastPathSegment();
+        boolean known = SAMPLE.equals(name) || SMALL.equals(name) || INVALID.equals(name);
+        if (!"r".equals(mode) || !known) {
+            throw new FileNotFoundException("no such plan file: " + uri);
+        }
+        File copy = new File(getContext().getCacheDir(), name);
+        try (InputStream in = getContext().getAssets().open("e2e/" + name);
+                OutputStream out = new FileOutputStream(copy)) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) >= 0) {
+                out.write(buffer, 0, read);
+            }
+        } catch (IOException failure) {
+            throw new FileNotFoundException("cannot read " + name + ": " + failure.getMessage());
+        }
+        return ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY);
+    }
+
+    @Override
+    public Cursor query(
+            Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+        return null;
+    }
+
+    @Override
+    public Uri insert(Uri uri, ContentValues values) {
+        throw new UnsupportedOperationException("read only");
+    }
+
+    @Override
+    public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
+        throw new UnsupportedOperationException("read only");
+    }
+
+    @Override
+    public int delete(Uri uri, String selection, String[] selectionArgs) {
+        throw new UnsupportedOperationException("read only");
+    }
+}

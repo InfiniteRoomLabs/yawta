@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "e2e-small",
+  "name": "E2E Small Plan",
+  "tagline": "Synthetic test plan",
+  "week": {
+    "monday": "day",
+    "tuesday": "day",
+    "wednesday": "day",
+    "thursday": "day",
+    "friday": "day",
+    "saturday": "day",
+    "sunday": "day"
+  },
+  "dayTypes": {
+    "day": {
+      "label": "Day",
+      "summary": "The same every day.",
+      "blocks": ["main"]
+    }
+  },
+  "blocks": {
+    "main": {
+      "title": "Main block",
+      "items": [
+        { "id": "one", "name": "First thing", "kind": "check" },
+        { "id": "two", "name": "Second thing", "kind": "check" }
+      ]
+    }
+  }
+}
