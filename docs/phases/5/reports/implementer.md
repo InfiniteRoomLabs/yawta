@@ -22,6 +22,7 @@ This report is committed after them. `git diff main..HEAD` touches nothing under
 
 `mise run check > build/impl5-gate.log 2>&1` on a clean tree at `9e36836`: exit 0, all eight steps (`fmt lint banned test cover build e2e arch`) and `check.sh: all OK`.
 
+- After the authority fix (last commit): gate exit 0 again, 292 unit tests, 5 device tests, `app` 98.80 and `domain` 98.65 percent of lines. The figures below are from the run before it, except where this line says so.
 - Unit and Robolectric tests, from the result files under `app/build/test-results/testDebugUnitTest`: 287 tests, 0 failures, 0 errors, 0 skipped. By tag (test functions in `app/src/test` and `app/src/androidTest`): happy 82, sad 61, raging 56, edge 60, corner 33.
 - Device tests (`e2e`, managed device `api37`), from `app/build/outputs/androidTest-results/managedDevice/debug/api37/TEST-api37.xml`: 5 tests, 0 failures, 0 skipped: `ColdStartTest` (E2E-01), `PlanImportTest` x3 (E2E-08 twice, E2E-09), `NotesLoadTest` (E2E-10).
 - Coverage, from the `cover` step: `app` 98.80 percent of lines, `domain` 98.65 percent of lines. The gate prints lines only; the branch floor of 90 percent for `domain` is enforced by Kover's verify, which passed. I did not read a branch percentage.
