@@ -86,7 +86,7 @@ class TimerController(
     store: TimerStore,
     settings: SettingsStore,
     private val device: TimerDevice,
-    foreground: StateFlow<Boolean>,
+    private val foreground: StateFlow<Boolean>,
     private val scope: CoroutineScope,
     private val restLabel: () -> String,
 ) : Timers {
@@ -137,6 +137,14 @@ class TimerController(
             engine.load(forEndAlarm = true)
             engine.endAlarm()
         }
+    }
+
+    /**
+     * The clock was set ([ClockSetReceiver]): while the app is away, the countdown notification is
+     * posted again, so the end the system draws it from follows the new clock.
+     */
+    fun onClockSet() {
+        operation { engine.foregroundChanged(foreground.value) }
     }
 
     /** The Stop action of the countdown notification ([TimerReceiver]); [done] is called once it is handled. */

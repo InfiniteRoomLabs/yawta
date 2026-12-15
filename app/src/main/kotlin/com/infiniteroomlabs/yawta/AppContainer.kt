@@ -2,6 +2,7 @@ package com.infiniteroomlabs.yawta
 
 import android.content.Context
 import com.infiniteroomlabs.yawta.alerts.AppForeground
+import com.infiniteroomlabs.yawta.alerts.ClockSetReceiver
 import com.infiniteroomlabs.yawta.alerts.NotificationAccess
 import com.infiniteroomlabs.yawta.alerts.SystemEndAlarm
 import com.infiniteroomlabs.yawta.alerts.SystemTimerNotices
@@ -116,6 +117,7 @@ class AppContainer(
         }.also { controller ->
             // The first timer the user starts asks for the notification permission (spec section 7).
             timerScope.launch { controller.started.collect { notificationAccess.timerStarted() } }
+            ClockSetReceiver.register(appContext, controller::onClockSet)
         }
     }
 

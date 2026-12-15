@@ -311,6 +311,24 @@ class TimerControllerTest {
     }
 
     @Test
+    fun raging_the_clock_set_during_a_timer_posts_the_countdown_again_away_from_the_app_and_moves_nothing() {
+        val timers = controller()
+        timers.start("Rest", 60)
+        val timer = (timers.status.value as TimerStatus.Running).timer
+        timers.onClockSet()
+        assertEquals("nothing is posted in the foreground", emptyList<Shown>(), notices.posted)
+        foreground.value = false
+        scheduler.runCurrent()
+
+        timers.onClockSet()
+
+        assertEquals(listOf(Shown.Running(timer), Shown.Running(timer)), notices.posted)
+        assertEquals("the end alarm stays on the elapsed time", timer.endsAtMs, alarm.at)
+        advance(60_000L)
+        assertEquals(Shown.Finished(timer, sound = false), notices.shown)
+    }
+
+    @Test
     fun sad_a_store_that_cannot_be_written_still_runs_the_timer_in_the_app() {
         val store = FakeTimerStore().apply { failing = true }
         val timers = controller(store)

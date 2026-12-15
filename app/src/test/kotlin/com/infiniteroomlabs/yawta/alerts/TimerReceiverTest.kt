@@ -196,6 +196,24 @@ class TimerReceiverTest {
     }
 
     @Test
+    fun raging_a_clock_set_during_a_timer_posts_the_countdown_again_from_the_new_clock() {
+        val timer = startRest(60)
+        // Robolectric's wall clock cannot be set back (nor `System.currentTimeMillis` moved), so the
+        // test shows the post itself: the countdown is gone, the clock is set, and it is back. The
+        // end it shows on the new clock is `SystemTimerNoticesTest`'s; the device test set the clock
+        // back an hour (spec section 7).
+        app.getSystemService(NotificationManager::class.java).cancelAll()
+        assertEquals(0, notifications.size())
+
+        app.sendBroadcast(Intent(Intent.ACTION_TIME_CHANGED))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(SystemTimerNotices.CHANNEL_RUNNING, only().channelId)
+        assertEquals(TimerStatus.Running(timer), timers.status.value)
+        assertEquals(timer.endsAtMs, alarms.scheduledAlarms.single().triggerAtMs)
+    }
+
+    @Test
     fun sad_without_the_permission_the_timer_runs_and_ends_and_nothing_is_posted() {
         shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
 

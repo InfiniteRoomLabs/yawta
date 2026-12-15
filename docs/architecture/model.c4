@@ -56,7 +56,7 @@ model {
   yawta.alerts -> yawta.domain 'applies the timer rules: what becomes of a stored timer on start, the remaining time'
   yawta.alerts -> yawta.stateStore 'reads and writes the one timer, reads the timer sound setting'
   yawta.alerts -> android 'schedules the end alarm (elapsed time, exact when permitted), posts the countdown and the finished notifications, vibrates once'
-  android -[async]-> yawta.alerts 'delivers the end alarm and the Stop action of the countdown notification to the timer receiver'
+  android -[async]-> yawta.alerts 'delivers the end alarm and the Stop action of the countdown notification to the timer receiver, and the clock-set broadcast while the process runs'
   yawta.ui -> yawta.planStore 'reads the active plan, sets an unreadable one aside, replaces it on import, removes it to restore the sample'
   yawta.planStore -> yawta.domain 'parses and validates the plan file'
   yawta.stateStore -> yawta.domain 'checks the shape of a store file, reads its ids and numbers by the plan rules, clamps stored counts, keeps only tracked values from 0 to 100000 and at most 200 items a day, applies the write rule of tracked values when a set or a check is done'
