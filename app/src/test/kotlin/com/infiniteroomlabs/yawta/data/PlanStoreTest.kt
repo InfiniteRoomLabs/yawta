@@ -27,11 +27,11 @@ class PlanStoreTest {
             .toString()
             .encodeToByteArray()
 
-    private fun store(): PlanStore = PlanStore(folder.root) { PlanFixtures.sampleBytes }
+    private fun store(): PlanStore = PlanStore(folder.root, fixedClock) { PlanFixtures.sampleBytes }
 
     /** A store whose active file is parsed by [parse]; the sample is parsed as always. */
     private fun storeParsing(parse: (ByteArray) -> PlanParseResult): PlanStore =
-        PlanStore(folder.root, parse) { PlanFixtures.sampleBytes }
+        PlanStore(folder.root, fixedClock, parse) { PlanFixtures.sampleBytes }
 
     private fun PlanStore.writeActive(bytes: ByteArray) {
         activeFile.parentFile?.mkdirs()
@@ -194,7 +194,7 @@ class PlanStoreTest {
 
     @Test
     fun sad_an_invalid_bundled_sample_is_a_programming_error() {
-        val store = PlanStore(folder.root) { "{}".encodeToByteArray() }
+        val store = PlanStore(folder.root, fixedClock) { "{}".encodeToByteArray() }
 
         val error = runCatching { store.read() }.exceptionOrNull()
 

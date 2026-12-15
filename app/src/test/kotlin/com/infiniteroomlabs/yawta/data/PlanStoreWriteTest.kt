@@ -13,6 +13,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -25,12 +28,15 @@ class PlanStoreWriteTest {
     private val first = PlanFixtures.bytesOf(PlanFixtures.renamed("first-plan", "First Plan"))
     private val second = PlanFixtures.bytesOf(PlanFixtures.renamed("second-plan", "Second Plan"))
 
-    /** A store with the app's own move. */
-    private fun store(): PlanStore = PlanStore(folder.root) { PlanFixtures.sampleBytes }
+    /** A store with the app's own move, on a fixed clock. */
+    private fun store(): PlanStore =
+        PlanStore(folder.root, {
+            Clock.fixed(NOW, ZoneOffset.UTC)
+        }) { PlanFixtures.sampleBytes }
 
     /** A store whose move a test plants. */
     private fun store(commit: (File, File) -> Unit): PlanStore =
-        PlanStore(folder.root, commit = commit) { PlanFixtures.sampleBytes }
+        PlanStore(folder.root, { Clock.fixed(NOW, ZoneOffset.UTC) }, commit = commit) { PlanFixtures.sampleBytes }
 
     private fun PlanStore.directoryFiles(): List<String> =
         activeFile.parentFile
@@ -261,8 +267,9 @@ class PlanStoreWriteTest {
         val directory = store.activeFile.parentFile!!
         val old = File(directory, "active-old.json.tmp").apply { writeText("x") }
         val young = File(directory, "active-young.json.tmp").apply { writeText("x") }
-        val stale = System.currentTimeMillis() - 60 * 60 * 1000L
-        assertTrue(old.setLastModified(stale))
+        // Eleven and nine minutes before the store's clock; the limit is ten.
+        assertTrue(old.setLastModified(NOW.toEpochMilli() - 11 * MINUTE_MS))
+        assertTrue(young.setLastModified(NOW.toEpochMilli() - 9 * MINUTE_MS))
 
         store.replace(candidateOf(second))
 
@@ -271,7 +278,51 @@ class PlanStoreWriteTest {
         assertArrayEquals(second, store.activeFile.readBytes())
     }
 
+    @Test
+    fun edge_the_sweep_asks_the_injected_clock_not_the_wall_clock() {
+        // Files written just now are young by the wall clock; the store's clock is an hour later,
+        // so both count as left over by an interrupted write (spec section 9: time enters only
+        // through injected providers).
+        var now = Instant.now()
+        val store = PlanStore(folder.root, { Clock.fixed(now, ZoneOffset.UTC) }) { PlanFixtures.sampleBytes }
+        store.replace(candidateOf(first))
+        val directory = store.activeFile.parentFile!!
+        val left = listOf("active-a.json.tmp", "active-b.json.tmp").map { File(directory, it).apply { writeText("x") } }
+        now = now.plusSeconds(60L * 60)
+
+        store.replace(candidateOf(second))
+
+        assertEquals(emptyList<File>(), left.filter { it.exists() })
+    }
+
+    @Test
+    fun happy_an_import_removes_the_plan_that_was_set_aside() {
+        val store = store()
+        store.activeFile.parentFile?.mkdirs()
+        store.activeFile.writeText("{ not json")
+        assertTrue(store.read().recovered)
+        assertTrue(store.badFile.isFile)
+
+        store.replace(candidateOf(first))
+
+        assertFalse("spec section 6: kept until the next import", store.badFile.exists())
+        assertEquals(listOf("active.json"), store.directoryFiles())
+    }
+
+    @Test
+    fun sad_a_failed_import_keeps_the_plan_that_was_set_aside() {
+        val store = store { _, _ -> throw IOException("the disk is full") }
+        store.badFile.parentFile?.mkdirs()
+        store.badFile.writeText("kept for inspection")
+
+        assertThrows(IOException::class.java) { store.replace(candidateOf(first)) }
+
+        assertEquals("kept for inspection", store.badFile.readText())
+    }
+
     private companion object {
+        val NOW: Instant = Instant.parse("2026-12-16T09:30:00Z")
+        const val MINUTE_MS = 60 * 1000L
         const val THREADS = 2
         const val WRITES = 40
         const val TIMEOUT_SECONDS = 60L

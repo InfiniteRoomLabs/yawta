@@ -42,9 +42,7 @@ class PlanViewModelTest {
 
     // Lazy: the temporary folder exists only once its rule has started.
     private val store by lazy {
-        PlanStore(
-            folder.root,
-        ) { context.assets.open("sample.plan.json").use { it.readBytes() } }
+        PlanStore(folder.root, { clock }) { context.assets.open("sample.plan.json").use { it.readBytes() } }
     }
 
     private fun viewModel() = PlanViewModel(store, { clock }, Dispatchers.Unconfined)

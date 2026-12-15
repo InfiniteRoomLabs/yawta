@@ -13,6 +13,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.time.Clock
 
 /**
  * The plan the app shows, and where it came from.
@@ -41,20 +42,24 @@ data class ActivePlan(
  * **Write path.** [replace] writes the bytes of a [PlanCandidate] to a temporary file in the same
  * directory and renames it over `active.json` in one atomic move, so a failed or interrupted write
  * leaves the old plan as it was, and a reader sees the old file or the new one, never a mixture.
- * [restoreSample] removes `active.json`. Neither touches any other store: progress stays (F-14).
- * Both bump [revision] when they change the active plan.
+ * Once the new plan is in place, `active.json.bad` is removed: the next import ends its time for
+ * inspection (spec section 6). [restoreSample] removes `active.json` and nothing else. Neither
+ * touches any other store: progress stays (F-14). Both bump [revision] when they change the
+ * active plan.
  *
  * Reads and writes of one instance are serialized, so a read cannot set aside a file that a write
  * has just put in place. Two instances over one directory share only the file system, where each
  * write is still one atomic rename.
  *
  * @param filesDir the app's private files directory.
+ * @param clock the current time (spec K-05), which decides when a left-over temporary file is old.
  * @param parseActive parses the active file's bytes; tests plant one that fails.
  * @param commit moves the written temporary file over `active.json`; tests plant one that fails.
  * @param sample reads the bundled sample plan's bytes.
  */
 class PlanStore(
     filesDir: File,
+    private val clock: () -> Clock,
     private val parseActive: (ByteArray) -> PlanParseResult = PlanParser::parse,
     private val commit: (from: File, to: File) -> Unit = ::moveAtomically,
     private val sample: () -> ByteArray,
@@ -129,6 +134,9 @@ class PlanStore(
                 // Whatever went wrong, the temporary file does not stay and the old plan does.
                 if (!committed) temporary.delete()
             }
+            // The plan that was set aside is no longer kept once a new one is in place; a
+            // directory in its place stays (the read path handles it).
+            badFile.delete()
             sweepStaleTemporaries()
             mutableRevision.update { it + 1 }
         }
@@ -139,7 +147,7 @@ class PlanStore(
      * [STALE_AFTER_MS] may belong to a write of another instance that is still running.
      */
     private fun sweepStaleTemporaries() {
-        val limit = System.currentTimeMillis() - STALE_AFTER_MS
+        val limit = clock().millis() - STALE_AFTER_MS
         directory
             .listFiles { file -> file.name.startsWith(TEMPORARY_PREFIX) && file.name.endsWith(TEMPORARY_SUFFIX) }
             .orEmpty()

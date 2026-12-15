@@ -6,10 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The progress store and the settings store (spec section 6), each one JSON file under `files/datastore/` on Jetpack DataStore, made once in the app container: progress is kept by plan id, date, and item id and never pruned; the settings hold the sets choice per plan id. A count read back is clamped to 0..10, an entry the store cannot use is dropped, and a file it cannot read at all (not JSON, another version, nested too deep, larger than 8 MiB) is reset to defaults with the message "Saved data was unreadable and has been reset"
+- `yawta.stateStore` in the architecture model
+
 ### Changed
 
 - The instrumented tests run under the Android Test Orchestrator 1.6.1, one `am instrument` invocation and one app process for each test, with the app's data kept between tests; it installs its two APKs (the orchestrator and test-services 1.6.0) on the test device next to the test APK
 - Jetpack DataStore 1.3.0 (`datastore-core` only) is a dependency of the app, for the progress and settings stores; its native library, which only its multi-process store loads, is left out of the APK
+- A successful import removes `active.json.bad`, the plan an earlier read set aside, as spec section 6 says; the plan store reads the time from the injected clock
 
 ## [0.3.0] - 2026-12-15
 

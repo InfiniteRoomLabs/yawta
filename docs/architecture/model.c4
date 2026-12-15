@@ -24,6 +24,11 @@ model {
       description 'Active plan file and the bundled sample'
       technology 'App-private file, kotlinx.serialization'
     }
+
+    stateStore = datastore 'State store' {
+      description 'Progress by plan, date, and item, and the settings; the running timer joins it with the timers'
+      technology 'Jetpack DataStore, kotlinx.serialization JSON'
+    }
   }
 
   android = system 'Android OS' {
@@ -43,6 +48,7 @@ model {
   yawta.ui -> yawta.domain 'reads the plan model, resolves the week'
   yawta.ui -> yawta.planStore 'reads the active plan, sets an unreadable one aside, replaces it on import, removes it to restore the sample'
   yawta.planStore -> yawta.domain 'parses and validates the plan file'
+  yawta.stateStore -> yawta.domain 'checks the shape of a store file, clamps stored counts'
   yawta.ui -> android 'opens the system document picker to choose a plan file'
   android -> yawta.ui 'delivers a plan file shared from another app (ACTION_SEND)'
 }

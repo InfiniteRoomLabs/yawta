@@ -6,6 +6,7 @@ graph TB
   Android@{ shape: rectangle, label: "Android OS" }
   subgraph Yawta["`yawta`"]
     Yawta.Ui@{ shape: rectangle, label: "UI" }
+    Yawta.StateStore@{ shape: disk, label: "State store" }
     Yawta.PlanStore@{ shape: disk, label: "Plan store" }
     Yawta.Domain@{ shape: rectangle, label: "Domain" }
   end
@@ -17,5 +18,7 @@ app (ACTION_SEND)`" .-> Yawta.Ui
 unreadable one aside, replaces it on 
 import, removes it to restore the sample`" .-> Yawta.PlanStore
   Yawta.PlanStore -. "`parses and validates the plan file`" .-> Yawta.Domain
+  Yawta.StateStore -. "`checks the shape of a store file, clamps 
+stored counts`" .-> Yawta.Domain
   Yawta.Ui -. "`opens the system document picker to 
 choose a plan file`" .-> Android

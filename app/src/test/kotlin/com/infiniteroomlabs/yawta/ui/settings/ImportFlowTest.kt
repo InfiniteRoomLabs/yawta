@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.data.PlanStore
 import com.infiniteroomlabs.yawta.data.UnreadableReason
 import com.infiniteroomlabs.yawta.data.candidateOf
+import com.infiniteroomlabs.yawta.data.fixedClock
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.PlanRule
 import com.infiniteroomlabs.yawta.domain.plan.PlanRules
@@ -48,11 +49,11 @@ class ImportFlowTest {
     private val third = PlanFixtures.bytesOf(PlanFixtures.renamed("third-plan", "Third Plan"))
 
     /** A store with the app's own move. */
-    private fun store(): PlanStore = PlanStore(folder.root) { PlanFixtures.sampleBytes }
+    private fun store(): PlanStore = PlanStore(folder.root, fixedClock) { PlanFixtures.sampleBytes }
 
     /** A store whose move a test plants. */
     private fun store(commit: (File, File) -> Unit): PlanStore =
-        PlanStore(folder.root, commit = commit) { PlanFixtures.sampleBytes }
+        PlanStore(folder.root, fixedClock, commit = commit) { PlanFixtures.sampleBytes }
 
     private fun model(store: PlanStore = store()) = ImportFlow(store, io, CoroutineScope(Dispatchers.Main.immediate))
 
