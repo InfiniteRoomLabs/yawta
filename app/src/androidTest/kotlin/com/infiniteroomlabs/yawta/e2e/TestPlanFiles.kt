@@ -16,6 +16,9 @@ object TestPlanFiles {
     /** A file that is not a plan this app reads (schemaVersion 2). */
     const val INVALID = "invalid.plan.json"
 
+    /** A plan with an item of two short timers (5 and 8 seconds), the same every day. */
+    const val TIMERS = "timers.plan.json"
+
     /** The content URI of [file], one of the constants above. */
     fun uriOf(file: String): Uri = Uri.parse("content://$AUTHORITY/$file")
 }

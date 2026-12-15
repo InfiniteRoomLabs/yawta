@@ -3,6 +3,7 @@
   "id": "e2e-tracking",
   "name": "E2E Tracking Plan",
   "tagline": "Synthetic test plan",
+  "defaultRestSeconds": 0,
   "setsOption": {
     "label": "Sets per exercise",
     "choices": [

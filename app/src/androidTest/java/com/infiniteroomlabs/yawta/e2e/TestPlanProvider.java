@@ -28,6 +28,7 @@ public class TestPlanProvider extends ContentProvider {
     private static final String SAMPLE = "sample.plan.json";
     private static final String SMALL = "small.plan.json";
     private static final String INVALID = "invalid.plan.json";
+    private static final String TIMERS = "timers.plan.json";
 
     @Override
     public boolean onCreate() {
@@ -42,7 +43,8 @@ public class TestPlanProvider extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
-        boolean known = SAMPLE.equals(name) || SMALL.equals(name) || INVALID.equals(name);
+        boolean known =
+                SAMPLE.equals(name) || SMALL.equals(name) || INVALID.equals(name) || TIMERS.equals(name);
         if (!"r".equals(mode) || !known) {
             throw new FileNotFoundException("no such plan file: " + uri);
         }

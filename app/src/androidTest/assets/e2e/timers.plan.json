@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "e2e-timers",
+  "name": "E2E Timer Plan",
+  "tagline": "Synthetic test plan",
+  "setsOption": {
+    "label": "Sets",
+    "choices": [{ "value": 2, "label": "2" }],
+    "default": 2
+  },
+  "defaultRestSeconds": 3,
+  "week": {
+    "monday": "day",
+    "tuesday": "day",
+    "wednesday": "day",
+    "thursday": "day",
+    "friday": "day",
+    "saturday": "day",
+    "sunday": "day"
+  },
+  "dayTypes": {
+    "day": {
+      "label": "Day",
+      "summary": "The same every day.",
+      "blocks": ["main"]
+    }
+  },
+  "blocks": {
+    "main": {
+      "title": "Timer block",
+      "items": [
+        {
+          "id": "hold",
+          "name": "Timed hold",
+          "kind": "check",
+          "timers": [
+            { "seconds": 5, "label": "E2E hold" },
+            { "seconds": 8, "label": "E2E away" }
+          ]
+        }
+      ]
+    }
+  }
+}
