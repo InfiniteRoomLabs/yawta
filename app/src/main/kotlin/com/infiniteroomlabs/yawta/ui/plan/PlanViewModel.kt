@@ -81,7 +81,7 @@ sealed interface PlanUiState {
  * The state of the Plan and Notes screens (spec F-02 to F-06, F-12): the active plan from the
  * plan store and the week around today by the injected clock. Read-only in this version.
  *
- * @param store the plan store, read once.
+ * @param store the plan store, read at start and again whenever its revision changes.
  * @param clock the current time; a new value on each call (spec K-05).
  * @param io where the plan store is read.
  */
@@ -96,11 +96,26 @@ class PlanViewModel(
     val state: StateFlow<PlanUiState> = mutableState.asStateFlow()
 
     init {
-        viewModelScope.launch {
-            val active = withContext(io) { store.read() }
-            val today = Schedule.today(clock())
-            mutableState.value =
-                PlanUiState.Ready.of(active.plan, active.isSample, today, showRecoveredMessage = active.recovered)
+        // The first value reads the plan at start; each later one is a change of the active plan
+        // (an import, restoring the sample), which replaces what is shown.
+        viewModelScope.launch { store.revision.collect { load() } }
+    }
+
+    /** Reads the active plan off the main thread and shows it on today's week. */
+    private suspend fun load() {
+        val active = withContext(io) { store.read() }
+        val today = Schedule.today(clock())
+        mutableState.update { previous ->
+            val shown = previous as? PlanUiState.Ready
+            // The same week keeps the selected day; a new plan does not change which day is looked at.
+            val selected = shown?.selected?.takeIf { shown.today == today } ?: today
+            PlanUiState.Ready.of(
+                active.plan,
+                active.isSample,
+                today,
+                selected = selected,
+                showRecoveredMessage = active.recovered || shown?.showRecoveredMessage == true,
+            )
         }
     }
 

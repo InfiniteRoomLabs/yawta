@@ -1,31 +1,70 @@
 package com.infiniteroomlabs.yawta.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infiniteroomlabs.yawta.YawtaApplication
 import com.infiniteroomlabs.yawta.ui.plan.PlanViewModel
+import com.infiniteroomlabs.yawta.ui.settings.ImportActions
+import com.infiniteroomlabs.yawta.ui.settings.ImportViewModel
+import com.infiniteroomlabs.yawta.ui.settings.SharedPlan
+import com.infiniteroomlabs.yawta.ui.settings.sharedPlanOf
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 
-/** The only activity: the launcher entry point that hosts the Compose UI. */
+/**
+ * The only activity: the launcher entry point that hosts the Compose UI, and the target of the
+ * share sheet for a plan file (spec F-14, section 7). It is `singleTop`, so a share that arrives
+ * while the app is open reaches this instance through [onNewIntent] instead of starting a second
+ * one with its own import flow.
+ */
 class MainActivity : ComponentActivity() {
     private val viewModel: PlanViewModel by viewModels {
         PlanViewModel.factory((application as YawtaApplication).container)
     }
 
+    private val importModel: ImportViewModel by viewModels {
+        ImportViewModel.factory((application as YawtaApplication).container)
+    }
+
+    // The system document picker; a null result is a cancelled pick, which imports nothing.
+    private val pickPlan =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) importFrom(uri)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // A share is consumed once: an activity that is recreated (rotation, process death) has a
+        // saved state and its intent is the one that was already handled.
+        if (savedInstanceState == null) handle(intent)
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
+            val imports by importModel.state.collectAsStateWithLifecycle()
+            val actions =
+                ImportActions(
+                    onPick = { pickPlan.launch(PICKER_TYPES) },
+                    onConfirm = importModel::confirm,
+                    onDismiss = importModel::dismiss,
+                    onCancel = importModel::cancel,
+                    onRestoreSample = importModel::restoreSample,
+                )
             YawtaTheme {
-                YawtaApp(state, viewModel::selectDay, viewModel::recoveredMessageShown)
+                YawtaApp(state, viewModel::selectDay, viewModel::recoveredMessageShown, imports, actions)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
     }
 
     override fun onResume() {
@@ -33,5 +72,25 @@ class MainActivity : ComponentActivity() {
         // Spec F-02: after the local date changed while the app was away, the week and the
         // selection follow today.
         viewModel.refreshToday()
+    }
+
+    /** Starts the import flow for a plan shared to the app; anything else is not ours to handle. */
+    private fun handle(intent: Intent?) {
+        when (val shared = sharedPlanOf(intent, packageName)) {
+            SharedPlan.None -> Unit
+            SharedPlan.Unusable -> importModel.import { null }
+            is SharedPlan.File -> importFrom(shared.uri)
+        }
+    }
+
+    private fun importFrom(uri: Uri) {
+        val resolver = contentResolver
+        importModel.import { resolver.openInputStream(uri) }
+    }
+
+    private companion object {
+        // The picker lists every file; whether it is a plan is decided by parsing it, not by the
+        // type a file manager declares (spec fact X-12).
+        val PICKER_TYPES = arrayOf("*/*")
     }
 }

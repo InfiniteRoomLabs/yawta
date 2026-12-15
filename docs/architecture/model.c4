@@ -26,6 +26,12 @@ model {
     }
   }
 
+  android = system 'Android OS' {
+    #external
+    description 'The document picker and the share sheet, from which a plan file reaches the app'
+    technology 'Android OS'
+  }
+
   releases = system 'GitHub Releases' {
     #external
     description 'Signed APK distribution'
@@ -35,6 +41,8 @@ model {
   user -> yawta.ui 'uses'
   user -> releases 'downloads the APK'
   yawta.ui -> yawta.domain 'reads the plan model, resolves the week'
-  yawta.ui -> yawta.planStore 'reads the active plan, sets an unreadable one aside'
+  yawta.ui -> yawta.planStore 'reads the active plan, sets an unreadable one aside, replaces it on import, removes it to restore the sample'
   yawta.planStore -> yawta.domain 'parses and validates the plan file'
+  yawta.ui -> android 'opens the system document picker to choose a plan file'
+  android -> yawta.ui 'delivers a plan file shared from another app (ACTION_SEND)'
 }

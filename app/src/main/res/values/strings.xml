@@ -9,9 +9,8 @@
     <string name="nav_notes">Notes</string>
     <string name="nav_settings">Settings</string>
 
-    <!-- Destinations that arrive in later versions. -->
+    <!-- A destination that arrives in a later version. -->
     <string name="log_placeholder">The log of past sessions arrives in a later version of the app.</string>
-    <string name="settings_placeholder">Settings arrive in a later version of the app.</string>
 
     <!-- While the plan is read. -->
     <string name="loading_plan">Loading the plan</string>
@@ -51,4 +50,100 @@
 
     <!-- Spec section 6: an unreadable plan file was set aside. -->
     <string name="data_reset">Saved data was unreadable and has been reset</string>
+
+    <!-- The sample plan banner on the Plan screen (spec F-14). -->
+    <string name="sample_banner">Sample plan. Import your own in Settings.</string>
+
+    <!-- Settings, plan section (spec F-13). -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_plan_heading">Plan</string>
+    <string name="settings_plan_name">Name</string>
+    <string name="settings_plan_id">Id</string>
+    <string name="settings_plan_items">Items</string>
+    <string name="settings_plan_source">Source</string>
+    <string name="settings_plan_source_sample">Bundled sample plan</string>
+    <string name="settings_plan_source_imported">Imported plan</string>
+    <string name="settings_import_plan">Import plan</string>
+    <string name="settings_restore_sample">Restore sample plan</string>
+    <string name="settings_later">Reminders, timers, and About arrive in a later version of the app.</string>
+    <string name="restore_title">Restore the sample plan?</string>
+    <string name="restore_text">The bundled sample plan becomes the active plan again and the imported plan is removed from this app. Progress you saved is kept.</string>
+    <string name="restore_action">Restore</string>
+    <string name="restore_failed_title">The sample plan could not be restored</string>
+    <string name="restored">The sample plan is active again</string>
+
+    <!-- Plan import (spec F-14). -->
+    <string name="import_cancel">Cancel</string>
+    <string name="import_ok">OK</string>
+    <string name="import_reading">Reading the file</string>
+    <string name="import_saving">Saving the plan</string>
+    <string name="import_unchanged">The current plan is unchanged.</string>
+    <string name="import_confirm_title">Import this plan?</string>
+    <plurals name="import_training_days">
+        <item quantity="one">%1$d training day</item>
+        <item quantity="other">%1$d training days</item>
+    </plurals>
+    <plurals name="import_item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="import_confirm_replaces">It replaces the current plan.</string>
+    <string name="import_confirm_action">Import</string>
+    <!-- %1$s: the plan's name. -->
+    <string name="import_done">Imported %1$s</string>
+    <string name="import_refused_title">This file was not imported</string>
+    <plurals name="import_problem_count">
+        <item quantity="one">%1$d problem found.</item>
+        <item quantity="other">%1$d problems found.</item>
+    </plurals>
+    <!-- %1$d: how many problems were counted before counting stopped. -->
+    <string name="import_problem_count_at_least">Problems found: at least %1$d.</string>
+    <!-- %1$s: what is wrong, one of the problem texts below. -->
+    <string name="import_first_problem">First problem: %1$s</string>
+    <!-- %1$s: where in the file, a JSON pointer cut short, or import_where_file. -->
+    <string name="import_where">Where: %1$s</string>
+    <string name="import_where_file">the whole file</string>
+    <string name="import_unreadable_title">The file could not be read</string>
+    <string name="import_unreadable_text">It could not be opened or read.</string>
+    <string name="import_save_failed_title">The plan could not be saved</string>
+
+    <!-- Problem texts, one for each rule of the plan format (spec section 5). -->
+    <string name="problem_unknown">The file breaks a rule of the plan format.</string>
+    <string name="problem_type">A value is of the wrong kind, for example text where a number belongs.</string>
+    <string name="problem_required">A required property is missing.</string>
+    <string name="problem_additional_properties">A property is not part of the plan format.</string>
+    <string name="problem_pattern">A text does not have the form required, such as a lowercase id or a time like 18:00.</string>
+    <string name="problem_min_length">A text is empty or too short.</string>
+    <string name="problem_max_length">A text is too long.</string>
+    <string name="problem_minimum">A number is too small.</string>
+    <string name="problem_maximum">A number is too large.</string>
+    <string name="problem_exclusive_minimum">A number must be greater than zero.</string>
+    <string name="problem_enum">A value is not one of the allowed choices.</string>
+    <string name="problem_min_items">A list has too few entries.</string>
+    <string name="problem_max_items">A list has too many entries.</string>
+    <string name="problem_min_properties">A group has too few entries.</string>
+    <string name="problem_max_properties">A group has too many entries.</string>
+    <string name="problem_property_names">A name is not a valid id: use lowercase letters, digits, and hyphens.</string>
+    <string name="problem_one_of">A note block has a type the plan format does not know.</string>
+    <string name="problem_v01">A weekday names a day type that is not defined.</string>
+    <string name="problem_v02">A day type lists a block that is not defined.</string>
+    <string name="problem_v03">Two items have the same id.</string>
+    <string name="problem_v04">The sets choice is missing, out of order, or its default is not one of its choices.</string>
+    <string name="problem_v05">A session ends before it starts.</string>
+    <string name="problem_v06">A day type lists the same block twice.</string>
+    <!-- %1$d: the most items a plan may have. -->
+    <string name="problem_v07">The plan has too many items. The most allowed is %1$d.</string>
+    <!-- %1$d: the largest plan file, in kilobytes. -->
+    <string name="problem_v08">The file is too large. The most allowed is %1$d KB.</string>
+    <string name="problem_v09">An item uses the same tracked value key twice.</string>
+    <string name="problem_encoding">The file is not UTF-8 text.</string>
+    <string name="problem_json">The file is empty or is not valid JSON.</string>
+    <!-- %1$d: the deepest nesting allowed. -->
+    <string name="problem_depth">The file is nested too deeply (levels allowed: %1$d).</string>
+    <string name="problem_duplicate_key">The same property is written twice in one place.</string>
+    <!-- %1$d: the version of the plan format this app reads. -->
+    <string name="problem_schema_version">This app reads one plan file version only: %1$d.</string>
+    <string name="problem_characters">A text holds a control character that is not allowed.</string>
+    <!-- %1$d: the most characters a number may have. -->
+    <string name="problem_number">A number is too long (characters allowed: %1$d).</string>
 </resources>

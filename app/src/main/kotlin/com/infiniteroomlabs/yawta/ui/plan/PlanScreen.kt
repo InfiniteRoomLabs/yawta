@@ -64,6 +64,7 @@ fun PlanScreen(
         item(key = "header") { PlanHeader(state.plan) }
         item(key = "today") { TodayCard(state) }
         item(key = "week") { WeekStrip(state, onSelectDay) }
+        if (state.isSample) item(key = "sample-banner") { SampleBanner() }
         item(key = "title") { DayTitle(state) }
         if (day.blocks.isEmpty()) {
             item(key = "no-blocks") { DayTypeCard(day.dayType) }

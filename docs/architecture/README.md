@@ -15,8 +15,13 @@ graph LR
   User@{ icon: "fa:user", shape: rounded, label: "User" }
   Yawta@{ shape: rectangle, label: "yawta" }
   Releases@{ shape: rectangle, label: "GitHub Releases" }
+  Android@{ shape: rectangle, label: "Android OS" }
   User -. "`uses`" .-> Yawta
   User -. "`downloads the APK`" .-> Releases
+  Yawta -. "`opens the system document picker to 
+choose a plan file`" .-> Android
+  Android -. "`delivers a plan file shared from another 
+app (ACTION_SEND)`" .-> Yawta
 ```
 <!-- arch:index:end -->
 

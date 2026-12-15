@@ -7,13 +7,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.infiniteroomlabs.yawta.data.UnreadableReason
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
+import com.infiniteroomlabs.yawta.ui.settings.ImportActions
+import com.infiniteroomlabs.yawta.ui.settings.ImportUiState
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -37,6 +42,8 @@ class YawtaAppTest {
         PlanUiState.Ready.of(sample, isSample = true, today = today, showRecoveredMessage = recovered)
 
     private var shown = 0
+    private var imports: ImportUiState by mutableStateOf(ImportUiState.Idle)
+    private val calls = mutableListOf<String>()
 
     private fun show(initial: PlanUiState) {
         compose.setContent {
@@ -49,10 +56,25 @@ class YawtaAppTest {
                         shown++
                         state = (state as PlanUiState.Ready).copy(showRecoveredMessage = false)
                     },
+                    imports = imports,
+                    actions =
+                        ImportActions(
+                            onPick = { calls += "pick" },
+                            onConfirm = { calls += "confirm" },
+                            onDismiss = {
+                                calls += "dismiss"
+                                imports = ImportUiState.Idle
+                            },
+                            onCancel = { calls += "cancel" },
+                            onRestoreSample = { calls += "restore" },
+                        ),
                 )
             }
         }
     }
+
+    /** A bottom navigation item; "Plan" and "Settings" are also headings on a screen. */
+    private fun nav(label: String) = compose.onNode(hasText(label) and hasClickAction())
 
     @Test
     fun happy_the_app_starts_on_plan_with_four_destinations() {
@@ -71,9 +93,9 @@ class YawtaAppTest {
         compose.onNodeWithText("Rules").assertIsDisplayed()
         compose.onNodeWithText("Log").performClick()
         compose.onNodeWithText("The log of past sessions arrives in a later version of the app.").assertIsDisplayed()
-        compose.onNodeWithText("Settings").performClick()
-        compose.onNodeWithText("Settings arrive in a later version of the app.").assertIsDisplayed()
-        compose.onNodeWithText("Plan").performClick()
+        nav("Settings").performClick()
+        compose.onNodeWithText("Import plan").assertIsDisplayed()
+        nav("Plan").performClick()
         compose.onNodeWithText("Sample Week").assertIsDisplayed()
     }
 
@@ -107,6 +129,65 @@ class YawtaAppTest {
 
         assertEquals(1, shown)
         compose.onNodeWithText("Sample Week").assertIsDisplayed()
+    }
+
+    @Test
+    fun happy_the_settings_destination_starts_the_picker() {
+        show(ready())
+        nav("Settings").performClick()
+
+        compose.onNodeWithText("Import plan").performClick()
+
+        assertEquals(listOf("pick"), calls)
+    }
+
+    @Test
+    fun happy_a_plan_that_waits_for_confirmation_is_asked_about_on_any_destination() {
+        show(ready())
+        nav("Notes").performClick()
+
+        imports = ImportUiState.Confirm("Shared Plan", trainingDays = 4, items = 12)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Import this plan?").assertIsDisplayed()
+        compose.onNodeWithText("Shared Plan").assertIsDisplayed()
+        compose.onNodeWithText("Import").performClick()
+        assertEquals(listOf("confirm"), calls)
+    }
+
+    @Test
+    fun happy_a_finished_import_is_announced_once_and_cleared() {
+        show(ready())
+
+        imports = ImportUiState.Imported("Shared Plan")
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Imported ${Char(0x2068)}Shared Plan${Char(0x2069)}").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(SNACKBAR_SHORT_MS)
+        compose.waitForIdle()
+        assertEquals(listOf("dismiss"), calls)
+        assertEquals(ImportUiState.Idle, imports)
+    }
+
+    @Test
+    fun happy_restoring_the_sample_is_announced() {
+        show(ready())
+
+        imports = ImportUiState.Restored
+        compose.waitForIdle()
+
+        compose.onNodeWithText("The sample plan is active again").assertIsDisplayed()
+    }
+
+    @Test
+    fun sad_a_refused_file_is_shown_over_the_loading_screen_too() {
+        show(PlanUiState.Loading)
+
+        imports = ImportUiState.Unreadable(UnreadableReason.NO_ACCESS)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("The file could not be read").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Loading the plan").assertIsDisplayed()
     }
 
     private companion object {
