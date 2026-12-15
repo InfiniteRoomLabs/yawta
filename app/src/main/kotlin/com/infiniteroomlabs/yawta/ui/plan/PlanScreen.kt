@@ -99,6 +99,10 @@ private fun TodayCard(state: PlanUiState.Ready) {
                 stringResource(R.string.next_up, isolate(todayLine.item.name))
             }
 
+            TodayLine.AllDone -> {
+                stringResource(R.string.all_done_today)
+            }
+
             is TodayLine.Upcoming -> {
                 val session = todayLine.session
                 stringResource(

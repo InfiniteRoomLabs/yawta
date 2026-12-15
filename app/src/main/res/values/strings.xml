@@ -19,6 +19,8 @@
     <string name="today_is">Today is %1$s</string>
     <!-- %1$s: the name of today's first item. -->
     <string name="next_up">Next up: %1$s.</string>
+    <!-- Every item of today is done. -->
+    <string name="all_done_today">Everything is done for today.</string>
     <!-- %1$s: the weekday, %2$s: the start time, %3$s: the day type's label. -->
     <string name="next_session">Next session: %1$s at %2$s, %3$s.</string>
 
