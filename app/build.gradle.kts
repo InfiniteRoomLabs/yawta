@@ -427,7 +427,8 @@ abstract class RemoveManifestComponents : DefaultTask() {
 
 /**
  * Fails when the merged manifest goes beyond spec section 7: a permission
- * request outside its table (or `INTERNET` at all), a permission declaration
+ * request outside its table (or `INTERNET` at all), a permission of the table
+ * that is not requested, a permission declaration
  * other than androidx.core's own signature permission, or an exported
  * component other than the launcher activity. The `build` gate step runs it
  * for every variant.
@@ -458,8 +459,10 @@ abstract class CheckManifestPermissions : DefaultTask() {
                 .elements(document, *ManifestXml.COMPONENT_TAGS)
                 .filter { ManifestXml.android(it, "exported") == "true" }
 
+        val missing = REQUIRED_PERMISSIONS - requested.map { ManifestXml.android(it, "name") }.toSet()
         val problems =
             requested.mapNotNull { requestProblem(it, ownPermission) } +
+                missing.map { "does not request $it, which spec section 7 lists for the timer" } +
                 declared.mapNotNull { declarationProblem(it, ownPermission) } +
                 exported
                     .map { "${it.tagName} ${ManifestXml.android(it, "name")}" }
@@ -517,15 +520,22 @@ abstract class CheckManifestPermissions : DefaultTask() {
     }
 
     private companion object {
-        /** The permission table of spec section 7 (androidx.core's own permission is allowed on top). */
+        /**
+         * The permission table of spec section 7 as far as the app has its features
+         * (androidx.core's own permission is allowed on top): the timer's four since
+         * Phase 8. RECEIVE_BOOT_COMPLETED joins with the reminders (Phase 9); until
+         * then a request of it fails the check.
+         */
         val ALLOWED_PERMISSIONS =
             setOf(
                 "android.permission.POST_NOTIFICATIONS",
                 "android.permission.USE_EXACT_ALARM",
                 "android.permission.SCHEDULE_EXACT_ALARM",
-                "android.permission.RECEIVE_BOOT_COMPLETED",
                 "android.permission.VIBRATE",
             )
+
+        /** Every one of them must be requested: the manifest holds exactly this list. */
+        val REQUIRED_PERMISSIONS = ALLOWED_PERMISSIONS
 
         /** Spec section 7: nothing is exported but the launcher activity. */
         val EXPORTED_COMPONENTS = setOf("com.infiniteroomlabs.yawta.ui.MainActivity")

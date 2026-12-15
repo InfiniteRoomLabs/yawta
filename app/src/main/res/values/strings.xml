@@ -93,6 +93,20 @@
     <string name="track_last_time_no_unit">Last time: %1$s on %2$s.</string>
     <string name="track_no_earlier">No earlier session is logged.</string>
 
+    <!-- The timer (spec F-07, F-09, F-10). The rest timer's label, after a set. -->
+    <string name="timer_rest">Rest</string>
+    <!-- A timer that ended. %1$s: the timer's label. -->
+    <string name="timer_finished">%1$s finished</string>
+    <string name="timer_stop">Stop</string>
+    <!-- Under the label of the countdown notification. -->
+    <string name="timer_notification_running">Timer running</string>
+    <!-- Notification channels, as the system's settings list them. -->
+    <string name="channel_timer_running">Timer running</string>
+    <string name="channel_timer_running_description">A silent countdown while a timer runs and the app is in the background.</string>
+    <string name="channel_timer_finished">Timer finished</string>
+    <string name="channel_timer_finished_sound">Timer finished, with sound</string>
+    <string name="channel_timer_finished_description">An alert when a timer ends while the app is in the background.</string>
+
     <!-- Notes (spec F-12). -->
     <string name="notes_empty">This plan has no notes.</string>
 

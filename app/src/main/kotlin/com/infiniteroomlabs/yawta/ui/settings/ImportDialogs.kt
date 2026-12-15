@@ -26,7 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.infiniteroomlabs.yawta.R
-import com.infiniteroomlabs.yawta.ui.isolate
+import com.infiniteroomlabs.yawta.domain.plan.isolate
 import kotlinx.coroutines.delay
 
 /**

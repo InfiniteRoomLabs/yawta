@@ -11,5 +11,7 @@ class YawtaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Before any activity starts, so the timer knows when the app is in the foreground.
+        registerActivityLifecycleCallbacks(container.foreground)
     }
 }

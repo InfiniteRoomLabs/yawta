@@ -33,9 +33,9 @@ import com.infiniteroomlabs.yawta.domain.plan.DayType
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.Plan
 import com.infiniteroomlabs.yawta.domain.plan.TrackField
+import com.infiniteroomlabs.yawta.domain.plan.isolate
 import com.infiniteroomlabs.yawta.domain.progress.DayProgress
 import com.infiniteroomlabs.yawta.domain.schedule.TodayLine
-import com.infiniteroomlabs.yawta.ui.isolate
 import com.infiniteroomlabs.yawta.ui.theme.CardSegment
 import com.infiniteroomlabs.yawta.ui.theme.CardShape
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors

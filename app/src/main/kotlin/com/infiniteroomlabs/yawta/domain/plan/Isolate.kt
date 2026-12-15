@@ -1,4 +1,4 @@
-package com.infiniteroomlabs.yawta.ui
+package com.infiniteroomlabs.yawta.domain.plan
 
 /**
  * [text] from the plan wrapped in a first-strong isolate (U+2068 ... U+2069), for placing it in
@@ -9,6 +9,9 @@ package com.infiniteroomlabs.yawta.ui
  * isolate the text opened is dropped, since it would close this isolate early and let a later
  * override reorder the app's own words; an isolate the text opens and never closes is closed
  * before the end.
+ *
+ * It lives in `domain.plan`, not in `ui`, because the timer's notifications (`alerts`) place a
+ * plan's timer label in the app's own sentences too, and `alerts` does not depend on `ui`.
  */
 fun isolate(text: String): String {
     val out = StringBuilder(text.length + 2).append(Char(FIRST_STRONG_ISOLATE))

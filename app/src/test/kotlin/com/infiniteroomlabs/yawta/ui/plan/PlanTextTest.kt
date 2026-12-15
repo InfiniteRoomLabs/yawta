@@ -1,6 +1,6 @@
 package com.infiniteroomlabs.yawta.ui.plan
 
-import com.infiniteroomlabs.yawta.ui.isolate
+import com.infiniteroomlabs.yawta.domain.plan.isolate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalTime

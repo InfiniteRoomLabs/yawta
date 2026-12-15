@@ -10,6 +10,25 @@
     and the manifest check allows exactly that one (spec section 7).
     -->
 
+    <!--
+    The timer (spec section 7, F-10): the finished alert while the app is in
+    the background is a notification (a runtime permission from API 33,
+    asked in context the first time a timer starts); the end alarm is exact,
+    by USE_EXACT_ALARM from API 33, which is granted at install and cannot be
+    revoked by the user, and by SCHEDULE_EXACT_ALARM on API 31 and 32 only, as
+    the Manifest.permission reference shows for an app that needs both
+    (maxSdkVersion 32); the app checks canScheduleExactAlarms() before every
+    exact alarm and sets an inexact one otherwise. VIBRATE: the timer finished
+    feedback in the app. The manifest check in app/build.gradle.kts requires
+    exactly this list.
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <application
         android:name=".YawtaApplication"
         android:allowBackup="true"
@@ -47,6 +66,15 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!--
+        The timer's end alarm and the Stop action of its countdown notification
+        (spec section 7). Not exported and without an intent filter: only the
+        app's own explicit, immutable pending intents reach it.
+        -->
+        <receiver
+            android:name=".alerts.TimerReceiver"
+            android:exported="false" />
 
         <!--
         androidx.profileinstaller (through Compose) adds an exported receiver,

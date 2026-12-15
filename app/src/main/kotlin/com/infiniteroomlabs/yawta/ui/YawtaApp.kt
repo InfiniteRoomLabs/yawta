@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.infiniteroomlabs.yawta.R
+import com.infiniteroomlabs.yawta.domain.plan.isolate
 import com.infiniteroomlabs.yawta.ui.log.LogScreen
 import com.infiniteroomlabs.yawta.ui.log.LogUiState
 import com.infiniteroomlabs.yawta.ui.notes.NotesScreen

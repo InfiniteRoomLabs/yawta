@@ -1,6 +1,15 @@
 package com.infiniteroomlabs.yawta
 
 import android.content.Context
+import com.infiniteroomlabs.yawta.alerts.AppForeground
+import com.infiniteroomlabs.yawta.alerts.NotificationAccess
+import com.infiniteroomlabs.yawta.alerts.SystemEndAlarm
+import com.infiniteroomlabs.yawta.alerts.SystemTimerNotices
+import com.infiniteroomlabs.yawta.alerts.TimerController
+import com.infiniteroomlabs.yawta.alerts.TimerDevice
+import com.infiniteroomlabs.yawta.alerts.systemBootCount
+import com.infiniteroomlabs.yawta.alerts.systemElapsedTime
+import com.infiniteroomlabs.yawta.alerts.vibrateOnce
 import com.infiniteroomlabs.yawta.data.DataStoreProgressStore
 import com.infiniteroomlabs.yawta.data.DataStoreSettingsStore
 import com.infiniteroomlabs.yawta.data.DataStoreTimerStore
@@ -9,10 +18,12 @@ import com.infiniteroomlabs.yawta.data.ProgressStore
 import com.infiniteroomlabs.yawta.data.SettingsStore
 import com.infiniteroomlabs.yawta.data.StoreResets
 import com.infiniteroomlabs.yawta.data.TimerStore
+import com.infiniteroomlabs.yawta.domain.timer.ElapsedTime
 import com.infiniteroomlabs.yawta.ui.settings.ImportFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Clock
 
@@ -26,6 +37,7 @@ class AppContainer(
     context: Context,
 ) {
     private val filesDir: File = context.filesDir
+    private val appContext: Context = context.applicationContext ?: context
 
     /**
      * The current time (spec K-05). A new system clock on each call, so it carries the device's
@@ -72,6 +84,39 @@ class AppContainer(
     /** The timer store (spec section 6, F-10), `files/datastore/timer.json`, made on first use. */
     val timerStore: TimerStore by lazy {
         DataStoreTimerStore.create(File(filesDir, TIMER_FILE), storeScope, storeResets)
+    }
+
+    /** The elapsed time since boot, which the timer's end is on (spec K-05). */
+    val elapsedTime: ElapsedTime = systemElapsedTime
+
+    /** Whether the app is in the foreground (spec section 7); the application registers it with itself. */
+    val foreground: AppForeground = AppForeground()
+
+    /** The notification permission's state and the in-context question (spec section 7, F-13). */
+    val notificationAccess: NotificationAccess = NotificationAccess()
+
+    // The timer's operations run on the main thread for as long as the process lives.
+    private val timerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * The one timer of the process (spec F-10, section 7), made on first use: by the activity, or
+     * by the timer's receiver when its alarm or its Stop action starts the process.
+     */
+    val timers: TimerController by lazy {
+        val device =
+            TimerDevice(
+                alarm = SystemEndAlarm(appContext),
+                notices = SystemTimerNotices(appContext, elapsedTime) { clock().millis() },
+                vibrate = { vibrateOnce(appContext) },
+                elapsed = elapsedTime,
+                bootCount = systemBootCount(appContext.contentResolver),
+            )
+        TimerController(timerStore, settingsStore, device, foreground.isForeground, timerScope) {
+            appContext.getString(R.string.timer_rest)
+        }.also { controller ->
+            // The first timer the user starts asks for the notification permission (spec section 7).
+            timerScope.launch { controller.started.collect { notificationAccess.timerStarted() } }
+        }
     }
 
     private companion object {

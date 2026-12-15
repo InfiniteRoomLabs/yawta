@@ -24,11 +24,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.infiniteroomlabs.yawta.R
+import com.infiniteroomlabs.yawta.domain.plan.isolate
 import com.infiniteroomlabs.yawta.domain.progress.LogEntry
 import com.infiniteroomlabs.yawta.domain.progress.LoggedProgress
 import com.infiniteroomlabs.yawta.domain.progress.LoggedValue
 import com.infiniteroomlabs.yawta.ui.dateText
-import com.infiniteroomlabs.yawta.ui.isolate
 import com.infiniteroomlabs.yawta.ui.numberText
 import com.infiniteroomlabs.yawta.ui.plan.currentLocale
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
