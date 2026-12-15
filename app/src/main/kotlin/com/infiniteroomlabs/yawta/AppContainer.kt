@@ -2,6 +2,10 @@ package com.infiniteroomlabs.yawta
 
 import android.content.Context
 import com.infiniteroomlabs.yawta.data.PlanStore
+import com.infiniteroomlabs.yawta.ui.settings.ImportFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.time.Clock
 
 /**
@@ -16,6 +20,13 @@ class AppContainer(
     /** The active plan, read from the app's private files, or the bundled sample. */
     val planStore: PlanStore =
         PlanStore(context.filesDir) { context.assets.open(SAMPLE_PLAN_ASSET).use { it.readBytes() } }
+
+    /**
+     * The plan import flow of the whole process (spec F-14). Every activity shows this one, so a
+     * share that starts a second activity asks about the same file in both.
+     */
+    val importFlow: ImportFlow =
+        ImportFlow(planStore, scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
 
     /**
      * The current time (spec K-05). A new system clock on each call, so it carries the device's

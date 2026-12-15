@@ -1,11 +1,5 @@
 package com.infiniteroomlabs.yawta.ui.settings
 
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import com.infiniteroomlabs.yawta.AppContainer
 import com.infiniteroomlabs.yawta.data.ImportCheck
 import com.infiniteroomlabs.yawta.data.PlanCandidate
 import com.infiniteroomlabs.yawta.data.PlanImporter
@@ -14,6 +8,7 @@ import com.infiniteroomlabs.yawta.data.UnreadableReason
 import com.infiniteroomlabs.yawta.domain.plan.PlanError
 import com.infiniteroomlabs.yawta.domain.plan.PlanRules
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,13 +96,20 @@ sealed interface ImportUiState {
  * read twice and asked about once. A write that has started always finishes; if a newer request
  * arrived meanwhile, the newer one keeps the screen.
  *
+ * There is one flow for the whole process, not one for each activity: a file manager starts a new
+ * task for every share (its intent asks for a new document), so a share that arrives while the app
+ * is open can well start a second activity, and both show this one flow.
+ * It must be used on the main thread.
+ *
  * @param store the plan store that is written.
  * @param io where files are read and written.
+ * @param scope the main-thread scope its work runs in; the process lives as long as the flow does.
  */
-class ImportViewModel(
+class ImportFlow(
     private val store: PlanStore,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-) : ViewModel() {
+    private val scope: CoroutineScope,
+) {
     private val mutableState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
 
     /** What to show. */
@@ -126,7 +128,7 @@ class ImportViewModel(
         val mine = supersede()
         mutableState.value = ImportUiState.Reading
         reading =
-            viewModelScope.launch {
+            scope.launch {
                 val check = withContext(io) { PlanImporter.check(source) }
                 if (mine == generation) show(check)
             }
@@ -139,7 +141,7 @@ class ImportViewModel(
             val mine = generation
             candidate = null
             mutableState.value = ImportUiState.Saving
-            viewModelScope.launch {
+            scope.launch {
                 val saved = write { store.replace(waiting) }
                 val done = if (saved) ImportUiState.Imported(waiting.plan.name) else ImportUiState.SaveFailed
                 if (mine == generation) mutableState.value = done
@@ -151,7 +153,7 @@ class ImportViewModel(
     fun restoreSample() {
         val mine = supersede()
         mutableState.value = ImportUiState.Saving
-        viewModelScope.launch {
+        scope.launch {
             val done = if (write { store.restoreSample() }) ImportUiState.Restored else ImportUiState.RestoreFailed
             if (mine == generation) mutableState.value = done
         }
@@ -212,16 +214,4 @@ class ImportViewModel(
                 false
             }
         }
-
-    /** How the activity makes one. */
-    companion object {
-        /** A factory that takes the plan store from [container] and works on [io]. */
-        fun factory(
-            container: AppContainer,
-            io: CoroutineDispatcher = Dispatchers.IO,
-        ): ViewModelProvider.Factory =
-            viewModelFactory {
-                initializer { ImportViewModel(container.planStore, io) }
-            }
-    }
 }

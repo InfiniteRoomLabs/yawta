@@ -13,25 +13,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infiniteroomlabs.yawta.YawtaApplication
 import com.infiniteroomlabs.yawta.ui.plan.PlanViewModel
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
-import com.infiniteroomlabs.yawta.ui.settings.ImportViewModel
+import com.infiniteroomlabs.yawta.ui.settings.ImportFlow
 import com.infiniteroomlabs.yawta.ui.settings.SharedPlan
 import com.infiniteroomlabs.yawta.ui.settings.sharedPlanOf
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 
 /**
  * The only activity: the launcher entry point that hosts the Compose UI, and the target of the
- * share sheet for a plan file (spec F-14, section 7). It is `singleTop`, so a share that arrives
- * while the app is open reaches this instance through [onNewIntent] instead of starting a second
- * one with its own import flow.
+ * share sheet for a plan file (spec F-14, section 7). It is `singleTop`, so a share that comes
+ * from a sender that does not ask for a new task reaches the running instance through [onNewIntent];
+ * one that does (the Files app does) starts another instance, and both show the process-wide flow.
  */
 class MainActivity : ComponentActivity() {
     private val viewModel: PlanViewModel by viewModels {
         PlanViewModel.factory((application as YawtaApplication).container)
     }
 
-    private val importModel: ImportViewModel by viewModels {
-        ImportViewModel.factory((application as YawtaApplication).container)
-    }
+    private val importFlow: ImportFlow get() = (application as YawtaApplication).container.importFlow
 
     // The system document picker; a null result is a cancelled pick, which imports nothing.
     private val pickPlan =
@@ -47,14 +45,14 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
-            val imports by importModel.state.collectAsStateWithLifecycle()
+            val imports by importFlow.state.collectAsStateWithLifecycle()
             val actions =
                 ImportActions(
                     onPick = { pickPlan.launch(PICKER_TYPES) },
-                    onConfirm = importModel::confirm,
-                    onDismiss = importModel::dismiss,
-                    onCancel = importModel::cancel,
-                    onRestoreSample = importModel::restoreSample,
+                    onConfirm = importFlow::confirm,
+                    onDismiss = importFlow::dismiss,
+                    onCancel = importFlow::cancel,
+                    onRestoreSample = importFlow::restoreSample,
                 )
             YawtaTheme {
                 YawtaApp(state, viewModel::selectDay, viewModel::recoveredMessageShown, imports, actions)
@@ -78,14 +76,14 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         when (val shared = sharedPlanOf(intent, packageName)) {
             SharedPlan.None -> Unit
-            SharedPlan.Unusable -> importModel.import { null }
+            SharedPlan.Unusable -> importFlow.import { null }
             is SharedPlan.File -> importFrom(shared.uri)
         }
     }
 
     private fun importFrom(uri: Uri) {
         val resolver = contentResolver
-        importModel.import { resolver.openInputStream(uri) }
+        importFlow.import { resolver.openInputStream(uri) }
     }
 
     private companion object {

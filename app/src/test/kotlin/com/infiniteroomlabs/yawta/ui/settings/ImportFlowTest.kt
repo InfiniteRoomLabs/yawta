@@ -12,6 +12,8 @@ import com.infiniteroomlabs.yawta.domain.plan.PlanRules
 import com.infiniteroomlabs.yawta.domain.plan.edit
 import com.infiniteroomlabs.yawta.domain.plan.str
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -31,7 +33,7 @@ import kotlin.coroutines.CoroutineContext
  * drives by hand, so each overlap of two requests is made to happen in a chosen order.
  */
 @RunWith(AndroidJUnit4::class)
-class ImportViewModelTest {
+class ImportFlowTest {
     @get:Rule
     val folder = TemporaryFolder()
 
@@ -55,7 +57,7 @@ class ImportViewModelTest {
     private fun store(commit: (File, File) -> Unit = { from, to -> from.renameTo(to) }): PlanStore =
         PlanStore(folder.root, commit = commit) { PlanFixtures.sampleBytes }
 
-    private fun model(store: PlanStore = store()) = ImportViewModel(store, io)
+    private fun model(store: PlanStore = store()) = ImportFlow(store, io, CoroutineScope(Dispatchers.Main.immediate))
 
     private fun source(bytes: ByteArray): () -> InputStream? = { ByteArrayInputStream(bytes) }
 
@@ -67,7 +69,7 @@ class ImportViewModelTest {
         } while (io.pending > 0)
     }
 
-    private fun ImportViewModel.shown(): ImportUiState = state.value
+    private fun ImportFlow.shown(): ImportUiState = state.value
 
     @Test
     fun happy_a_valid_file_waits_for_confirmation_and_then_becomes_the_active_plan() {
