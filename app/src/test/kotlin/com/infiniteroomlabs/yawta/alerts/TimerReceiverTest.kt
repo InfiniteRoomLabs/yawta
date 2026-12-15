@@ -12,9 +12,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.YawtaApplication
 import com.infiniteroomlabs.yawta.domain.timer.Timer
 import com.infiniteroomlabs.yawta.domain.timer.TimerStatus
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import java.time.Duration
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The timer's receiver and the whole alert path (spec section 7) in the app's own container: the
@@ -38,11 +44,29 @@ class TimerReceiverTest {
     private val alarms get() = shadowOf(app.getSystemService(AlarmManager::class.java))
     private val notifications get() = shadowOf(app.getSystemService(NotificationManager::class.java))
 
+    // What the timer store holds, as a collector on another thread last saw it. A read that blocks
+    // the main thread could wait for ever: the controller's first read of the store runs on the
+    // main thread, and the store's first read is one for all its readers (CI, twice).
+    private val latest = AtomicReference<Timer?>()
+
+    @Volatile
+    private var read = false
+    private val watching = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     @Before
     fun allowNotifications() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         notifications.setNotificationsEnabled(true)
+        watching.launch {
+            container.timerStore.timer.collect {
+                latest.set(it)
+                read = true
+            }
+        }
     }
+
+    @After
+    fun stopWatching() = watching.cancel()
 
     /** Runs the main looper until [done] holds; the stores write on other threads. */
     private fun settle(
@@ -58,7 +82,8 @@ class TimerReceiverTest {
         assertTrue("timed out", done())
     }
 
-    private fun stored(): Timer? = runBlocking { withTimeout(TIMEOUT_S * MS) { container.timerStore.timer.first() } }
+    /** Whether the store has been read and holds a timer for which [holds] is true. */
+    private fun stored(holds: (Timer?) -> Boolean): Boolean = read && holds(latest.get())
 
     private fun send(intent: Intent) {
         app.sendBroadcast(intent)
@@ -73,7 +98,7 @@ class TimerReceiverTest {
 
     private fun startRest(seconds: Int): Timer {
         timers.start("Rest", seconds)
-        settle { stored() != null }
+        settle { stored { it != null } }
         return (timers.status.value as TimerStatus.Running).timer
     }
 
@@ -84,7 +109,7 @@ class TimerReceiverTest {
         assertEquals(1, alarms.scheduledAlarms.size)
 
         send(explicit(TimerIntents.ACTION_STOP))
-        settle { stored() == null }
+        settle { stored { it == null } }
 
         assertEquals(TimerStatus.Idle, timers.status.value)
         assertEquals(0, alarms.scheduledAlarms.size)
@@ -96,7 +121,7 @@ class TimerReceiverTest {
         val timer = startRest(30)
 
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
-        settle { stored() == null }
+        settle { stored { it == null } }
 
         assertEquals(TimerStatus.Finished(timer), timers.status.value)
         assertEquals(SystemTimerNotices.CHANNEL_FINISHED, only().channelId)
@@ -112,7 +137,7 @@ class TimerReceiverTest {
         runBlocking { withTimeout(TIMEOUT_S * MS) { container.timerStore.save(ended) } }
 
         send(explicit(TimerIntents.ACTION_END))
-        settle { stored() == null }
+        settle { stored { it == null } }
 
         assertEquals(TimerStatus.Finished(ended), timers.status.value)
         assertEquals("${iso("Rest")} finished", only().title())
@@ -141,7 +166,7 @@ class TimerReceiverTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(TimerStatus.Running(timer), timers.status.value)
-        assertEquals(timer, stored())
+        settle { stored { it == timer } }
         assertEquals(
             "the early end alarm is set again for the real end",
             timer.endsAtMs,
@@ -164,7 +189,7 @@ class TimerReceiverTest {
         assertEquals(1, notifications.size())
         assertEquals(iso(last.label), only().title())
         // The thousand writes reach the file in order, each a file written and renamed; the last stays.
-        settle(timeoutS = THOUSAND_WRITES_S) { stored() == last }
+        settle(timeoutS = THOUSAND_WRITES_S) { stored { it == last } }
     }
 
     @Test
@@ -184,7 +209,7 @@ class TimerReceiverTest {
             assertEquals(alarm.getType(), alarms.scheduledAlarms.single().getType())
             assertEquals(TimerStatus.Running(timer), timers.status.value)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
-            settle { stored() == null }
+            settle { stored { it == null } }
             assertEquals(
                 "it ends on the elapsed time, 60 seconds after it started",
                 TimerStatus.Finished(timer),
@@ -219,7 +244,7 @@ class TimerReceiverTest {
 
         val timer = startRest(5)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
-        settle { stored() == null }
+        settle { stored { it == null } }
 
         assertEquals(TimerStatus.Finished(timer), timers.status.value)
         assertEquals(0, notifications.size())
