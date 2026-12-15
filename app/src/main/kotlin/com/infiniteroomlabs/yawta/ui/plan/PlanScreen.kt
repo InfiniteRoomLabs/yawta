@@ -3,6 +3,7 @@ package com.infiniteroomlabs.yawta.ui.plan
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -31,12 +32,15 @@ import com.infiniteroomlabs.yawta.domain.plan.Block
 import com.infiniteroomlabs.yawta.domain.plan.DayType
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.Plan
+import com.infiniteroomlabs.yawta.domain.plan.TrackField
 import com.infiniteroomlabs.yawta.domain.progress.DayProgress
 import com.infiniteroomlabs.yawta.domain.schedule.TodayLine
 import com.infiniteroomlabs.yawta.ui.isolate
+import com.infiniteroomlabs.yawta.ui.theme.CardSegment
 import com.infiniteroomlabs.yawta.ui.theme.CardShape
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
 import com.infiniteroomlabs.yawta.ui.theme.cardFrame
+import com.infiniteroomlabs.yawta.ui.theme.cardSegment
 import java.time.LocalDate
 import java.util.Locale
 
@@ -50,17 +54,28 @@ const val PLAN_LIST_TAG = "plan-list"
  * @property onTapSet tap a circle, numbered from 1, of a sets item (spec F-07).
  * @property onToggleCheck toggle a check item (spec F-08).
  * @property onChooseSets choose a sets value of the plan's sets option (spec F-11).
+ * @property onSetValue set the value of a tracked field of an item, or remove it when null (spec F-20).
+ * @property onRecoveredMessageShown the one-shot message about unreadable saved data was shown
+ *   (spec section 6).
  */
 data class PlanActions(
     val onSelectDay: (LocalDate) -> Unit = {},
     val onTapSet: (Item, Int) -> Unit = { _, _ -> },
     val onToggleCheck: (Item) -> Unit = {},
     val onChooseSets: (Int) -> Unit = {},
+    val onSetValue: (Item, TrackField, Double?) -> Unit = { _, _, _ -> },
+    val onRecoveredMessageShown: () -> Unit = {},
 )
 
 /**
  * The Plan screen (spec section 8): header, today card, week strip, the selected day's title and
  * progress, and its blocks, whose items record sets and checks on the selected day.
+ *
+ * Each item of a block is a row of the list of its own, under a row with the block's head, and the
+ * block's card is drawn in segments across those rows: a block of 50 items with four tracked fields
+ * each, which a plan may have, composed as one row held the first frame for over seven seconds on
+ * the managed device and ended in "not responding" (spec F-20, Phase 7 review gate). The rows are
+ * keyed by block and item id, so a store emission or a new day keeps the list where it is.
  */
 @Composable
 fun PlanScreen(
@@ -69,21 +84,53 @@ fun PlanScreen(
     modifier: Modifier = Modifier,
 ) {
     val day = state.selectedDay
-    val progress = state.selectedProgress
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag(PLAN_LIST_TAG),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item(key = "header") { PlanHeader(state.plan) }
-        item(key = "today") { TodayCard(state) }
-        item(key = "week") { WeekStrip(state, actions.onSelectDay) }
-        if (state.isSample) item(key = "sample-banner") { SampleBanner() }
-        item(key = "title") { DayTitle(state, progress) }
+        section("today") { TodayCard(state) }
+        section("week") { WeekStrip(state, actions.onSelectDay) }
+        if (state.isSample) section("sample-banner") { SampleBanner() }
+        section("title") { DayTitle(state, state.selectedProgress) }
         if (day.blocks.isEmpty()) {
-            item(key = "no-blocks") { DayTypeCard(day.dayType) }
+            section("no-blocks") { DayTypeCard(day.dayType) }
         } else {
-            items(day.blocks, key = { "block-${it.id}" }) { block -> BlockCard(state, block, actions) }
+            day.blocks.forEach { block -> blockRows(state, block, actions) }
+        }
+    }
+}
+
+/** A row of the list that starts a new part of the screen, [SECTION_GAP] below the one before it. */
+private fun LazyListScope.section(
+    key: String,
+    content: @Composable () -> Unit,
+) {
+    item(key = key) { Box(Modifier.padding(top = SECTION_GAP)) { content() } }
+}
+
+/**
+ * The rows of [block] (spec F-05): its head (title, meta, and the sets option), then one row for
+ * each item, numbered from 1, each composed only when the list shows it. Together they draw one
+ * card: the head its top, each item its sides, and the last item its bottom.
+ */
+private fun LazyListScope.blockRows(
+    state: PlanUiState.Ready,
+    block: Block,
+    actions: PlanActions,
+) {
+    val last = block.items.lastIndex
+    item(key = "block-${block.id}", contentType = BLOCK_HEAD) {
+        BlockHead(state, block, actions, if (last < 0) CardSegment.WHOLE else CardSegment.TOP)
+    }
+    block.items.forEachIndexed { index, item ->
+        item(key = "item-${item.id}", contentType = BLOCK_ITEM) {
+            val colors = LocalYawtaColors.current
+            val segment = if (index == last) CardSegment.BOTTOM else CardSegment.MIDDLE
+            Column(Modifier.cardSegment(segment, colors.surface, colors.line).padding(horizontal = CARD_PADDING)) {
+                HorizontalDivider(color = colors.line)
+                ItemRow(number = index + 1, item = item, state = state, actions = actions)
+            }
         }
     }
 }
@@ -218,36 +265,46 @@ private fun DayTypeCard(dayType: DayType) {
     }
 }
 
+/** The head of a block's card, the [segment] of the card it draws: title, meta, and the sets option. */
 @Composable
-private fun BlockCard(
+private fun BlockHead(
     state: PlanUiState.Ready,
     block: Block,
     actions: PlanActions,
+    segment: CardSegment,
 ) {
     val colors = LocalYawtaColors.current
     val option = state.plan.setsOption
-    val progress = state.selectedProgress
     Column(
-        modifier = Modifier.cardFrame(colors.surface, colors.line).padding(start = 16.dp, end = 16.dp, top = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        modifier =
+            Modifier
+                .padding(top = SECTION_GAP)
+                .cardSegment(segment, colors.surface, colors.line)
+                .padding(start = CARD_PADDING, end = CARD_PADDING, top = CARD_PADDING, bottom = 10.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-            Text(
-                block.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.ink,
-                modifier = Modifier.semantics { heading() },
-            )
-            block.meta?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.muted) }
-            if (block.showSetsOption && option != null && state.sets != null) {
-                SetsOptionControl(option, state.sets, actions.onChooseSets)
-            }
-        }
-        block.items.forEachIndexed { index, item ->
-            HorizontalDivider(color = colors.line)
-            ItemRow(number = index + 1, item = item, progress = progress, actions = actions)
+        Text(
+            block.title,
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.ink,
+            modifier = Modifier.semantics { heading() },
+        )
+        block.meta?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.muted) }
+        if (block.showSetsOption && option != null && state.sets != null) {
+            SetsOptionControl(option, state.sets, actions.onChooseSets)
         }
     }
 }
+
+/** The space between two parts of the screen, and above a block's card. */
+private val SECTION_GAP = 20.dp
+
+/** The space inside a card between its frame and what it holds. */
+private val CARD_PADDING = 16.dp
+
+// The kinds of rows a block makes, so the list can reuse one row's nodes for another of its kind.
+private const val BLOCK_HEAD = "block-head"
+private const val BLOCK_ITEM = "block-item"
 
 /** The locale the screen is shown in. */
 @Composable

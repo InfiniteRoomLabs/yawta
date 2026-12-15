@@ -151,13 +151,7 @@ internal object StoreFiles {
 
     /** [element] as a whole number, or null when it is not one (text, a fraction, too long, not a number). */
     fun wholeNumber(element: JsonElement?): Long? {
-        // The plan parser's reading of a number: RFC 8259 only, and an exponent of more than six
-        // digits never reaches BigDecimal (its scale is an Int, and stripping the zeros of
-        // 1000e2147483647 overflows it); such a number reads as far outside every range.
-        val number =
-            (element as? JsonPrimitive)
-                ?.takeIf { !it.isString && it.content.length <= MAX_NUMBER_CHARS }
-                ?.let { JsonNumbers.numberOf(it) }
+        val number = storeDecimalOf(element)
         return when {
             number == null -> null
             number.signum() != 0 && number.stripTrailingZeros().scale() > 0 -> null
@@ -267,3 +261,15 @@ private fun holdsAValue(
 }
 
 private val JSON_WHITESPACE = setOf(' ', '\t', '\n', '\r')
+
+/**
+ * [element] as the store reads a number, for counts and tracked values alike: the plan parser's
+ * reading, RFC 8259 only, never text, at most [StoreFiles.MAX_NUMBER_CHARS] characters, and an
+ * exponent of more than six digits never reaches BigDecimal (its scale is an Int, and stripping the
+ * zeros of 1000e2147483647 overflows it); such a number reads as far outside every range. Null when
+ * it is not a number.
+ */
+internal fun storeDecimalOf(element: JsonElement?): BigDecimal? =
+    (element as? JsonPrimitive)
+        ?.takeIf { !it.isString && it.content.length <= StoreFiles.MAX_NUMBER_CHARS }
+        ?.let { JsonNumbers.numberOf(it) }

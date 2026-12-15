@@ -1,14 +1,12 @@
 package com.infiniteroomlabs.yawta.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -28,8 +26,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.infiniteroomlabs.yawta.R
+import com.infiniteroomlabs.yawta.ui.log.LogScreen
+import com.infiniteroomlabs.yawta.ui.log.LogUiState
 import com.infiniteroomlabs.yawta.ui.notes.NotesScreen
 import com.infiniteroomlabs.yawta.ui.plan.PlanActions
 import com.infiniteroomlabs.yawta.ui.plan.PlanScreen
@@ -50,14 +49,15 @@ import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
  * @param planActions what the Plan screen can ask for.
  * @param imports what the import flow shows.
  * @param actions what the import flow and the Settings screen can ask for.
+ * @param log what the Log screen shows.
  */
 @Composable
 fun YawtaApp(
     state: PlanUiState,
     planActions: PlanActions,
-    onRecoveredMessageShown: () -> Unit,
     imports: ImportUiState = ImportUiState.Idle,
     actions: ImportActions = ImportActions(),
+    log: LogUiState = LogUiState.Loading,
 ) {
     var destination by rememberSaveable { mutableStateOf(Destination.PLAN) }
     val snackbar = remember { SnackbarHostState() }
@@ -66,7 +66,7 @@ fun YawtaApp(
     LaunchedEffect(recovered) {
         if (recovered) {
             snackbar.showSnackbar(message)
-            onRecoveredMessageShown()
+            planActions.onRecoveredMessageShown()
         }
     }
     ImportMessage(imports, snackbar, actions.onMessageShown)
@@ -95,7 +95,7 @@ fun YawtaApp(
                 when (destination) {
                     Destination.PLAN -> PlanScreen(state, planActions)
                     Destination.NOTES -> NotesScreen(state.plan)
-                    Destination.LOG -> Placeholder(R.string.log_placeholder)
+                    Destination.LOG -> LogScreen(log)
                     Destination.SETTINGS -> SettingsScreen(state, actions)
                 }
             }
@@ -130,15 +130,5 @@ private fun Loading() {
     val description = stringResource(R.string.loading_plan)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(Modifier.semantics { contentDescription = description })
-    }
-}
-
-/** A destination that arrives in a later version, saying so. */
-@Composable
-private fun Placeholder(
-    @StringRes text: Int,
-) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(stringResource(text), style = MaterialTheme.typography.bodyLarge, color = LocalYawtaColors.current.muted)
     }
 }

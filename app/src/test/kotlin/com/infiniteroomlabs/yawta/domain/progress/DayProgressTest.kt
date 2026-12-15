@@ -132,4 +132,62 @@ class DayProgressTest {
 
         assertTrue(line is TodayLine.Upcoming)
     }
+
+    @Test
+    fun happy_two_days_made_from_equal_inputs_are_equal() {
+        // The screen is given a new state on every store emission; equal progress must not differ.
+        val counts = mapOf("goblet-squat" to 3, "walk-10" to 1)
+
+        assertEquals(progress(counts), progress(counts.toMap()))
+        assertEquals(progress(counts).hashCode(), progress(counts.toMap()).hashCode())
+        assertTrue(progress(counts) != progress(counts + ("plank" to 1)))
+        assertTrue(progress(counts, sets = 3) != progress(counts, sets = 2))
+    }
+
+    private val history =
+        object : TrackedHistory {
+            override fun storedOn(date: LocalDate): Map<String, Map<String, Double>> =
+                if (date == wednesday.date) mapOf("goblet-squat" to mapOf("weight" to 25.0)) else emptyMap()
+
+            override fun lastBefore(
+                date: LocalDate,
+                itemId: String,
+                key: String,
+            ): DatedValue? =
+                DatedValue(wednesday.date.minusDays(2), 22.5).takeIf { itemId == "goblet-squat" && key == "weight" }
+        }
+
+    @Test
+    fun happy_the_tracked_fields_of_a_day_hold_the_stored_and_the_last_earlier_value() {
+        val day = DayProgress.of(items, wednesday.date, emptyMap(), 3, history)
+        val squat = items.single { it.id == "goblet-squat" }
+
+        val state = day.trackedOf(squat).single()
+
+        assertEquals(25.0, state.stored)
+        assertEquals(DatedValue(wednesday.date.minusDays(2), 22.5), state.last)
+        assertEquals(25.0, state.shown)
+        assertEquals(
+            "an item without fields",
+            emptyList<TrackedState>(),
+            day.trackedOf(items.single { it.id == "plank" }),
+        )
+        assertEquals(
+            "the walk's three fields in the plan's order",
+            listOf("speed", "incline", "heart-rate"),
+            day.trackedOf(items.single { it.id == "walk-10" }).map { it.field.key },
+        )
+    }
+
+    @Test
+    fun happy_a_later_day_shows_the_earlier_value_and_equal_inputs_give_equal_tracked_fields() {
+        val later = wednesday.date.plusDays(1)
+        val first = DayProgress.of(items, later, emptyMap(), 3, history)
+        val second = DayProgress.of(items, later, emptyMap(), 3, history)
+        val squat = items.single { it.id == "goblet-squat" }
+
+        assertEquals(first, second)
+        assertEquals(22.5, first.trackedOf(squat).single().shown)
+        assertEquals(null, first.trackedOf(squat).single().stored)
+    }
 }

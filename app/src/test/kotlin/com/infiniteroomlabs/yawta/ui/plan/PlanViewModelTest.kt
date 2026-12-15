@@ -11,8 +11,12 @@ import com.infiniteroomlabs.yawta.data.DataStoreProgressStore
 import com.infiniteroomlabs.yawta.data.DataStoreSettingsStore
 import com.infiniteroomlabs.yawta.data.PlanCandidate
 import com.infiniteroomlabs.yawta.data.PlanStore
+import com.infiniteroomlabs.yawta.data.ProgressStore
 import com.infiniteroomlabs.yawta.data.StoreFiles
 import com.infiniteroomlabs.yawta.data.StoreResets
+import com.infiniteroomlabs.yawta.data.StoreScopes
+import com.infiniteroomlabs.yawta.data.StoredProgress
+import com.infiniteroomlabs.yawta.data.ValuesFiles
 import com.infiniteroomlabs.yawta.data.candidateOf
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.ItemKind
@@ -20,20 +24,23 @@ import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.edit
 import com.infiniteroomlabs.yawta.domain.plan.item
 import com.infiniteroomlabs.yawta.domain.plan.str
+import com.infiniteroomlabs.yawta.domain.progress.DatedValue
+import com.infiniteroomlabs.yawta.domain.progress.LoggedProgress
+import com.infiniteroomlabs.yawta.domain.progress.LoggedValue
+import com.infiniteroomlabs.yawta.domain.progress.TrackedValues
 import com.infiniteroomlabs.yawta.domain.schedule.TodayLine
+import com.infiniteroomlabs.yawta.ui.log.LogRow
+import com.infiniteroomlabs.yawta.ui.log.LogUiState
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.job
-import kotlinx.coroutines.runBlocking
-import org.junit.After
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -44,111 +51,16 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
 
 /**
- * The Plan and Notes view model over the real stores (the plan store with the bundled asset read
- * through the Android asset manager, and the progress and settings stores on DataStore files, all
- * in a temporary directory) and a fake clock. The state stores answer on their own threads, so a
- * test waits for the state it expects ([await]) while the main looper runs.
+ * The Plan and Notes view model (spec F-02 to F-08, F-11, F-14, F-16) over the real stores and a
+ * fake clock ([PlanViewModelFixture]): the plan, the week, progress, rollover, and imports.
  */
 @RunWith(AndroidJUnit4::class)
-class PlanViewModelTest {
-    @get:Rule
-    val folder = TemporaryFolder()
-
-    private val context = ApplicationProvider.getApplicationContext<Context>()
-
-    // Wednesday 2026-12-16, 09:30 in UTC.
-    private var clock: Clock = Clock.fixed(Instant.parse("2026-12-16T09:30:00Z"), ZoneId.of("UTC"))
-
-    private val resets = StoreResets()
-    private val scopes = mutableListOf<CoroutineScope>()
-
-    // Lazy: the temporary folder exists only once its rule has started.
-    private val store by lazy {
-        PlanStore(folder.root, { clock }) { context.assets.open("sample.plan.json").use { it.readBytes() } }
-    }
-    private val progressFile: File get() = File(folder.root, "datastore/progress.json")
-    private val settingsFile: File get() = File(folder.root, "datastore/settings.json")
-    private var progress: DataStoreProgressStore? = null
-    private var settings: DataStoreSettingsStore? = null
-
-    /** The state stores of one process; [endProcess] ends them as process death would. */
-    private fun stateStores(): Pair<DataStoreProgressStore, DataStoreSettingsStore> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scopes += it }
-        val made =
-            (progress ?: DataStoreProgressStore.create(progressFile, scope, resets)) to
-                (settings ?: DataStoreSettingsStore.create(settingsFile, scope, resets))
-        progress = made.first
-        settings = made.second
-        return made
-    }
-
-    private fun endProcess() {
-        runBlocking { scopes.forEach { it.coroutineContext.job.cancelAndJoin() } }
-        scopes.clear()
-        progress = null
-        settings = null
-    }
-
-    @After
-    fun tearDown() = endProcess()
-
-    private fun viewModel(io: CoroutineDispatcher = Dispatchers.Unconfined): PlanViewModel {
-        val (progress, settings) = stateStores()
-        return PlanViewModel(store, progress, settings, resets, { clock }, io)
-    }
-
-    /** Waits until the state is ready and [condition] holds, running the main looper meanwhile. */
-    private fun PlanViewModel.await(
-        what: String = "the state",
-        condition: (PlanUiState.Ready) -> Boolean = { true },
-    ): PlanUiState.Ready {
-        val deadline = System.nanoTime() + TIMEOUT_NS
-        while (true) {
-            shadowOf(Looper.getMainLooper()).idle()
-            val ready = state.value as? PlanUiState.Ready
-            if (ready != null && condition(ready)) return ready
-            check(System.nanoTime() < deadline) { "timed out waiting for $what; the state is ${state.value}" }
-            Thread.sleep(POLL_MS)
-        }
-    }
-
-    private fun PlanViewModel.ready(): PlanUiState.Ready = await()
-
-    /**
-     * Waits until [file] holds text for which [condition] holds. DataStore shows a new value in
-     * memory (and so on screen) before it renames the written file into place, so a test that
-     * reads the file waits for the file, not for the state.
-     */
-    private fun awaitFile(
-        file: File,
-        what: String,
-        condition: (String) -> Boolean,
-    ): String {
-        val deadline = System.nanoTime() + TIMEOUT_NS
-        while (true) {
-            val text =
-                try {
-                    file.readText()
-                } catch (ignored: IOException) {
-                    null
-                }
-            if (text != null && condition(text)) return text
-            check(System.nanoTime() < deadline) { "timed out waiting for $what in $file: $text" }
-            Thread.sleep(POLL_MS)
-        }
-    }
-
-    private fun item(id: String): Item = PlanFixtures.samplePlan.item(id)
-
-    private fun PlanUiState.Ready.countOn(
-        date: LocalDate,
-        id: String,
-    ): Int = progressOf(date).countOf(item(id))
-
+class PlanViewModelTest : PlanViewModelFixture() {
     @Test
     fun happy_the_bundled_sample_is_active_on_today_s_week() {
         val ready = viewModel().ready()
@@ -516,9 +428,6 @@ class PlanViewModelTest {
         assertFalse(viewModel().ready().showRecoveredMessage)
     }
 
-    private fun candidate(name: String): PlanCandidate =
-        candidateOf(PlanFixtures.bytesOf(PlanFixtures.renamed("imported-plan", name)))
-
     @Test
     fun happy_an_import_replaces_the_shown_plan_and_keeps_the_selected_day() {
         val model = viewModel()
@@ -539,14 +448,17 @@ class PlanViewModelTest {
         model.ready()
         model.tapSet(item("goblet-squat"), circle = 3)
         model.await("sample progress") { it.countOn(WEDNESDAY, "goblet-squat") == 3 }
+        val stored = awaitFile(progressFile, "the sets and the weight they wrote") { it.contains("\"weight\":20.0") }
 
         store.replace(candidate("Imported Plan"))
         val imported = model.await("the import") { it.plan.id == "imported-plan" }
         assertEquals("the imported plan has its own progress", 0, imported.selectedProgress.done)
+        assertEquals("the import leaves the progress file as it was", stored, progressFile.readText())
         store.restoreSample()
 
         val restored = model.await("the sample again") { it.isSample }
         assertEquals(3, restored.countOn(WEDNESDAY, "goblet-squat"))
+        assertEquals("the restore leaves it too", stored, progressFile.readText())
     }
 
     @Test
@@ -637,10 +549,6 @@ class PlanViewModelTest {
     }
 
     private companion object {
-        val WEDNESDAY: LocalDate = LocalDate.of(2026, 12, 16)
-        val THURSDAY: LocalDate = LocalDate.of(2026, 12, 17)
-        const val TIMEOUT_NS = 10_000_000_000L
-        const val POLL_MS = 5L
         const val SETTLE_MS = 500L
         const val SEED = 20261217
         const val RANDOM_BYTES = 4096

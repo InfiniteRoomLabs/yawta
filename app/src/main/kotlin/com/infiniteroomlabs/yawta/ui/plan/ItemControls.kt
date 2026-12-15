@@ -45,7 +45,6 @@ import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.ItemKind
 import com.infiniteroomlabs.yawta.domain.plan.SetsOption
-import com.infiniteroomlabs.yawta.domain.progress.DayProgress
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
 
 /**
@@ -97,18 +96,19 @@ internal fun SetsOptionControl(
 }
 
 /**
- * One item (spec F-06): number, name and dose on one wrapping row, cue, then what it asks for: the
- * set circles of a sets item (F-07) or the done toggle of a check item (F-08). A done item's name
- * is struck through and announced as done.
+ * One item (spec F-06) on the day [state] selects: number, name and dose on one wrapping row, cue,
+ * then what it asks for: the set circles of a sets item (F-07) or the done toggle of a check item
+ * (F-08), then its tracked fields (F-20). A done item's name is struck through and announced as done.
  */
 @Composable
 internal fun ItemRow(
     number: Int,
     item: Item,
-    progress: DayProgress,
+    state: PlanUiState.Ready,
     actions: PlanActions,
 ) {
     val colors = LocalYawtaColors.current
+    val progress = state.selectedProgress
     val done = progress.isDone(item)
     val doneState = stringResource(R.string.item_done_state)
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
@@ -149,6 +149,12 @@ internal fun ItemRow(
 
                 ItemKind.CHECK -> {
                     CheckToggle(done) { actions.onToggleCheck(item) }
+                }
+            }
+            val tracked = progress.trackedOf(item)
+            if (tracked.isNotEmpty()) {
+                TrackedFields(item, tracked, state.selected, state.unsavedOf(item)) { field, value ->
+                    actions.onSetValue(item, field, value)
                 }
             }
         }
@@ -227,7 +233,7 @@ private fun CheckToggle(
 }
 
 /** The smallest touch target (spec F-18). */
-private val MIN_TARGET = 48.dp
+internal val MIN_TARGET = 48.dp
 
-/** The sets option buttons' shape. */
-private val PillShape = RoundedCornerShape(percent = 50)
+/** The pill shape of the sets option buttons and of the step buttons of a tracked field. */
+internal val PillShape = RoundedCornerShape(percent = 50)

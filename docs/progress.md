@@ -4,6 +4,7 @@ Living status doc. Read first, update at every phase boundary. Last updated: 202
 
 ## Current state
 
+- Phase 7 is done (v0.5.0): tracked values and the Log. A plan's `track` fields show under their item as number inputs with a unit, steps, and a "Last time" line; values carry forward from the last session, are written with the day's progress, and live in the progress store's `values` with no format change. A text the app refuses leaves the value that was stored before the edit (lead decision of 2026-12-15, spec F-20 callout; the owner may reverse it); a value the store cannot keep says "Could not be saved."; writes are applied in the order they were asked for. The Log screen lists every day with progress or values, newest first, in the Plan screen's item order. Each plan item is its own list row, so a block of 200 inputs no longer holds the screen. A day keeps at most 200 items of counts and of values. 544 unit tests and 9 device tests; line coverage is 99 percent.
 - Phase 6 is done (v0.4.0): sets and checks are tracked. `domain.progress` holds the tap, toggle, done, day progress, and next-up rules; a progress store and a settings store (Jetpack DataStore 1.3.0, JSON) keep counts by plan id, date, and item id and the sets choice per plan; the Plan screen is interactive and follows a date, time, or time zone change. A store file is at most 2 MiB and 250000 JSON values (lead decision of 2026-12-15, spec section 6, the owner may reverse it); a file the store cannot read resets with one message and never crash-loops the app; a write that would pass a limit is refused. The device tests run under the Android Test Orchestrator, so the app's process is killed between tests (E2E-03). 420 unit tests and 8 device tests; line coverage is 99 percent.
 - Phase 5 is done (v0.3.0): a plan file is imported through the system document picker from Settings or through the share sheet, one flow for both. The flow reads a bounded file off the main thread, checks it with the Phase 4 reader, shows the first problem and the count in the app's own words, asks before it replaces the active plan, and writes it atomically; Settings has its plan section with Restore sample plan, and the Plan screen shows the sample banner. 310 unit tests and 5 device tests (E2E-01, E2E-08 twice, E2E-09, the Notes load measurement); line coverage is 98 percent.
 - The Phase 5 fix round changed hands: the session that led Phases 3 to 5 stopped with the fix round uncommitted, and the session that led Phases 0 to 2 finished it (one agent checked the uncommitted work against the QA report, proved each blocking fix with a test that fails without it, and corrected an obscured-touch filter that did nothing). The lead's gate re-run on the fix commit was green.
@@ -37,7 +38,7 @@ A shipped phase is identified by its pull request; the merge commit is the one `
 | 4 plan-view | SHIPPED 2026-12-14 | `phase-4/plan-view`, pull request #6 | Plan reader and validator, week calendar, read-only Plan and Notes screens, theme and fonts, v0.2.0. Reports in `docs/phases/4/reports/` |
 | 5 plan-import | SHIPPED 2026-12-15 | `phase-5/plan-import`, pull request #7 | Settings plan section, picker and share import, sample banner, v0.3.0. Reports in `docs/phases/5/reports/` |
 | 6 tracking | SHIPPED 2026-12-15 | `phase-6/tracking`, pull request #8 | Reducers, progress and settings stores, interactive Plan screen, rollover, E2E-02 and E2E-03, v0.4.0. Reports in `docs/phases/6/reports/` |
-| 7 tracked-values-log | not started | `phase-7/tracked-values-log` | v0.5.0 |
+| 7 tracked-values-log | SHIPPED 2026-12-15 | `phase-7/tracked-values-log`, pull request #9 | Tracked fields with carry-forward, the Log screen, one list row per item, v0.5.0. Reports in `docs/phases/7/reports/` |
 | 8 timers | not started | `phase-8/timers` | v0.6.0 |
 | 9 reminders | not started | `phase-9/reminders` | v0.7.0 |
 | 9.1 release-script-tests | not started | `phase-9.1/release-script-tests` | Approved 2026-12-14. Patch release |
@@ -83,8 +84,13 @@ Findings of the review gates that were triaged as "not in this phase". Each belo
 | Phase 10 | Store read time and limits on a release build and a small-heap device: a hostile 2 MiB file holds the start for 16 to 32 seconds on the emulator in a debug build, with Settings not reachable meanwhile; the value bound (250000) would refuse a real file of very short item ids after roughly twenty years of daily use; decide whether the read needs a streaming form | Phase 6 QA findings 2 and 7; fix round |
 | Phase 10 | When the file being imported has the id of the active plan and another name, say in the confirmation that its progress will be shown for this one | Phase 6 SEC advisory 6 |
 | Phase 10 | The rollover receiver's path below API 33 (androidx.core's signature permission) never ran: run the device tests once on an API 26 to 32 image. Add the `datastore/*.tmp` files to the backup exclusions | Phase 6 SEC advisory 7 |
+| Phase 8 | The timer bar sits above the navigation bar on every destination (F-01) and the Plan list is now one lazy row per item with keys: a timer tick must not recompose the list, move it, or drop a focused input's text; test it as Phase 7 tested a store emission | Phase 7 fix round |
+| Phase 8 | A sets tap already reports a rest request (Phase 6) and the store writes start undispatched so they keep their order (Phase 7): the timer store's writes follow the same rule, and a rest that starts from a tap is ordered after that tap's write | Phase 7 QA finding 1 |
+| Phase 10 | At about 2 MB of stored data every start takes about 30 seconds on the emulator in a debug build and each keystroke's write about 4 seconds, and a kill then loses several seconds of edits: measure on a release build, and decide between a streaming read, a smaller file per year, or writing less often | Phase 7 QA finding 8 |
+| Phase 10 | The refusal message under a number input can sit below the fold or behind the keyboard: bring it into view; restore the focus after a rotation; review the inputs with TalkBack | Phase 7 QA finding 12; implementer open points |
+| Phase 10 | The Log's lazy list uses its own row index where the Notes screen uses the list DSL: one pattern, re-measured on the device; and the optional simplifications 14 to 19 of the Phase 7 lane | Phase 7 simplification 13 to 19 |
 
-The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4, Phase 5, and Phase 6 rows are done or were re-carried in their gates.
+The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4, Phase 5, Phase 6, and Phase 7 rows are done or were re-carried in their gates.
 
 ## Waiting on the owner (not blocking any phase)
 
@@ -92,7 +98,8 @@ The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4, Phase
 - The commits carry the owner's name and a no-reply address derived from a personal account name; with v0.1.0 tagged the history can no longer be rewritten (R-12). Recorded as accepted, since the owner chose that identity on 2026-12-10 (Phase 3 SEC advisory 4).
 - The Phase 3 QA lane ran a cleanup that removed `.worktrees/` in the development clone without first confirming it had created it. Git showed no linked worktree; if the owner kept anything there, it is gone (Phase 3 QA finding 12).
 - F-07 as written: with a stored count above the shown circles (stored 3, the sets option now 2), the first tap on circle 2 sets the count to 2 and nothing on screen changes; the second tap takes it to 1. Changing that is a spec change (Phase 6 CR advisory 8).
-- Lead decisions of 2026-12-15 the owner may reverse: the store file limit of 2 MiB and 250000 values (spec section 6).
+- Lead decisions of 2026-12-15 the owner may reverse: the store file limit of 2 MiB and 250000 values (spec section 6); a refused text restores the value stored before the edit, and the value range is 0 up to and including 100000 where F-20 says "below" (spec F-20 callouts); a day keeps at most 200 items of counts and of values.
+- F-20's line "No earlier session is logged." shows whenever the first field has no earlier value, also when the Log lists earlier sessions (for example after a field's key was renamed); "No earlier value is logged." would be truer, and it is the spec's wording (Phase 7 CR advisory 10).
 - Publishing the signing certificate's SHA-256 somewhere outside the repository, so a downloader has a second source for it (Phase 3 CR advisory 10).
 
 ## Discoveries
@@ -131,10 +138,15 @@ The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4, Phase
 - 2026-12-15 (Phase 6 premise): the gate is green on clean `main` at `d93bf46`. Jetpack DataStore 1.3.0 is the newest stable release; one instance per file per process, the replace-file corruption handler, and transactional updates are confirmed from its guide (spec section 6 callout).
 - 2026-12-15 (Phase 6): an 8 MiB store file of valid entries exhausts a 192 MB heap, and the crash comes on another thread than the read, so catching it there would not help; the limit is 2 MiB and 250000 values, counted before the tree is built (spec section 6). A number with a huge exponent overflowed `BigDecimal` outside the corruption handling and crashed every start; store numbers are now read with the plan parser's bounded rule.
 - 2026-12-15 (Phase 6): the Android Test Orchestrator runs each device test as its own instrumentation, which kills the app's process between tests and keeps its data; the plugin removes the orchestrator's two APKs after a run on a connected device (observed; spec section 11). The gate's `test` step was passing from the build cache without running a test; it now always runs them.
+- 2026-12-15 (Phase 6 ship): v0.4.0 was published by the release workflow on its first run; the downloaded APK passed its checksum and `mise run release:verify`. The Phase 6 merge is `e22f59d`.
+- 2026-12-15 (Phase 7 premise): the gate is green on clean `main` at `e22f59d` (420 unit tests, 8 device tests). How a number field behaves with the device's decimal separator and across a scroll or a rotation is observed by the Phase 7 implementer on the managed device and recorded in the spec, since the screen tests need the same setup.
+- 2026-12-15 (Phase 7): a number typed key by key passes through shorter texts, so `1e9` stored 1 and `1,000` stored 1 before the whole text was refused; the input now restores what was stored before the edit. Tests that send a whole string in one change never see this; they type key by key.
+- 2026-12-15 (Phase 7): two store writes made one after the other could be applied in the other order (each ran as its own task on the IO pool); starting them undispatched puts DataStore's own queue in call order (DataStore 1.3.0 enqueues before its first suspension, read from its sources).
+- 2026-12-15 (Phase 7): a block was one lazy item, so a valid plan with 50 items of four fields composed 200 inputs in one frame: 7.5 seconds and an ANR on the emulator. Each item is now its own keyed row; the keys also keep a focused input's text when rows above it change.
 
 ## Next action
 
-Run `/goal complete everything in @GOAL.md` to ship Phase 7 (tracked-values-log).
+Run `/goal complete everything in @GOAL.md` to ship Phase 8 (timers).
 
 ## How to resume in a fresh session
 

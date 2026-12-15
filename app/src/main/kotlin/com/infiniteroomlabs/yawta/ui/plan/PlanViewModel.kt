@@ -16,11 +16,15 @@ import com.infiniteroomlabs.yawta.data.StoredProgress
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.ItemKind
 import com.infiniteroomlabs.yawta.domain.plan.Plan
+import com.infiniteroomlabs.yawta.domain.plan.TrackField
 import com.infiniteroomlabs.yawta.domain.progress.DayProgress
+import com.infiniteroomlabs.yawta.domain.progress.TrackedHistory
+import com.infiniteroomlabs.yawta.domain.progress.TrackedValues
 import com.infiniteroomlabs.yawta.domain.progress.Tracking
 import com.infiniteroomlabs.yawta.domain.schedule.PlanDay
 import com.infiniteroomlabs.yawta.domain.schedule.Schedule
 import com.infiniteroomlabs.yawta.domain.schedule.TodayLine
+import com.infiniteroomlabs.yawta.ui.log.LogUiState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,11 +32,40 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.Clock
 import java.time.LocalDate
+
+/**
+ * What the state stores hold for the plan being shown.
+ *
+ * @property counts the stored count of each item by item id, for a date.
+ * @property sets the sets choice stored for the plan, or null when there is none.
+ * @property history the stored tracked values (spec F-20).
+ */
+class StoredPlan(
+    val counts: (LocalDate) -> Map<String, Int> = { emptyMap() },
+    val sets: Int? = null,
+    val history: TrackedHistory = TrackedHistory.NONE,
+)
+
+/**
+ * A tracked value whose last write the store did not keep (spec F-20).
+ *
+ * @property planId the plan's id.
+ * @property date the date the value was for.
+ * @property itemId the item's id.
+ * @property key the field's key.
+ */
+data class UnsavedValue(
+    val planId: String,
+    val date: LocalDate,
+    val itemId: String,
+    val key: String,
+)
 
 /** What the Plan and Notes screens show. */
 sealed interface PlanUiState {
@@ -53,6 +86,7 @@ sealed interface PlanUiState {
      * @property todayLine the today card's third line.
      * @property showRecoveredMessage whether to tell the user, once, that saved data could not be
      *   read and was set aside or reset (spec section 6).
+     * @property unsaved the tracked values whose last write the store did not keep (spec F-20).
      */
     data class Ready(
         val plan: Plan,
@@ -64,6 +98,7 @@ sealed interface PlanUiState {
         val progress: List<DayProgress>,
         val todayLine: TodayLine,
         val showRecoveredMessage: Boolean,
+        val unsaved: Set<UnsavedValue> = emptySet(),
     ) : PlanUiState {
         /** Today's day of the plan. */
         val todayDay: PlanDay get() = week.first { it.date == today }
@@ -77,23 +112,29 @@ sealed interface PlanUiState {
         /** The progress of the selected day. */
         val selectedProgress: DayProgress get() = progressOf(selected)
 
+        /** The keys of [item]'s fields whose last value on the selected day the store did not keep. */
+        fun unsavedOf(item: Item): Set<String> =
+            unsaved
+                .filter { it.planId == plan.id && it.date == selected && it.itemId == item.id }
+                .mapTo(HashSet()) { it.key }
+
         /** How a state is built. */
         companion object {
             /**
-             * The state of [plan] on the week of [today], with the stored [counts] of each date and
-             * the [storedSets] choice of this plan, if any. It shows today and no message; `copy`
-             * selects another day of the week or sets the message.
+             * The state of [plan] on the week of [today], with what the stores hold for it
+             * ([stored]). It shows today and no message; `copy` selects another day of the week or
+             * sets the message.
              */
             fun of(
                 plan: Plan,
                 isSample: Boolean,
                 today: LocalDate,
-                counts: (LocalDate) -> Map<String, Int> = { emptyMap() },
-                storedSets: Int? = null,
+                stored: StoredPlan = StoredPlan(),
             ): Ready {
                 val week = Schedule.week(plan, today)
-                val sets = plan.setsOption?.let { Tracking.chosenSets(it, storedSets) }
-                val progress = week.map { DayProgress(it.items, counts(it.date), sets) }
+                val sets = plan.setsOption?.let { Tracking.chosenSets(it, stored.sets) }
+                val progress =
+                    week.map { DayProgress.of(it.items, it.date, stored.counts(it.date), sets, stored.history) }
                 val todayProgress = progress[week.indexOfFirst { it.date == today }]
                 return Ready(
                     plan = plan,
@@ -139,6 +180,11 @@ class PlanViewModel(
     // The date the user selected; null shows today.
     private val selection = MutableStateFlow<LocalDate?>(null)
 
+    // The tracked values the store did not keep, and the number of the latest write of each field
+    // that has not answered yet (read and written on the main thread only).
+    private val unsaved = MutableStateFlow<Set<UnsavedValue>>(emptySet())
+    private val writes = HashMap<UnsavedValue, Int>()
+
     /** The screens' state. */
     val state: StateFlow<PlanUiState> =
         combine(
@@ -146,8 +192,21 @@ class PlanViewModel(
             progress.progress,
             settings.settings,
             combine(planRecovered, resets.pending) { plan, stores -> plan || stores },
-            ::stateOf,
-        ).stateIn(viewModelScope, SharingStarted.Eagerly, PlanUiState.Loading)
+            unsaved,
+        ) { shown, stored, settings, recovered, unsaved -> stateOf(shown, stored, settings, recovered, unsaved) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, PlanUiState.Loading)
+
+    /**
+     * The Log screen's state (spec F-21): the active plan's stored records, which the screen reads
+     * lazily. It is built from the same stores as [state], so the log follows every change.
+     */
+    val log: StateFlow<LogUiState> =
+        combine(state, progress.progress) { shown, stored ->
+            when (shown) {
+                is PlanUiState.Ready -> LogUiState.Ready(shown.plan, shown.sets, stored.records(shown.plan.id))
+                PlanUiState.Loading -> LogUiState.Loading
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, LogUiState.Loading)
 
     init {
         // The first value reads the plan at start; each later one is a change of the active plan
@@ -161,27 +220,6 @@ class PlanViewModel(
         val today: LocalDate,
         val selection: LocalDate?,
     )
-
-    private fun stateOf(
-        shown: Shown,
-        stored: StoredProgress,
-        settings: Settings,
-        recovered: Boolean,
-    ): PlanUiState {
-        val read = shown.active ?: return PlanUiState.Loading
-        val plan = read.plan
-        val ready =
-            PlanUiState.Ready.of(
-                plan = plan,
-                isSample = read.isSample,
-                today = shown.today,
-                counts = { date -> stored.counts(plan.id, date) },
-                storedSets = settings.setsChoice[plan.id],
-            )
-        // The selection must be a day of the week that is shown.
-        val selected = shown.selection?.takeIf { date -> ready.week.any { it.date == date } } ?: shown.today
-        return ready.copy(selected = selected, showRecoveredMessage = recovered)
-    }
 
     /** Reads the active plan off the main thread and shows it on today's week. */
     private suspend fun load() {
@@ -234,6 +272,42 @@ class PlanViewModel(
         if (item.kind == ItemKind.CHECK) change(ready, item, Tracking::toggleCheck)
     }
 
+    /**
+     * Sets the tracked value of [field] of [item] on the selected day to [value], or removes it
+     * when [value] is null (spec F-20). Only a field the item has, on an item the selected day
+     * shows, and only a number from 0 to 100000 (kept with two decimals): anything else changes
+     * nothing, whatever the screen sends. When the store does not keep the value (the day or the
+     * item is full, or the file would pass its limits), the state says so ([PlanUiState.Ready.unsaved])
+     * until a later write of the same field is kept.
+     */
+    fun setValue(
+        item: Item,
+        field: TrackField,
+        value: Double?,
+    ) {
+        val ready = state.value as? PlanUiState.Ready ?: return
+        // A value the store would not keep stops here: sent as null, it would erase the stored value.
+        val kept = value?.let { TrackedValues.normalized(it) ?: return }
+        if (item in ready.selectedDay.items && field in item.track) {
+            val target = UnsavedValue(ready.plan.id, ready.selected, item.id, field.key)
+            // Writes finish in any order; only the answer to the latest write of a field counts.
+            val write = (writes[target] ?: 0) + 1
+            writes[target] = write
+            viewModelScope.launch {
+                val saved =
+                    try {
+                        progress.setValue(target.planId, target.date, target.itemId, target.key, kept)
+                    } catch (ignored: IOException) {
+                        false
+                    }
+                if (writes[target] == write) {
+                    writes -= target
+                    unsaved.update { if (saved) it - target else it + target }
+                }
+            }
+        }
+    }
+
     /** Chooses [value] sets for the active plan (spec F-11) when the plan offers that choice. */
     fun chooseSets(value: Int) {
         val ready = state.value as? PlanUiState.Ready
@@ -257,7 +331,7 @@ class PlanViewModel(
         // Only an item the selected day shows, on the selected date.
         if (ready.selectedDay.items.none { it == item }) return
         val date = ready.selected
-        viewModelScope.launch { written { progress.updateCount(ready.plan.id, date, item.id, rule) } }
+        viewModelScope.launch { written { progress.updateItem(ready.plan.id, date, item, rule) } }
     }
 
     /** Runs a store write; one that fails leaves the stored state, and so the screen, as it was. */
@@ -277,6 +351,32 @@ class PlanViewModel(
 
     /** How the activity makes one. */
     companion object {
+        private fun stateOf(
+            shown: Shown,
+            stored: StoredProgress,
+            settings: Settings,
+            recovered: Boolean,
+            unsaved: Set<UnsavedValue>,
+        ): PlanUiState {
+            val read = shown.active ?: return PlanUiState.Loading
+            val plan = read.plan
+            val ready =
+                PlanUiState.Ready.of(
+                    plan = plan,
+                    isSample = read.isSample,
+                    today = shown.today,
+                    stored =
+                        StoredPlan(
+                            counts = { date -> stored.counts(plan.id, date) },
+                            sets = settings.setsChoice[plan.id],
+                            history = stored.history(plan.id),
+                        ),
+                )
+            // The selection must be a day of the week that is shown.
+            val selected = shown.selection?.takeIf { date -> ready.week.any { it.date == date } } ?: shown.today
+            return ready.copy(selected = selected, showRecoveredMessage = recovered, unsaved = unsaved)
+        }
+
         /** A factory that takes the stores and the clock from [container] and reads the plan on [io]. */
         fun factory(
             container: AppContainer,

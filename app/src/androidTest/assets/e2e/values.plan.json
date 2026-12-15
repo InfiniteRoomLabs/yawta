@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "e2e-values",
+  "name": "E2E Values Plan",
+  "tagline": "Synthetic test plan",
+  "setsOption": {
+    "label": "Sets per exercise",
+    "choices": [
+      { "value": 2, "label": "2" },
+      { "value": 3, "label": "3" }
+    ],
+    "default": 2
+  },
+  "week": {
+    "monday": "day",
+    "tuesday": "day",
+    "wednesday": "day",
+    "thursday": "day",
+    "friday": "day",
+    "saturday": "day",
+    "sunday": "day"
+  },
+  "dayTypes": {
+    "day": {
+      "label": "Day",
+      "summary": "The same every day.",
+      "blocks": ["main"]
+    }
+  },
+  "blocks": {
+    "main": {
+      "title": "Main block",
+      "items": [
+        {
+          "id": "squat",
+          "name": "Squat",
+          "kind": "sets",
+          "track": [
+            { "key": "weight", "label": "Weight", "unit": "lbs", "start": 20, "step": 5 }
+          ]
+        }
+      ]
+    }
+  }
+}

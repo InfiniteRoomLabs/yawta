@@ -9,8 +9,28 @@
     <string name="nav_notes">Notes</string>
     <string name="nav_settings">Settings</string>
 
-    <!-- A destination that arrives in a later version. -->
-    <string name="log_placeholder">The log of past sessions arrives in a later version of the app.</string>
+    <!-- Log (spec F-21). -->
+    <string name="log_title">Log</string>
+    <string name="log_empty">Nothing is logged yet. The sets you mark done and the values you enter appear here, newest first.</string>
+    <!-- One line of a date. %1$s: the item's name, %2$s: its values and what its count says. -->
+    <string name="log_line">%1$s: %2$s</string>
+    <!-- An item the plan no longer has. %1$s: the stored item id. -->
+    <string name="log_item_gone">%1$s (no longer in the plan)</string>
+    <!-- A value. %1$s: the field's label (the stored key when the plan no longer has the field), %2$s: the number, %3$s: the unit. -->
+    <string name="log_value">%1$s %2$s %3$s</string>
+    <string name="log_value_no_unit">%1$s %2$s</string>
+    <!-- Between two values, and between a line's values and what its count says; quoted so the space after stays. -->
+    <string name="log_value_separator">", "</string>
+    <string name="log_part_separator">"; "</string>
+    <!-- %1$d: sets done, %2$d: sets (the quantity). -->
+    <plurals name="log_sets_done">
+        <item quantity="one">%1$d of %2$d set done</item>
+        <item quantity="other">%1$d of %2$d sets done</item>
+    </plurals>
+    <string name="log_not_marked_done">not marked done</string>
+    <string name="log_done">done</string>
+    <!-- The count of an item whose kind is not known. %1$d: the count. -->
+    <string name="log_recorded">count %1$d</string>
 
     <!-- While the plan is read. -->
     <string name="loading_plan">Loading the plan</string>
@@ -53,6 +73,25 @@
     <!-- The toggle of a check item. -->
     <string name="check_mark_done">Mark done</string>
     <string name="check_done">Done</string>
+
+    <!-- Tracked values (spec F-20). %1$s: the field's label, %2$s: its unit. -->
+    <string name="track_label_unit">%1$s (%2$s)</string>
+    <!-- What a screen reader says for a field's input. -->
+    <string name="track_description_unit">%1$s, %2$s</string>
+    <!-- The minus and plus buttons. %1$s: what a screen reader says for the field. -->
+    <string name="track_decrease">Decrease %1$s</string>
+    <string name="track_increase">Increase %1$s</string>
+    <!-- What the minus and plus buttons show. -->
+    <string name="track_minus">-</string>
+    <string name="track_plus">+</string>
+    <string name="track_refused">Enter a number from 0 to 100000.</string>
+    <!-- Under an input whose value the store did not keep (the day or the file is full). -->
+    <string name="track_not_saved">Could not be saved.</string>
+    <!-- %1$s: the value, %2$s: the unit, %3$s: the date. -->
+    <string name="track_last_time">Last time: %1$s %2$s on %3$s.</string>
+    <!-- The same for a field with no unit. %1$s: the value, %2$s: the date. -->
+    <string name="track_last_time_no_unit">Last time: %1$s on %2$s.</string>
+    <string name="track_no_earlier">No earlier session is logged.</string>
 
     <!-- Notes (spec F-12). -->
     <string name="notes_empty">This plan has no notes.</string>
