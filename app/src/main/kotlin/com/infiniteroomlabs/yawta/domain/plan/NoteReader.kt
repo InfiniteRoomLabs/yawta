@@ -51,8 +51,8 @@ internal class NoteReader(
                 null
             }
         return when (type) {
-            "subheading" -> textBlock(obj, at, SHORT_TEXT)?.let { NoteBlock.Subheading(it) }
-            "footnote" -> textBlock(obj, at, TEXT)?.let { NoteBlock.Footnote(it) }
+            "subheading" -> textBlock(obj, at, SHORT_TEXT, multiline = false)?.let { NoteBlock.Subheading(it) }
+            "footnote" -> textBlock(obj, at, TEXT, multiline = true)?.let { NoteBlock.Footnote(it) }
             "paragraph" -> paragraph(obj, at)
             "numbered" -> listEntries(obj, at)?.let { NoteBlock.Numbered(it) }
             "bulleted" -> listEntries(obj, at)?.let { NoteBlock.Bulleted(it) }
@@ -66,9 +66,10 @@ internal class NoteReader(
         obj: JsonObject,
         at: Pointer,
         maxLength: Int,
+        multiline: Boolean,
     ): String? {
         values.members(obj, at, required = listOf("type", "text"))
-        return values.string(obj["text"], at.child("text"), 1, maxLength)
+        return values.string(obj["text"], at.child("text"), 1, maxLength, multiline)
     }
 
     private fun paragraph(
@@ -77,7 +78,7 @@ internal class NoteReader(
     ): NoteBlock.Paragraph? {
         values.members(obj, at, required = listOf("type", "text"), optional = listOf("lead"))
         val lead = values.string(obj["lead"], at.child("lead"), 1, TEXT)
-        return values.string(obj["text"], at.child("text"), 1, TEXT)?.let { NoteBlock.Paragraph(lead, it) }
+        return values.freeText(obj["text"], at.child("text"))?.let { NoteBlock.Paragraph(lead, it) }
     }
 
     private fun listEntries(
@@ -91,7 +92,7 @@ internal class NoteReader(
             values.obj(entry, entryAt)?.let { entryObj ->
                 values.members(entryObj, entryAt, required = listOf("text"), optional = listOf("lead"))
                 val lead = values.string(entryObj["lead"], entryAt.child("lead"), 1, TEXT)
-                values.string(entryObj["text"], entryAt.child("text"), 1, TEXT)?.let { ListEntry(lead, it) }
+                values.freeText(entryObj["text"], entryAt.child("text"))?.let { ListEntry(lead, it) }
             }
         }
     }
@@ -109,7 +110,7 @@ internal class NoteReader(
                 values.obj(entry, entryAt)?.let { entryObj ->
                     values.members(entryObj, entryAt, required = listOf("term", "text"))
                     val term = values.string(entryObj["term"], entryAt.child("term"), 1, SHORT_TEXT)
-                    val text = values.string(entryObj["text"], entryAt.child("text"), 1, TEXT)
+                    val text = values.freeText(entryObj["text"], entryAt.child("text"))
                     if (term != null && text != null) Definition(term, text) else null
                 }
             }?.let { NoteBlock.Definitions(it) }

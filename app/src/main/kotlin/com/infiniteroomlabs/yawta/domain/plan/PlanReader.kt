@@ -57,7 +57,7 @@ internal class PlanReader(
         val id = values.slug(obj["id"], root.child("id"))
         val name = values.string(obj["name"], root.child("name"), 1, SHORT_TEXT)
         val tagline = values.string(obj["tagline"], root.child("tagline"), 1, TEXT)
-        val summary = values.string(obj["summary"], root.child("summary"), 1, TEXT)
+        val summary = values.freeText(obj["summary"], root.child("summary"))
         val setsOption = obj["setsOption"]?.let { setsOption(it, root.child("setsOption")) }
         val defaultRest =
             numbers.integer(obj["defaultRestSeconds"], root.child("defaultRestSeconds"), 0, MAX_REST_SECONDS)
@@ -165,7 +165,7 @@ internal class PlanReader(
         val obj = values.obj(element, at) ?: return null
         values.members(obj, at, required = listOf("label", "summary", "blocks"), optional = listOf("session"))
         val label = values.string(obj["label"], at.child("label"), 1, DAY_LABEL)
-        val summary = values.string(obj["summary"], at.child("summary"), 1, TEXT)
+        val summary = values.freeText(obj["summary"], at.child("summary"))
         val blockIds = blockIds(obj["blocks"], at.child("blocks"), blockKeys)
         val session = obj["session"]?.let { session(it, at.child("session")) }
         return if (label != null && summary != null && blockIds != null) {

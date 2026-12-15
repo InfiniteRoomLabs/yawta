@@ -63,17 +63,20 @@ internal class JsonValues(
 
     /**
      * The element as a string of [minLength] to [maxLength] characters (code points), without a
-     * control character or a lone surrogate.
+     * control character or a lone surrogate. With [multiline], a line feed and a tab are allowed:
+     * the free-text fields an author writes by hand (spec section 5, 2026-12-14); names, labels,
+     * ids, and units stay on one line.
      */
     fun string(
         element: JsonElement?,
         at: Pointer,
         minLength: Int,
         maxLength: Int,
+        multiline: Boolean = false,
     ): String? {
         val text = text(element, at)
         val length = text?.let { it.codePointCount(0, it.length) }
-        val bad = text?.let { firstBadCharacter(it) }
+        val bad = text?.let { firstBadCharacter(it, multiline) }
         when {
             length == null -> Unit
             length < minLength -> sink.report(at, "minLength", "needs at least $minLength characters, has $length")
@@ -167,15 +170,28 @@ private fun describe(element: JsonElement): String =
         else -> "a number"
     }
 
-/** The index of the first control character (Unicode category Cc) or lone surrogate in [text], or null. */
-private fun firstBadCharacter(text: String): Int? {
+/**
+ * The index of the first control character (Unicode category Cc) or lone surrogate in [text], or
+ * null. With [multiline], U+000A and U+0009 are not control characters here; U+000D still is.
+ */
+private fun firstBadCharacter(
+    text: String,
+    multiline: Boolean,
+): Int? {
     var index = 0
     var bad: Int? = null
     while (index < text.length && bad == null) {
         val c = text[index]
         val pair = c.isHighSurrogate() && text.getOrNull(index + 1)?.isLowSurrogate() == true
-        if (c.isISOControl() || (c.isSurrogate() && !pair)) bad = index
+        val control = c.isISOControl() && !(multiline && (c == '\n' || c == '\t'))
+        if (control || (c.isSurrogate() && !pair)) bad = index
         index += if (pair) 2 else 1
     }
     return bad
 }
+
+/** The element as free text, up to [SchemaLimits.TEXT] characters, which may hold line feeds and tabs. */
+internal fun JsonValues.freeText(
+    element: JsonElement?,
+    at: Pointer,
+): String? = string(element, at, 1, SchemaLimits.TEXT, multiline = true)

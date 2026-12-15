@@ -80,7 +80,7 @@ internal class BlockReader(
                 id = id.orEmpty(),
                 name = name.orEmpty(),
                 dose = values.string(obj["dose"], at.child("dose"), 1, SHORT_TEXT),
-                cue = values.string(obj["cue"], at.child("cue"), 1, TEXT),
+                cue = values.freeText(obj["cue"], at.child("cue")),
                 kind = kind ?: ItemKind.CHECK,
                 restSeconds = numbers.integer(obj["restSeconds"], at.child("restSeconds"), 0, MAX_REST_SECONDS),
                 timers = obj["timers"]?.let { timers(it, at.child("timers")) }.orEmpty(),
