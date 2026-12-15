@@ -131,6 +131,8 @@ The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4, Phase
 - 2026-12-15 (Phase 6 premise): the gate is green on clean `main` at `d93bf46`. Jetpack DataStore 1.3.0 is the newest stable release; one instance per file per process, the replace-file corruption handler, and transactional updates are confirmed from its guide (spec section 6 callout).
 - 2026-12-15 (Phase 6): an 8 MiB store file of valid entries exhausts a 192 MB heap, and the crash comes on another thread than the read, so catching it there would not help; the limit is 2 MiB and 250000 values, counted before the tree is built (spec section 6). A number with a huge exponent overflowed `BigDecimal` outside the corruption handling and crashed every start; store numbers are now read with the plan parser's bounded rule.
 - 2026-12-15 (Phase 6): the Android Test Orchestrator runs each device test as its own instrumentation, which kills the app's process between tests and keeps its data; the plugin removes the orchestrator's two APKs after a run on a connected device (observed; spec section 11). The gate's `test` step was passing from the build cache without running a test; it now always runs them.
+- 2026-12-15 (Phase 6 ship): v0.4.0 was published by the release workflow on its first run; the downloaded APK passed its checksum and `mise run release:verify`. The Phase 6 merge is `e22f59d`.
+- 2026-12-15 (Phase 7 premise): the gate is green on clean `main` at `e22f59d` (420 unit tests, 8 device tests). How a number field behaves with the device's decimal separator and across a scroll or a rotation is observed by the Phase 7 implementer on the managed device and recorded in the spec, since the screen tests need the same setup.
 
 ## Next action
 
