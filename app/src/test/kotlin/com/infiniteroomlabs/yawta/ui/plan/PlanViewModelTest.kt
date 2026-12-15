@@ -26,6 +26,7 @@ import com.infiniteroomlabs.yawta.domain.plan.str
 import com.infiniteroomlabs.yawta.domain.progress.DatedValue
 import com.infiniteroomlabs.yawta.domain.progress.LoggedProgress
 import com.infiniteroomlabs.yawta.domain.schedule.TodayLine
+import com.infiniteroomlabs.yawta.ui.log.LogRow
 import com.infiniteroomlabs.yawta.ui.log.LogUiState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -609,22 +610,12 @@ class PlanViewModelTest {
         assertEquals(1, ready.countOn(WEDNESDAY, "goblet-squat"))
         val log = model.awaitLog { it.dates == listOf(WEDNESDAY, MONDAY) }
         assertEquals(listOf(WEDNESDAY, MONDAY), log.dates)
-        assertEquals(
-            LoggedProgress.SetsDone(1, 3),
-            log
-                .day(WEDNESDAY)
-                .entries
-                .single()
-                .progress,
-        )
-        assertEquals(
-            LoggedProgress.NotMarkedDone,
-            log
-                .day(MONDAY)
-                .entries
-                .single()
-                .progress,
-        )
+        // Each date is a row, and each of its items is a row under it.
+        assertEquals(4, log.rowCount)
+        assertEquals(LogRow.Date(WEDNESDAY), log.rowAt(0))
+        assertEquals(LoggedProgress.SetsDone(1, 3), (log.rowAt(1) as LogRow.Entry).entry.progress)
+        assertEquals(LogRow.Date(MONDAY), log.rowAt(2))
+        assertEquals(LoggedProgress.NotMarkedDone, (log.rowAt(3) as LogRow.Entry).entry.progress)
     }
 
     @Test

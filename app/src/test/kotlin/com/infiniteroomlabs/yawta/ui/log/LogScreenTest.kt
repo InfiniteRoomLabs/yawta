@@ -175,14 +175,32 @@ class LogScreenTest {
     fun raging_a_long_log_composes_only_what_is_near_the_screen_and_every_date_is_reachable() {
         val first = LocalDate.of(2000, 1, 1)
         val records = (0 until DAYS).associate { first.plusDays(it.toLong()) to DayRecord(items = mapOf("plank" to 1)) }
-        show(ready(records))
+        val state = ready(records)
+        show(state)
 
         val composed = compose.onAllNodes(hasText(", ", substring = true)).fetchSemanticsNodes().size
         assertTrue("$composed dates composed", composed < MOST_COMPOSED)
         // The oldest date is far off the screen until the list is scrolled to its end.
         compose.onNodeWithText("Saturday, January 1, 2000").assertDoesNotExist()
-        compose.onNodeWithTag(LOG_LIST_TAG).performScrollToIndex(DAYS)
+        // The title is the first item, then a date row and an entry row for each date.
+        compose.onNodeWithTag(LOG_LIST_TAG).performScrollToIndex(state.rowCount)
         compose.onNodeWithText("Saturday, January 1, 2000").assertIsDisplayed()
+    }
+
+    @Test
+    fun raging_a_date_with_a_line_for_each_of_two_hundred_items_composes_only_what_is_near_the_screen() {
+        // The most a plan can have (V-07): 200 lines under one date; as one item they took
+        // seconds to compose on the managed device.
+        val record = DayRecord(items = (0 until ITEMS_A_PLAN_MAY_HAVE).associate { "item-$it" to 1 })
+        val state = ready(mapOf(WEDNESDAY to record))
+        show(state)
+
+        val lines = compose.onAllNodes(hasText("no longer in the plan", substring = true)).fetchSemanticsNodes().size
+        assertTrue("$lines lines composed", lines in 1 until MOST_COMPOSED)
+        assertEquals(1 + ITEMS_A_PLAN_MAY_HAVE, state.rowCount)
+        compose.onNodeWithTag(LOG_LIST_TAG).performScrollToIndex(ITEMS_A_PLAN_MAY_HAVE)
+        // Unknown items are sorted by id as text, so item-99 is the last.
+        compose.onNodeWithText("${iso("item-99")} (no longer in the plan): count 1").assertIsDisplayed()
     }
 
     @Test
@@ -239,6 +257,7 @@ class LogScreenTest {
         val WEDNESDAY: LocalDate = LocalDate.of(2026, 12, 16)
         const val DAYS = 5_000
         const val MOST_COMPOSED = 40
+        const val ITEMS_A_PLAN_MAY_HAVE = 200
 
         // A code point, so no direction control is written into this source, raw or escaped.
         const val RIGHT_TO_LEFT_OVERRIDE = 0x202E

@@ -5,6 +5,7 @@ import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.item
 import com.infiniteroomlabs.yawta.domain.progress.DatedValue
+import com.infiniteroomlabs.yawta.domain.progress.TrackedValues
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -320,10 +321,11 @@ class ProgressValuesStoreTest {
                 "0.004" to 0.0,
                 "1e-400" to 0.0,
             )
-        val members = numbers.mapIndexed { index, (text, _) -> "\"k$index\":$text" }.joinToString(",")
-        plant(fileWith("""{"goblet-squat":{$members}}"""))
+        // One item for each number: an item keeps at most four fields.
+        val members = numbers.mapIndexed { index, (text, _) -> "\"k$index\":{\"v\":$text}" }.joinToString(",")
+        plant(fileWith("{$members}"))
 
-        val kept = store().read().valuesOn(WEDNESDAY)["goblet-squat"].orEmpty()
+        val kept = store().read().valuesOn(WEDNESDAY).mapValues { it.value.getValue("v") }
 
         val expected = numbers.mapIndexedNotNull { index, (_, value) -> value?.let { "k$index" to it } }.toMap()
         assertEquals(expected, kept)
@@ -336,13 +338,19 @@ class ProgressValuesStoreTest {
         plant(
             fileWith(
                 """{"goblet-squat":{"a":$HUGE,"b":-$HUGE,"c":1000e-2147483647,"d":-1000e-2147483647,""" +
-                    """"e":0e2147483647,"f":5,"g":1e999999,"h":1e-999999,"i":1e9999999,"j":0.0000e-9999999}}""",
+                    """"e":0e2147483647},"walk-10":{"f":5,"g":1e999999,"h":1e-999999,"i":1e9999999,""" +
+                    """"j":0.0000e-9999999}}""",
             ),
         )
 
-        val kept = store().read().valuesOn(WEDNESDAY)["goblet-squat"].orEmpty()
+        val kept = store().read().valuesOn(WEDNESDAY)
 
-        assertEquals(mapOf("c" to 0.0, "e" to 0.0, "f" to 5.0, "h" to 0.0, "j" to 0.0), kept)
+        val expected =
+            mapOf(
+                "goblet-squat" to mapOf("c" to 0.0, "e" to 0.0),
+                "walk-10" to mapOf("f" to 5.0, "h" to 0.0, "j" to 0.0),
+            )
+        assertEquals(expected, kept)
         assertFalse("nothing is reset", resets.pending.value)
     }
 
@@ -362,24 +370,65 @@ class ProgressValuesStoreTest {
     }
 
     @Test
-    fun edge_the_densest_values_file_inside_the_value_bound_is_read() {
-        // One day of 80000 items with one field each: two values for each item, well inside the bound.
-        val items = 80_000
-        val values = (0 until items).joinToString(",") { "\"${idOf(it)}\":{\"w\":1}" }
-        plant(fileWith("{$values}", items = "{}"))
+    fun raging_a_day_with_far_more_items_than_a_plan_can_have_is_read_up_to_the_limit_and_the_rest_dropped() {
+        // 80000 items with one field each: two values for each, inside the value bound. Without the
+        // limit of 200 items a day, the start waited on all of them (about a minute on the emulator).
+        val items = (0 until HOSTILE_ITEMS).joinToString(",") { "\"${idOf(it)}\":{\"w\":1}" }
+        plant(fileWith("{$items}", items = "{}"))
         assertTrue(file.length() < StoreFiles.MAX_BYTES)
 
         val stored = store().read()
 
-        assertEquals(items, stored.valuesOn(WEDNESDAY).size)
+        val kept = stored.valuesOn(WEDNESDAY)
+        assertEquals(TrackedValues.MAX_ITEMS_PER_DAY, kept.size)
+        assertEquals("the first ones, in file order", (0 until kept.size).map(::idOf), kept.keys.toList())
+        assertFalse(resets.pending.value)
+    }
+
+    @Test
+    fun raging_an_item_with_more_fields_than_a_plan_allows_keeps_the_first_ones() {
+        val fields = (0 until 20).joinToString(",") { "\"f$it\":$it" }
+        plant(fileWith("""{"goblet-squat":{$fields}}"""))
+
+        val kept = store().read().valuesOn(WEDNESDAY).getValue("goblet-squat")
+
+        assertEquals(mapOf("f0" to 0.0, "f1" to 1.0, "f2" to 2.0, "f3" to 3.0), kept)
+    }
+
+    @Test
+    fun sad_a_day_that_is_full_takes_no_value_of_another_item_and_still_takes_one_of_its_items() {
+        val items = (0 until TrackedValues.MAX_ITEMS_PER_DAY).joinToString(",") { "\"${idOf(it)}\":{\"w\":1}" }
+        plant(fileWith("{$items}"))
+        val store = store()
+
+        store.value(WEDNESDAY, "goblet-squat", "weight", 25.0)
+        store.value(WEDNESDAY, idOf(0), "w", 2.0)
+
+        val kept = store.read().valuesOn(WEDNESDAY)
+        assertEquals(TrackedValues.MAX_ITEMS_PER_DAY, kept.size)
+        assertNull(kept["goblet-squat"])
+        assertEquals(2.0, kept.getValue(idOf(0)).getValue("w"), 0.0)
+    }
+
+    @Test
+    fun edge_the_densest_values_file_at_the_value_bound_is_read() {
+        // 620 days of the most items a day keeps, each with a field, and filler counts that make
+        // the file hold exactly the most values.
+        plant(valuesFileAtTheBound())
+        assertTrue(file.length() < StoreFiles.MAX_BYTES)
+
+        val stored = store().read()
+
+        assertEquals(DAYS_AT_THE_VALUE_BOUND, stored.records(PLAN).size)
+        assertEquals(TrackedValues.MAX_ITEMS_PER_DAY, stored.valuesOn(ValuesFiles.dateOf(0)).size)
+        assertEquals(FILLERS_AT_THE_VALUE_BOUND, stored.counts(PLAN, ValuesFiles.dateOf(0)).size)
         assertFalse(resets.pending.value)
     }
 
     @Test
     fun raging_a_values_file_past_the_value_bound_is_reset_without_being_built() {
-        val items = StoreFiles.MAX_VALUES / 2 + 100
-        val values = (0 until items).joinToString(",") { "\"${idOf(it)}\":{\"w\":1}" }
-        plant(fileWith("{$values}", items = "{}"))
+        plant(ValuesFiles.text(days = DAYS_AT_THE_VALUE_BOUND + 1))
+        assertTrue(file.length() < StoreFiles.MAX_BYTES)
 
         val store = store()
 
@@ -388,27 +437,45 @@ class ProgressValuesStoreTest {
         store.value(WEDNESDAY, "goblet-squat", "weight", 1.0)
     }
 
+    /** A file of exactly [StoreFiles.MAX_VALUES] values in the shape a plan can make. */
+    private fun valuesFileAtTheBound(): String =
+        ValuesFiles
+            .text(DAYS_AT_THE_VALUE_BOUND, fillers = List(FILLERS_AT_THE_VALUE_BOUND) { ValuesFiles.idOf(it) })
+            .also {
+                assertTrue(
+                    jsonValuesAtMost(it, StoreFiles.MAX_VALUES) && !jsonValuesAtMost(it, StoreFiles.MAX_VALUES - 1),
+                )
+            }
+
     @Test
     fun sad_a_value_write_that_would_take_the_file_past_the_value_bound_fails_and_keeps_the_stored_state() {
-        // Exactly the most values; the new value adds two (its item and its field).
-        plant(fileWith(valuesOfItems(ITEMS_AT_THE_VALUE_BOUND), items = "{}"))
+        plant(valuesFileAtTheBound())
         val store = store()
         val before = store.read()
-        assertEquals(ITEMS_AT_THE_VALUE_BOUND, before.valuesOn(WEDNESDAY).size)
 
         val failure = runCatching { store.value(WEDNESDAY, "walk-10", "speed", 3.0) }.exceptionOrNull()
 
         assertTrue("$failure", failure is IOException)
-        assertEquals(before.valuesOn(WEDNESDAY), store.read().valuesOn(WEDNESDAY))
+        assertEquals(before, store.read())
         assertFalse(resets.pending.value)
     }
 
     @Test
     fun sad_a_value_write_that_would_take_the_file_past_the_size_limit_fails_and_keeps_the_stored_state() {
-        // A valid file whose forty-character item ids fill it to under 25 bytes short of the limit,
-        // with far fewer values than the bound, so only the size is in question.
-        val text = fileWith("{" + valuesUpTo(StoreFiles.MAX_BYTES) + "}", items = "{}")
-        assertTrue("${text.length}", text.length in StoreFiles.MAX_BYTES - 24..StoreFiles.MAX_BYTES)
+        // A valid file of 204 days of the most items, with forty-character ids, and filler counts
+        // that leave under 25 bytes to the limit; far fewer values than the bound, so only the size is in question.
+        val base = ValuesFiles.text(SIZE_TEST_DAYS, idChars = MAX_ID).length
+        val fillers = mutableListOf<String>()
+        var length = base
+        while (length + FILLER_BYTES <= StoreFiles.MAX_BYTES - 3) {
+            fillers += ValuesFiles.idOf(fillers.size, MAX_ID)
+            length += FILLER_BYTES
+        }
+        // A comma, two quotes, and ":1" are five bytes besides the id.
+        val last = StoreFiles.MAX_BYTES - 3 - length - 5
+        if (last >= 1) fillers += "b".repeat(last)
+        val text = ValuesFiles.text(SIZE_TEST_DAYS, idChars = MAX_ID, fillers = fillers)
+        assertTrue("${text.length}", text.length in StoreFiles.MAX_BYTES - FILLER_BYTES..StoreFiles.MAX_BYTES)
         plant(text)
         val store = store()
         val before = store.read()
@@ -416,7 +483,7 @@ class ProgressValuesStoreTest {
         val failure = runCatching { store.value(WEDNESDAY, "walk-10", "speed", 3.5) }.exceptionOrNull()
 
         assertTrue("$failure", failure is IOException)
-        assertEquals(before.valuesOn(WEDNESDAY), store.read().valuesOn(WEDNESDAY))
+        assertEquals(before, store.read())
         assertEquals(text, file.readText())
         assertFalse(resets.pending.value)
     }
@@ -424,8 +491,9 @@ class ProgressValuesStoreTest {
     @Test
     fun corner_a_set_and_the_value_it_writes_are_one_transaction_and_a_failed_write_changes_neither() {
         // The file holds exactly the most values: the set and the value it writes do not fit.
-        plant(fileWith(valuesOfItems(ITEMS_AT_THE_VALUE_BOUND), items = "{}"))
+        plant(valuesFileAtTheBound())
         val store = store()
+        val before = store.read()
 
         val failure = runCatching { store.count(WEDNESDAY, squat, 1) }.exceptionOrNull()
 
@@ -433,44 +501,11 @@ class ProgressValuesStoreTest {
         assertTrue("$failure", failure is IOException)
         assertEquals(emptyMap<String, Int>(), stored.counts(PLAN, WEDNESDAY))
         assertNull(stored.valuesOn(WEDNESDAY)["goblet-squat"])
-        assertEquals(ITEMS_AT_THE_VALUE_BOUND, stored.valuesOn(WEDNESDAY).size)
-    }
-
-    /** The members of a `values` object: [count] items of four-character ids with one field each. */
-    private fun valuesOfItems(count: Int): String =
-        "{" + (0 until count).joinToString(",") { "\"${idOf(it)}\":{\"w\":1}" } + "}"
-
-    /**
-     * Members of a `values` object, an item with one field each, so the file with them is [size]
-     * bytes or up to 24 fewer: forty-character ids until fewer than 51 bytes are left, then one
-     * item whose id fills all but three of them.
-     */
-    private fun valuesUpTo(size: Int): String {
-        val members = StringBuilder()
-        var index = 0
-        val overhead = fileWith("{}", items = "{}").length
-
-        fun member(id: String) = "\"$id\":{\"w\":1}"
-        while (overhead + members.length + 1 + member("a".repeat(MAX_ID)).length <= size) {
-            if (members.isNotEmpty()) members.append(',')
-            members.append(member("a".repeat(MAX_ID - ID_CHARS) + idOf(index++)))
-        }
-        // `,"<id>":{"w":1}` is the id and 11 bytes; leave three.
-        val last = size - overhead - members.length - 14
-        if (last >= 1) members.append(',').append(member("b".repeat(last)))
-        return members.toString()
+        assertEquals(before, stored)
     }
 
     /** A four-character id for [index], distinct for each index below 36 to the fourth. */
-    private fun idOf(index: Int): String {
-        var rest = index
-        return buildString {
-            repeat(ID_CHARS) {
-                append(ID_ALPHABET[rest % ID_ALPHABET.length])
-                rest /= ID_ALPHABET.length
-            }
-        }
-    }
+    private fun idOf(index: Int): String = ValuesFiles.idOf(index)
 
     private companion object {
         const val PLAN = "sample-week"
@@ -478,12 +513,16 @@ class ProgressValuesStoreTest {
         val THURSDAY: LocalDate = WEDNESDAY.plusDays(1)
         const val TIMEOUT_MS = 10_000L
         const val NANOS_PER_MILLI = 1_000_000L
-        const val ID_CHARS = 4
         const val MAX_ID = 40
+        const val HOSTILE_ITEMS = 80_000
 
-        // 6 members besides the items, and two for each item with one field: exactly the value bound.
-        const val ITEMS_AT_THE_VALUE_BOUND = (StoreFiles.MAX_VALUES - 6) / 2
-        const val ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
+        // 3 + 620 * 403 = 249863 values: 137 filler counts bring the file to exactly the value bound.
+        const val DAYS_AT_THE_VALUE_BOUND = 620
+        const val FILLERS_AT_THE_VALUE_BOUND = 137
+
+        // 204 days of 200 items with forty-character ids come to about 2 MiB; one filler count is 45 bytes.
+        const val SIZE_TEST_DAYS = 204
+        const val FILLER_BYTES = MAX_ID + 5
 
         // A number with a ten-digit exponent, 15 characters, well under the number length limit.
         const val HUGE = "1000e2147483647"

@@ -26,7 +26,8 @@ data class DayRecord(
     /**
      * The record with the value of [key] of [itemId] set to [value], or removed when [value] is
      * null. An item left with no value goes with it. The value is kept as given: [TrackedValues.normalized]
-     * is the caller's check.
+     * is the caller's check. A value that would take the record past the most items or the most
+     * fields of an item ([TrackedValues.MAX_ITEMS_PER_DAY], [TrackedValues.MAX_FIELDS_PER_ITEM]) is not kept.
      */
     fun withValue(
         itemId: String,
@@ -34,13 +35,24 @@ data class DayRecord(
         value: Double?,
     ): DayRecord = withValues(itemId, if (value == null) emptyMap() else mapOf(key to value), removing = setOf(key))
 
-    /** The record with [added] values of [itemId] set and the values of the keys [removing] removed. */
+    /**
+     * The record with [added] values of [itemId] set and the values of the keys [removing]
+     * removed, each added value kept only while the record stays within the limits of [withValue].
+     */
     fun withValues(
         itemId: String,
         added: Map<String, Double>,
         removing: Set<String> = emptySet(),
     ): DayRecord {
-        val fields = (values[itemId].orEmpty() - removing) + added
+        var fields = values[itemId].orEmpty() - removing
+        val room = itemId in values || values.size < TrackedValues.MAX_ITEMS_PER_DAY
+        for ((key, value) in added) {
+            if (room &&
+                (key in fields || fields.size < TrackedValues.MAX_FIELDS_PER_ITEM)
+            ) {
+                fields = fields + (key to value)
+            }
+        }
         return copy(values = if (fields.isEmpty()) values - itemId else values + (itemId to fields))
     }
 }

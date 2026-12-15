@@ -1,6 +1,8 @@
 package com.infiniteroomlabs.yawta.domain.progress
 
 import com.infiniteroomlabs.yawta.domain.plan.Item
+import com.infiniteroomlabs.yawta.domain.plan.PlanRules
+import com.infiniteroomlabs.yawta.domain.plan.SchemaLimits
 import com.infiniteroomlabs.yawta.domain.plan.TrackField
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -102,6 +104,16 @@ object TrackedValues {
 
     /** The smallest step of a minus or plus press: a `step` below it would change nothing. */
     const val MIN_STEP = 0.01
+
+    /**
+     * The most items a day keeps values for: the most items a plan may have (V-07). A plan never
+     * has more, so a file that holds more is not one this app wrote, and the rest is dropped on
+     * read and never written: an object of a hundred thousand items must not hold the start.
+     */
+    const val MAX_ITEMS_PER_DAY = PlanRules.MAX_ITEMS
+
+    /** The most fields an item keeps values for: the most tracked fields an item may have (spec section 5). */
+    const val MAX_FIELDS_PER_ITEM = SchemaLimits.MAX_TRACK_FIELDS
 
     private const val RADIX = 10
     private const val ZERO_DIGIT = '0'

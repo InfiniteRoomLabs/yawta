@@ -4,6 +4,7 @@ import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
 import com.infiniteroomlabs.yawta.domain.plan.Item
+import com.infiniteroomlabs.yawta.domain.plan.JsonValues
 import com.infiniteroomlabs.yawta.domain.progress.DatedValue
 import com.infiniteroomlabs.yawta.domain.progress.DayRecord
 import com.infiniteroomlabs.yawta.domain.progress.TrackedHistory
@@ -309,17 +310,31 @@ internal object ProgressSerializer : Serializer<StoredProgress> {
         return DayRecord(items, values(members[VALUES]))
     }
 
-    /** Item id, then field key, then a number; everything else is dropped one entry at a time. */
-    private fun values(element: JsonElement?): Map<String, Map<String, Double>> =
-        StoreFiles
-            .byId(element)
-            .mapValues { (_, fields) ->
-                StoreFiles
-                    .byId(fields)
-                    .mapNotNull { (key, number) ->
-                        TrackedNumbers.read(number)?.let { key to it }
-                    }.toMap()
-            }.filterValues { it.isNotEmpty() }
+    /**
+     * Item id, then field key, then a number; everything else is dropped one entry at a time, and
+     * so is whatever a plan cannot have: past the most items of a day and the most fields of an
+     * item ([TrackedValues.MAX_ITEMS_PER_DAY], [TrackedValues.MAX_FIELDS_PER_ITEM]) a hostile object
+     * is not read any further, so it neither holds the start nor fills the heap with entries.
+     */
+    private fun values(element: JsonElement?): Map<String, Map<String, Double>> {
+        val kept = LinkedHashMap<String, Map<String, Double>>()
+        for ((id, fields) in (element as? JsonObject).orEmpty()) {
+            if (kept.size >= TrackedValues.MAX_ITEMS_PER_DAY) break
+            val numbers = if (JsonValues.SLUG.matches(id)) numbersOf(fields) else emptyMap()
+            if (numbers.isNotEmpty()) kept[id] = numbers
+        }
+        return kept
+    }
+
+    private fun numbersOf(element: JsonElement): Map<String, Double> {
+        val kept = LinkedHashMap<String, Double>()
+        for ((key, number) in (element as? JsonObject).orEmpty()) {
+            if (kept.size >= TrackedValues.MAX_FIELDS_PER_ITEM) break
+            val value = if (JsonValues.SLUG.matches(key)) TrackedNumbers.read(number) else null
+            if (value != null) kept[key] = value
+        }
+        return kept
+    }
 
     private fun recordJson(record: DayRecord): JsonObject {
         val items = JsonObject(record.items.mapValues { (_, count) -> JsonPrimitive(count) })

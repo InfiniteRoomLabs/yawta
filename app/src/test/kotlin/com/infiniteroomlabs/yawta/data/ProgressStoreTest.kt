@@ -370,20 +370,18 @@ class ProgressStoreTest {
 
     @Test
     fun sad_a_write_that_would_take_the_file_past_the_value_bound_fails_and_keeps_the_stored_state() {
-        // Exactly the most values: two counts, and 124996 items of tracked values with one field each
-        // (eight values besides those, and two for each item).
-        val values = (0 until (StoreFiles.MAX_VALUES - 8) / 2).joinToString(",") { "\"${idOf(it)}\":{\"w\":1}" }
-        plant(
-            """{"version":1,"plans":{"sample-week":{"2026-12-16":{"items":{"goblet-squat":1,"plank":1},""" +
-                """"values":{$values}}}}}""",
-        )
+        // Exactly the most values: 620 days of the most items a day keeps (3 + 620 * 403 values),
+        // and 137 counts that bring the file to the bound.
+        val fillers = List(137) { ValuesFiles.idOf(it) }
+        plant(ValuesFiles.text(days = 620, fillers = fillers))
         val store = store()
-        assertEquals(mapOf("goblet-squat" to 1, "plank" to 1), store.read().counts("sample-week", WEDNESDAY))
+        val before = store.read()
+        assertEquals(fillers.size, before.counts("sample-week", ValuesFiles.dateOf(0)).size)
 
         val failure = runCatching { store.set("sample-week", WEDNESDAY, "walk-10", 1) }.exceptionOrNull()
 
         assertTrue("$failure", failure is IOException)
-        assertEquals(mapOf("goblet-squat" to 1, "plank" to 1), store.read().counts("sample-week", WEDNESDAY))
+        assertEquals(before, store.read())
         assertFalse(resets.pending.value)
     }
 

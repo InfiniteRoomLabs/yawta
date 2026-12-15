@@ -10,10 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.infiniteroomlabs.yawta.R
-import com.infiniteroomlabs.yawta.domain.progress.LogDay
 import com.infiniteroomlabs.yawta.domain.progress.LogEntry
 import com.infiniteroomlabs.yawta.domain.progress.LoggedProgress
 import com.infiniteroomlabs.yawta.domain.progress.LoggedValue
@@ -33,7 +32,6 @@ import com.infiniteroomlabs.yawta.ui.isolate
 import com.infiniteroomlabs.yawta.ui.numberText
 import com.infiniteroomlabs.yawta.ui.plan.currentLocale
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
-import com.infiniteroomlabs.yawta.ui.theme.cardFrame
 import java.util.Locale
 
 /** Test tag of the Log screen's scrolling list. */
@@ -59,11 +57,10 @@ fun LogScreen(
         }
 
         is LogUiState.Ready -> {
-            val dates = state.dates
             LazyColumn(
                 modifier = modifier.fillMaxSize().testTag(LOG_LIST_TAG),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item(key = "title") {
                     Text(
@@ -73,7 +70,7 @@ fun LogScreen(
                         modifier = Modifier.semantics { heading() },
                     )
                 }
-                if (dates.isEmpty()) {
+                if (state.dates.isEmpty()) {
                     item(key = "empty") {
                         Text(
                             stringResource(R.string.log_empty),
@@ -82,10 +79,9 @@ fun LogScreen(
                         )
                     }
                 } else {
-                    items(
-                        dates,
-                        key = { it.toString() },
-                    ) { date -> LogDayCard(remember(state, date) { state.day(date) }) }
+                    // A row at a time: a date may hold a line for each of the 200 items of a plan, and
+                    // composing them as one item took seconds on the managed device.
+                    items(state.rowCount) { index -> LogRowView(state.rowAt(index)) }
                 }
             }
         }
@@ -93,21 +89,24 @@ fun LogScreen(
 }
 
 @Composable
-private fun LogDayCard(day: LogDay) {
+private fun LogRowView(row: LogRow) {
     val colors = LocalYawtaColors.current
     val locale = currentLocale()
-    Column(
-        modifier = Modifier.fillMaxWidth().cardFrame(colors.surface, colors.line).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            dateText(day.date, locale),
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.ink,
-            modifier = Modifier.semantics { heading() },
-        )
-        day.entries.forEach { entry ->
-            Text(lineOf(entry, locale), style = MaterialTheme.typography.bodyLarge, color = colors.ink)
+    when (row) {
+        is LogRow.Date -> {
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                HorizontalDivider(color = colors.line)
+                Text(
+                    dateText(row.date, locale),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.ink,
+                    modifier = Modifier.padding(top = 12.dp).semantics { heading() },
+                )
+            }
+        }
+
+        is LogRow.Entry -> {
+            Text(lineOf(row.entry, locale), style = MaterialTheme.typography.bodyLarge, color = colors.ink)
         }
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
@@ -275,6 +276,24 @@ class TrackedFieldsTest {
         compose.waitForIdle()
 
         input().assertTextEquals("40")
+    }
+
+    @Test
+    fun happy_done_on_the_keyboard_shows_what_is_stored_again_after_a_refused_text_or_a_clear() {
+        show(state(history(Triple(MONDAY, "goblet-squat/weight", 27.5))))
+        scrollToSquat()
+
+        input().performTextClearance()
+        input().performTextInput("abc")
+        compose.onNodeWithText("Enter a number from 0 to 100000.").assertExists()
+        input().performImeAction()
+
+        input().assertTextEquals("27.5")
+        compose.onNodeWithText("Enter a number from 0 to 100000.").assertDoesNotExist()
+        // A cleared input shows the value that would be used again, the earlier one.
+        input().performTextClearance()
+        input().performImeAction()
+        input().assertTextEquals("27.5")
     }
 
     @Test

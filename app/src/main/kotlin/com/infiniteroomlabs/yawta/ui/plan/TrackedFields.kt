@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.infiniteroomlabs.yawta.R
@@ -127,8 +128,13 @@ internal class InputText(
 ) {
     var text: String by mutableStateOf(text)
 
-    private var focused = false
-    private var hadFocus = false
+    /**
+     * Whether the input has the focus. Losing it is not a signal to change the text: on a rotation
+     * Compose clears the focus while the window still has it, and then saves the state a second
+     * time (observed on the managed device, API 37), so a text reset on losing the focus is saved
+     * in place of what was typed.
+     */
+    var focused = false
 
     /** The store shows [shown] now: a new value replaces the text unless the input is being edited. */
     fun follow(shown: String) {
@@ -139,16 +145,11 @@ internal class InputText(
     }
 
     /**
-     * The input gained or lost the focus. Leaving it shows what is stored again, [shown]: the
-     * earlier value after a clear, the stored value after a refused text.
+     * The user is done with the input (the keyboard's Done): it shows what is stored again,
+     * [shown], the earlier value after a clear and the stored value after a refused text.
      */
-    fun focusChanged(
-        isFocused: Boolean,
-        shown: String,
-    ) {
-        focused = isFocused
-        if (hadFocus && !isFocused) text = shown
-        hadFocus = isFocused
+    fun settle(shown: String) {
+        text = shown
     }
 
     /** How the text is kept across a rotation and a scroll. */
@@ -240,12 +241,18 @@ private fun NumberInput(
                 }
             }
         },
-        modifier = modifier.onFocusChanged { input.focusChanged(it.isFocused, shown) },
+        modifier = modifier.onFocusChanged { input.focused = it.isFocused },
         singleLine = true,
         isError = refused,
         placeholder = { if (shown.isNotEmpty()) Text(shown) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions =
+            KeyboardActions(
+                onDone = {
+                    focusManager.clearFocus()
+                    input.settle(shown)
+                },
+            ),
         textStyle = MaterialTheme.typography.bodyLarge,
     )
 }

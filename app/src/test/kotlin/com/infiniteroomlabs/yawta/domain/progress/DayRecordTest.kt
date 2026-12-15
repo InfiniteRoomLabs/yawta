@@ -53,6 +53,32 @@ class DayRecordTest {
     }
 
     @Test
+    fun raging_a_record_keeps_values_of_at_most_the_items_a_plan_has_and_the_fields_an_item_has() {
+        var record = DayRecord()
+        for (index in 0 until TrackedValues.MAX_ITEMS_PER_DAY + 50) record = record.withValue("item-$index", "w", 1.0)
+        assertEquals(TrackedValues.MAX_ITEMS_PER_DAY, record.values.size)
+        assertEquals(null, record.values["item-${TrackedValues.MAX_ITEMS_PER_DAY}"])
+
+        // A kept item still takes a value; a fifth field of it, and the value of a new item, do not.
+        for (field in 1..TrackedValues.MAX_FIELDS_PER_ITEM + 3) record = record.withValue("item-0", "f$field", 2.0)
+
+        assertEquals(TrackedValues.MAX_FIELDS_PER_ITEM, record.values.getValue("item-0").size)
+        assertEquals(setOf("w", "f1", "f2", "f3"), record.values.getValue("item-0").keys)
+        // An existing field is still changed, and removing a value of a full day makes room again.
+        assertEquals(
+            9.0,
+            record
+                .withValue("item-0", "f1", 9.0)
+                .values
+                .getValue("item-0")
+                .getValue("f1"),
+            0.0,
+        )
+        val room = record.withValue("item-1", "w", null).withValue("late-item", "w", 3.0)
+        assertEquals(3.0, room.values.getValue("late-item").getValue("w"), 0.0)
+    }
+
+    @Test
     fun happy_several_values_of_an_item_are_added_and_removed_together() {
         val record = DayRecord().withValues("walk", mapOf("speed" to 3.0, "incline" to 1.0))
 

@@ -91,6 +91,9 @@ class ActivityLog(
     private val itemsInOrder: List<Item> = plan.blocks.values.flatMap { it.items }
     private val itemsById: Map<String, Item> = itemsInOrder.associateBy { it.id }
 
+    /** How many entries [day] makes of [record]: the items that have a count or a value, without making them. */
+    fun entryCount(record: DayRecord): Int = record.items.size + record.values.keys.count { it !in record.items }
+
     /** [records] without the dates whose record is empty, newest date first. */
     fun dates(records: Map<LocalDate, DayRecord>): List<LocalDate> =
         records.filterValues { !it.isEmpty }.keys.sortedDescending()
