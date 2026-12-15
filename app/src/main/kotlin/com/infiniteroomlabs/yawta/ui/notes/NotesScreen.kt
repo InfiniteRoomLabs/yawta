@@ -60,17 +60,31 @@ fun NotesScreen(
         LazyColumn(
             modifier = modifier.fillMaxSize().testTag(NOTES_LIST_TAG),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(28.dp),
+            verticalArrangement = Arrangement.spacedBy(BLOCK_GAP),
         ) {
-            itemsIndexed(plan.notes, key = { index, _ -> "section-$index" }) { _, section -> Section(section) }
+            // Every block is an item of its own: one section may hold 1500 texts (50 blocks of 30
+            // entries), which took 5 seconds to compose at once on the managed device (Phase 5).
+            plan.notes.forEachIndexed { sectionIndex, section ->
+                item(key = "section-$sectionIndex") { SectionHeader(section, first = sectionIndex == 0) }
+                itemsIndexed(section.blocks, key = { index, _ -> "section-$sectionIndex-block-$index" }) { _, block ->
+                    Block(block)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun Section(section: NoteSection) {
+private fun SectionHeader(
+    section: NoteSection,
+    first: Boolean,
+) {
     val colors = LocalYawtaColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // The gap between sections is wider than the one between blocks.
+    Column(
+        verticalArrangement = Arrangement.spacedBy(BLOCK_GAP),
+        modifier = Modifier.padding(top = if (first) 0.dp else SECTION_GAP - BLOCK_GAP),
+    ) {
         HorizontalDivider(thickness = 2.dp, color = colors.ink)
         Text(
             section.title,
@@ -78,7 +92,6 @@ private fun Section(section: NoteSection) {
             color = colors.ink,
             modifier = Modifier.semantics { heading() },
         )
-        section.blocks.forEach { Block(it) }
     }
 }
 
@@ -189,3 +202,9 @@ private fun withLead(
 
 /** The share of a definition row the term takes. */
 private const val TERM_WEIGHT = 0.35f
+
+/** The space between two blocks and between a section's rule, title, and first block. */
+private val BLOCK_GAP = 12.dp
+
+/** The space before a section's rule. */
+private val SECTION_GAP = 28.dp
