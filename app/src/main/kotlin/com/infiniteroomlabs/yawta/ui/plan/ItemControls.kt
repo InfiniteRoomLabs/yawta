@@ -44,8 +44,10 @@ import androidx.compose.ui.unit.dp
 import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.ItemKind
+import com.infiniteroomlabs.yawta.domain.plan.ItemTimer
 import com.infiniteroomlabs.yawta.domain.plan.SetsOption
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
+import com.infiniteroomlabs.yawta.ui.timer.durationText
 
 /**
  * The plan's sets option (spec F-11): its label, then one button for each choice with the plan's
@@ -97,8 +99,9 @@ internal fun SetsOptionControl(
 
 /**
  * One item (spec F-06) on the day [state] selects: number, name and dose on one wrapping row, cue,
- * then what it asks for: the set circles of a sets item (F-07) or the done toggle of a check item
- * (F-08), then its tracked fields (F-20). A done item's name is struck through and announced as done.
+ * the Start buttons of its timers (F-09), then what it asks for: the set circles of a sets item
+ * (F-07) or the done toggle of a check item (F-08), then its tracked fields (F-20). A done item's
+ * name is struck through and announced as done.
  */
 @Composable
 internal fun ItemRow(
@@ -140,6 +143,7 @@ internal fun ItemRow(
                 }
             }
             item.cue?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.muted) }
+            TimerStarts(item, actions.onStartTimer)
             when (item.kind) {
                 ItemKind.SETS -> {
                     progress.sets?.let { sets ->
@@ -200,6 +204,41 @@ private fun SetCircles(
                 )
             }
         }
+    }
+}
+
+/** The Start buttons of [item]'s timers (spec F-09), in the plan's order; nothing for an item without any. */
+@Composable
+private fun TimerStarts(
+    item: Item,
+    onStart: (Item, ItemTimer) -> Unit,
+) {
+    if (item.timers.isEmpty()) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item.timers.forEach { timer -> TimerStart(timer) { onStart(item, timer) } }
+    }
+}
+
+/**
+ * A Start button of an item timer (spec F-09): "Start <duration>", for example "Start 20 seconds"
+ * or "Start 1 minute 30 seconds", on the accent's soft color; it starts the timer with its label.
+ */
+@Composable
+private fun TimerStart(
+    timer: ItemTimer,
+    onStart: () -> Unit,
+) {
+    val colors = LocalYawtaColors.current
+    Button(
+        onClick = onStart,
+        modifier = Modifier.heightIn(min = MIN_TARGET),
+        shape = PillShape,
+        colors = ButtonDefaults.buttonColors(containerColor = colors.accentSoft, contentColor = colors.accent),
+    ) {
+        Text(stringResource(R.string.timer_start, durationText(timer.seconds)), fontWeight = FontWeight.Bold)
     }
 }
 

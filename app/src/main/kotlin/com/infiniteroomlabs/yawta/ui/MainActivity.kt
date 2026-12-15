@@ -1,24 +1,37 @@
 package com.infiniteroomlabs.yawta.ui
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.infiniteroomlabs.yawta.AppContainer
 import com.infiniteroomlabs.yawta.YawtaApplication
+import com.infiniteroomlabs.yawta.alerts.NotificationPermission
 import com.infiniteroomlabs.yawta.ui.plan.PlanActions
 import com.infiniteroomlabs.yawta.ui.plan.PlanViewModel
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
 import com.infiniteroomlabs.yawta.ui.settings.ImportFlow
+import com.infiniteroomlabs.yawta.ui.settings.ImportUi
 import com.infiniteroomlabs.yawta.ui.settings.SharedPlan
 import com.infiniteroomlabs.yawta.ui.settings.isAcceptableSource
 import com.infiniteroomlabs.yawta.ui.settings.sharedPlanOf
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
+import com.infiniteroomlabs.yawta.ui.timer.TimerSettings
+import com.infiniteroomlabs.yawta.ui.timer.TimersUi
 
 /**
  * The only activity: the launcher entry point that hosts the Compose UI, and the target of the
@@ -33,7 +46,13 @@ class MainActivity : ComponentActivity() {
         PlanViewModel.factory((application as YawtaApplication).container)
     }
 
-    private val importFlow: ImportFlow get() = (application as YawtaApplication).container.importFlow
+    private val container: AppContainer get() = (application as YawtaApplication).container
+
+    private val importFlow: ImportFlow get() = container.importFlow
+
+    // The system's question about notifications (spec section 7); the answer is read back on start.
+    private val askNotifications =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { updateNotificationState() }
 
     // The system document picker; a null result is a cancelled pick, which imports nothing.
     private val pickPlan =
@@ -51,6 +70,9 @@ class MainActivity : ComponentActivity() {
         // date at once (midnight, a time zone change, a clock change); when it becomes visible
         // again it reads the clock, so a change while it was away shows before it is resumed.
         lifecycle.addObserver(DateChangeObserver(applicationContext, viewModel::refreshToday))
+        // Spec section 7: the stored timer is read once for the process and resumes, or is cleared.
+        val timers = container.timers
+        timers.resume()
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val imports by importFlow.state.collectAsStateWithLifecycle()
@@ -67,15 +89,84 @@ class MainActivity : ComponentActivity() {
             val planActions =
                 PlanActions(
                     onSelectDay = viewModel::selectDay,
-                    onTapSet = viewModel::tapSet,
+                    // Spec F-07: the rest starts once the tap that asked for it is stored.
+                    onTapSet = { item, circle -> viewModel.tapSet(item, circle, timers::startRest) },
                     onToggleCheck = viewModel::toggleCheck,
                     onChooseSets = viewModel::chooseSets,
                     onSetValue = viewModel::setValue,
                     onRecoveredMessageShown = viewModel::recoveredMessageShown,
+                    onStartTimer = { _, timer -> timers.start(timer.label, timer.seconds) },
                 )
             val log by viewModel.log.collectAsStateWithLifecycle()
+            val sound by viewModel.timerSound.collectAsStateWithLifecycle()
+            val permission by container.notificationAccess.permission.collectAsStateWithLifecycle()
+            val question by container.notificationAccess.pendingQuestion.collectAsStateWithLifecycle()
+            // Spec section 7: asked in context, when the first timer of the session starts.
+            LaunchedEffect(question) { if (question) askForNotifications() }
+            val timersUi =
+                TimersUi(
+                    status = timers.status,
+                    now = container.elapsedTime,
+                    onStop = timers::stop,
+                    settings = TimerSettings(sound, viewModel::setTimerSound, permission, ::notificationButton),
+                )
             YawtaTheme {
-                YawtaApp(state, planActions, imports, actions, log)
+                YawtaApp(state, planActions, ImportUi(imports, actions), log, timersUi)
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // The user may have changed the permission in the system settings meanwhile.
+        updateNotificationState()
+    }
+
+    /** Tells the app what the system says about its notifications; only an activity can read the rationale. */
+    private fun updateNotificationState() {
+        val newer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val granted =
+            !newer ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        val rationale = newer && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+        container.notificationAccess.update(
+            enabled = NotificationManagerCompat.from(this).areNotificationsEnabled(),
+            granted = granted,
+            rationale = rationale,
+        )
+    }
+
+    /** Shows the system's question; the app does not ask again in this session. */
+    private fun askForNotifications() {
+        container.notificationAccess.asking()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    /** Settings' button (spec F-13): the system's question while it can still show, else the system settings. */
+    private fun notificationButton() {
+        when (container.notificationAccess.permission.value) {
+            NotificationPermission.ALLOWED -> {}
+
+            NotificationPermission.ASK -> {
+                askForNotifications()
+            }
+
+            NotificationPermission.SETTINGS -> {
+                val intent =
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                try {
+                    startActivity(intent)
+                } catch (ignored: ActivityNotFoundException) {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", packageName, null),
+                        ),
+                    )
+                }
             }
         }
     }

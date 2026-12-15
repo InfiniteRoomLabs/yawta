@@ -6,8 +6,8 @@ graph TB
   Android@{ shape: rectangle, label: "Android OS" }
   subgraph Yawta["`yawta`"]
     Yawta.Ui@{ shape: rectangle, label: "UI" }
-    Yawta.Alerts@{ shape: rectangle, label: "Alerts" }
     Yawta.PlanStore@{ shape: disk, label: "Plan store" }
+    Yawta.Alerts@{ shape: rectangle, label: "Alerts" }
     Yawta.StateStore@{ shape: disk, label: "State store" }
     Yawta.Domain@{ shape: rectangle, label: "Domain" }
   end
@@ -23,13 +23,18 @@ the timer receiver`" .-> Yawta.Alerts
 applies the tracking rules, resolves 
 what a tracked field shows, builds the 
 log, names the rule a refused file 
-breaks`" .-> Yawta.Domain
+breaks, words a timer's duration and `" .-> Yawta.Domain
   Yawta.Ui -. "`reads the active plan, sets an 
 unreadable one aside, replaces it on 
 import, removes it to restore the sample`" .-> Yawta.PlanStore
   Yawta.Ui -. "`reads and writes the progress and 
-tracked values of each day and the sets 
-choice`" .-> Yawta.StateStore
+tracked values of each day, the sets 
+choice, and the timer sound setting`" .-> Yawta.StateStore
+  Yawta.Ui -. "`starts and stops the timer (a Start 
+button, the rest after a stored set), 
+shows it in the timer bar, asks for the 
+notification permission when the first 
+timer of a session starts`" .-> Yawta.Alerts
   Yawta.PlanStore -. "`parses and validates the plan file`" .-> Yawta.Domain
   Yawta.StateStore -. "`checks the shape of a store file, reads 
 its ids and numbers by the plan rules, 

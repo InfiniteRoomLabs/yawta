@@ -2,6 +2,7 @@ package com.infiniteroomlabs.yawta.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.plan.isolate
 import com.infiniteroomlabs.yawta.ui.log.LogScreen
@@ -36,30 +38,37 @@ import com.infiniteroomlabs.yawta.ui.plan.PlanScreen
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
 import com.infiniteroomlabs.yawta.ui.settings.ImportDialogs
+import com.infiniteroomlabs.yawta.ui.settings.ImportUi
 import com.infiniteroomlabs.yawta.ui.settings.ImportUiState
 import com.infiniteroomlabs.yawta.ui.settings.SettingsScreen
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
+import com.infiniteroomlabs.yawta.ui.timer.TimerBar
+import com.infiniteroomlabs.yawta.ui.timer.TimersUi
 
 /**
  * The app shell (spec F-01): the current destination above the bottom navigation, edge to edge.
  * Back from any other destination returns to Plan. The one-shot message of spec section 6 shows
  * as a snackbar, and so does the end of an import or of restoring the sample. The import flow's
  * dialogs (spec F-14) sit above every destination, because a plan can be shared to the app while
- * any of them shows.
+ * any of them shows. While a timer is active, the timer bar sits above the navigation bar on every
+ * destination (spec F-01, F-10); only the bar reads the timer's state, so the timer changes nothing
+ * else on screen.
  *
  * @param planActions what the Plan screen can ask for.
- * @param imports what the import flow shows.
- * @param actions what the import flow and the Settings screen can ask for.
+ * @param import what the import flow shows and what it and the Settings screen can ask for.
  * @param log what the Log screen shows.
+ * @param timers the timer bar's timer and the Settings screen's timer group.
  */
 @Composable
 fun YawtaApp(
     state: PlanUiState,
     planActions: PlanActions,
-    imports: ImportUiState = ImportUiState.Idle,
-    actions: ImportActions = ImportActions(),
+    import: ImportUi = ImportUi(),
     log: LogUiState = LogUiState.Loading,
+    timers: TimersUi = TimersUi(),
 ) {
+    val imports = import.state
+    val actions = import.actions
     var destination by rememberSaveable { mutableStateOf(Destination.PLAN) }
     val snackbar = remember { SnackbarHostState() }
     val recovered = (state as? PlanUiState.Ready)?.showRecoveredMessage == true
@@ -77,14 +86,19 @@ fun YawtaApp(
         containerColor = LocalYawtaColors.current.bg,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar {
-                Destination.entries.forEach { item ->
-                    NavigationBarItem(
-                        selected = item == destination,
-                        onClick = { destination = item },
-                        icon = { Icon(painterResource(item.icon), contentDescription = null) },
-                        label = { Text(stringResource(item.label)) },
-                    )
+            Column {
+                // Read here, inside the bar's own scope: a timer that starts or ends recomposes the bar.
+                val status by timers.status.collectAsStateWithLifecycle()
+                TimerBar(status, timers.now, timers.onStop)
+                NavigationBar {
+                    Destination.entries.forEach { item ->
+                        NavigationBarItem(
+                            selected = item == destination,
+                            onClick = { destination = item },
+                            icon = { Icon(painterResource(item.icon), contentDescription = null) },
+                            label = { Text(stringResource(item.label)) },
+                        )
+                    }
                 }
             }
         },
@@ -97,7 +111,7 @@ fun YawtaApp(
                     Destination.PLAN -> PlanScreen(state, planActions)
                     Destination.NOTES -> NotesScreen(state.plan)
                     Destination.LOG -> LogScreen(log)
-                    Destination.SETTINGS -> SettingsScreen(state, actions)
+                    Destination.SETTINGS -> SettingsScreen(state, actions, timers.settings)
                 }
             }
         }

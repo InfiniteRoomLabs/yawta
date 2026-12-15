@@ -5,10 +5,13 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.domain.plan.Plan
@@ -18,6 +21,7 @@ import com.infiniteroomlabs.yawta.ui.FontScale
 import com.infiniteroomlabs.yawta.ui.assertNoTextOverflows
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
+import com.infiniteroomlabs.yawta.ui.timer.TimerSettings
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -54,7 +58,7 @@ class SettingsScreenTest {
         wrap: @Composable (@Composable () -> Unit) -> Unit = { YawtaTheme(darkTheme = false, content = it) },
     ) {
         compose.setContent {
-            wrap { SettingsScreen(PlanUiState.Ready.of(plan, isSample, today), actions()) }
+            wrap { SettingsScreen(PlanUiState.Ready.of(plan, isSample, today), actions(), TimerSettings()) }
         }
     }
 
@@ -99,10 +103,9 @@ class SettingsScreenTest {
     fun happy_the_screen_says_nothing_false_about_the_groups_that_arrive_later() {
         show(sample, isSample = true)
 
-        compose
-            .onNodeWithText("Reminders, timers, and About arrive in a later version of the app.")
-            .performScrollTo()
-            .assertIsDisplayed()
+        val later = "Reminders and About arrive in a later version of the app."
+        compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText(later))
+        compose.onNodeWithText(later).assertIsDisplayed()
     }
 
     @Test

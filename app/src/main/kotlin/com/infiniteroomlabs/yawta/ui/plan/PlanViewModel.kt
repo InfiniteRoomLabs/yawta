@@ -18,6 +18,7 @@ import com.infiniteroomlabs.yawta.domain.plan.ItemKind
 import com.infiniteroomlabs.yawta.domain.plan.Plan
 import com.infiniteroomlabs.yawta.domain.plan.TrackField
 import com.infiniteroomlabs.yawta.domain.progress.DayProgress
+import com.infiniteroomlabs.yawta.domain.progress.RestRequest
 import com.infiniteroomlabs.yawta.domain.progress.TrackedHistory
 import com.infiniteroomlabs.yawta.domain.progress.TrackedValues
 import com.infiniteroomlabs.yawta.domain.progress.Tracking
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -252,24 +254,46 @@ class PlanViewModel(
 
     /**
      * Taps circle [circle] of the sets item [item] on the selected day (spec F-07). The count
-     * changes in one transaction of the progress store. The rest the tap may request is not
-     * started: the timers arrive in a later version.
+     * changes in one transaction of the progress store. When the tap raises the stored count, the
+     * rest it asks for ([Tracking.tapSet]: the item's rest, else the plan's, else 60 seconds; none
+     * for 0) is handed to [onRest] once the write is stored, so a rest starts after its tap's write
+     * and never for a tap that was not stored. The rule runs on the stored count, so two quick taps
+     * ask for a rest only when each one raises the count it finds.
      */
     fun tapSet(
         item: Item,
         circle: Int,
+        onRest: (seconds: Int) -> Unit = {},
     ) {
         val ready = state.value as? PlanUiState.Ready
         val sets = ready?.sets
-        if (ready != null && sets != null && item.kind == ItemKind.SETS) {
-            change(ready, item) { count -> Tracking.tapSet(ready.plan, item, count, circle, sets).count }
+        // Only a sets item the selected day shows, on the selected date.
+        val shown = ready != null && item.kind == ItemKind.SETS && item in ready.selectedDay.items
+        if (ready != null && sets != null && shown) {
+            val date = ready.selected
+            viewModelScope.launch {
+                var rest: RestRequest? = null
+                val stored =
+                    try {
+                        progress.updateItem(ready.plan.id, date, item) { count ->
+                            Tracking.tapSet(ready.plan, item, count, circle, sets).also { rest = it.rest }.count
+                        }
+                        true
+                    } catch (ignored: IOException) {
+                        false
+                    }
+                rest?.takeIf { stored }?.let { onRest(it.seconds) }
+            }
         }
     }
 
-    /** Toggles the check item [item] on the selected day (spec F-08). */
+    /** Toggles the check item [item] on the selected day (spec F-08): only an item that day shows. */
     fun toggleCheck(item: Item) {
         val ready = state.value as? PlanUiState.Ready ?: return
-        if (item.kind == ItemKind.CHECK) change(ready, item, Tracking::toggleCheck)
+        if (item.kind == ItemKind.CHECK && item in ready.selectedDay.items) {
+            val date = ready.selected
+            viewModelScope.launch { written { progress.updateItem(ready.plan.id, date, item, Tracking::toggleCheck) } }
+        }
     }
 
     /**
@@ -308,6 +332,17 @@ class PlanViewModel(
         }
     }
 
+    /** Whether the timer finished alert makes a sound (spec F-13), as the settings store holds it. */
+    val timerSound: StateFlow<Boolean> =
+        settings.settings
+            .map { it.timerSound }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Turns the timer finished alert's sound on or off (spec F-13). */
+    fun setTimerSound(enabled: Boolean) {
+        viewModelScope.launch { written { settings.setTimerSound(enabled) } }
+    }
+
     /** Chooses [value] sets for the active plan (spec F-11) when the plan offers that choice. */
     fun chooseSets(value: Int) {
         val ready = state.value as? PlanUiState.Ready
@@ -321,17 +356,6 @@ class PlanViewModel(
         if (ready != null && offered) {
             viewModelScope.launch { written { settings.setSetsChoice(ready.plan.id, value) } }
         }
-    }
-
-    private fun change(
-        ready: PlanUiState.Ready,
-        item: Item,
-        rule: (Int) -> Int,
-    ) {
-        // Only an item the selected day shows, on the selected date.
-        if (ready.selectedDay.items.none { it == item }) return
-        val date = ready.selected
-        viewModelScope.launch { written { progress.updateItem(ready.plan.id, date, item, rule) } }
     }
 
     /** Runs a store write; one that fails leaves the stored state, and so the screen, as it was. */

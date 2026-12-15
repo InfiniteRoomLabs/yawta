@@ -31,6 +31,7 @@ import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.plan.Block
 import com.infiniteroomlabs.yawta.domain.plan.DayType
 import com.infiniteroomlabs.yawta.domain.plan.Item
+import com.infiniteroomlabs.yawta.domain.plan.ItemTimer
 import com.infiniteroomlabs.yawta.domain.plan.Plan
 import com.infiniteroomlabs.yawta.domain.plan.TrackField
 import com.infiniteroomlabs.yawta.domain.plan.isolate
@@ -51,10 +52,12 @@ const val PLAN_LIST_TAG = "plan-list"
  * What the Plan screen can ask for. The defaults do nothing, so a test names only what it uses.
  *
  * @property onSelectDay select a day of the week (spec F-02, F-04).
- * @property onTapSet tap a circle, numbered from 1, of a sets item (spec F-07).
+ * @property onTapSet tap a circle, numbered from 1, of a sets item (spec F-07); a tap that raises the
+ *   count starts the rest timer once it is stored.
  * @property onToggleCheck toggle a check item (spec F-08).
  * @property onChooseSets choose a sets value of the plan's sets option (spec F-11).
  * @property onSetValue set the value of a tracked field of an item, or remove it when null (spec F-20).
+ * @property onStartTimer start a timer of an item (spec F-09).
  * @property onRecoveredMessageShown the one-shot message about unreadable saved data was shown
  *   (spec section 6).
  */
@@ -64,6 +67,7 @@ data class PlanActions(
     val onToggleCheck: (Item) -> Unit = {},
     val onChooseSets: (Int) -> Unit = {},
     val onSetValue: (Item, TrackField, Double?) -> Unit = { _, _, _ -> },
+    val onStartTimer: (Item, ItemTimer) -> Unit = { _, _ -> },
     val onRecoveredMessageShown: () -> Unit = {},
 )
 

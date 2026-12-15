@@ -17,11 +17,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Notification channels `timer_running` (low importance, silent: the system's countdown with a Stop action, shown only while the app is not in the foreground), `timer_finished` (high importance, vibration, no sound), and `timer_finished_sound` (the same with the default sound, used when the alert sound is on in Settings; an app cannot change a channel's sound once it exists). A timer's label is plan content: in a notification it is inside a first-strong isolate, so a direction control in it cannot reorder the app's words. Without the notification permission, or with the app's notifications turned off, nothing is posted and the timer still works in the app
 - Whether the app is in the foreground is the app's own count of started activities (the rule `ProcessLifecycleOwner` follows, without a new library); a rotation does not count as leaving
 - The notification permission's rules for the in-context question and for Settings (`NotificationAccess`)
+- Item timers (spec F-09): each timer of an item shows a "Start <duration>" button ("Start 20 seconds", "Start 1 minute 30 seconds") on the accent's soft color, at least 48 dp high, which starts a timer with that timer's label and replaces any other
+- The rest timer (spec F-07): a tap on a set circle that raises the stored count starts a rest of the item's `restSeconds`, else the plan's `defaultRestSeconds`, else 60 seconds, labelled "Rest", once the tap is stored; a tap that lowers the count, a rest of 0, or a tap whose write fails starts none, and of two quick taps on one circle only the one that raised the count does
+- The timer bar (spec F-01, F-10) above the navigation bar on every destination while a timer is active: the remaining time as `m:ss`, the label (at most two lines, then an ellipsis, so a long label at large text cannot cover the screen; a screen reader reads all of it), a Stop button, and linear progress; at the end it reads "<label> finished" and 0:00, which a screen reader announces. Only the bar reads the timer's state and the time, so a tick recomposes the bar and nothing else: the Plan list is not composed again, does not move, and keeps the text being typed (tested with a count of the Plan list's compositions over fifty ticks)
+- Settings, timers section (spec F-13): the alert sound switch (off by default) and whether the timer's notifications are allowed, with what happens without them and a button that asks for the permission while the system can still show its question, else opens the app's notification settings
+- The notification permission is asked in context (spec section 7): the first time a timer starts in a session, on API 33 and later, when it is not held and the user has not denied it before (the system's rationale); never twice in one session
 
 ### Changed
 
 - The merged manifest requests exactly `POST_NOTIFICATIONS`, `USE_EXACT_ALARM`, `SCHEDULE_EXACT_ALARM` with `maxSdkVersion="32"`, and `VIBRATE`, and declares `TimerReceiver` not exported; the manifest check of the `build` step now also fails when one of these four is missing, and on `RECEIVE_BOOT_COMPLETED`, which waits for the reminders
 - `isolate` moved from `ui` to `domain.plan`, since the timer's notifications place plan text in the app's sentences too and `alerts` does not depend on `ui`
+- Settings no longer says that timers arrive in a later version; it says that the reminders and About do
+- The app shell takes the import flow's state and actions as one parameter, so it can take the timers too
 
 ## [0.5.0] - 2026-12-15
 

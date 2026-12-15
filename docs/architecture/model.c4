@@ -50,8 +50,9 @@ model {
 
   user -> yawta.ui 'uses'
   user -> releases 'downloads the APK'
-  yawta.ui -> yawta.domain 'reads the plan model, resolves the week, applies the tracking rules, resolves what a tracked field shows, builds the log, names the rule a refused file breaks'
-  yawta.ui -> yawta.stateStore 'reads and writes the progress and tracked values of each day and the sets choice'
+  yawta.ui -> yawta.domain 'reads the plan model, resolves the week, applies the tracking rules, resolves what a tracked field shows, builds the log, names the rule a refused file breaks, words a timer\'s duration and remaining time'
+  yawta.ui -> yawta.stateStore 'reads and writes the progress and tracked values of each day, the sets choice, and the timer sound setting'
+  yawta.ui -> yawta.alerts 'starts and stops the timer (a Start button, the rest after a stored set), shows it in the timer bar, asks for the notification permission when the first timer of a session starts'
   yawta.alerts -> yawta.domain 'applies the timer rules: what becomes of a stored timer on start, the remaining time'
   yawta.alerts -> yawta.stateStore 'reads and writes the one timer, reads the timer sound setting'
   yawta.alerts -> android 'schedules the end alarm (elapsed time, exact when permitted), posts the countdown and the finished notifications, vibrates once'
