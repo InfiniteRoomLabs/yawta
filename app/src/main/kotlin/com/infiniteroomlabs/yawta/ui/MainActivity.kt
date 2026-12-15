@@ -82,7 +82,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun importFrom(uri: Uri) {
-        val resolver = contentResolver
+        // The application's resolver, so the source that the flow keeps while it reads does not
+        // hold on to the activity.
+        val resolver = applicationContext.contentResolver
         importFlow.import { resolver.openInputStream(uri) }
     }
 
