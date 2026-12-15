@@ -13,9 +13,11 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.textAsString
 import androidx.test.uiautomator.uiAutomator
+import com.infiniteroomlabs.yawta.e2e.TrackingFiles
 import com.infiniteroomlabs.yawta.ui.plan.PLAN_LIST_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -40,6 +42,11 @@ class ColdStartTest {
 
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(SystemDialogRule(LABEL)).around(compose)
+
+    // The orchestrator keeps the app's data between tests: start with no imported plan and no
+    // stored progress, whatever a test before this one left.
+    @Before
+    fun startOnTheSample() = TrackingFiles.clear()
 
     @Test
     fun happy_a_cold_start_shows_the_sample_plan_and_today() =

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "e2e-tracking",
+  "name": "E2E Tracking Plan",
+  "tagline": "Synthetic test plan",
+  "setsOption": {
+    "label": "Sets per exercise",
+    "choices": [
+      { "value": 2, "label": "2" },
+      { "value": 3, "label": "3" }
+    ],
+    "default": 2
+  },
+  "week": {
+    "monday": "day",
+    "tuesday": "day",
+    "wednesday": "day",
+    "thursday": "day",
+    "friday": "day",
+    "saturday": "day",
+    "sunday": "day"
+  },
+  "dayTypes": {
+    "day": {
+      "label": "Day",
+      "summary": "The same every day.",
+      "blocks": ["main"]
+    }
+  },
+  "blocks": {
+    "main": {
+      "title": "Main block",
+      "showSetsOption": true,
+      "items": [
+        { "id": "squat", "name": "Squat", "kind": "sets" },
+        { "id": "stretch", "name": "Stretch", "kind": "check" }
+      ]
+    }
+  }
+}

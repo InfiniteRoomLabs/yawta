@@ -42,6 +42,8 @@ class DomainImportRuleTest {
 
         assertTrue("no class read under $DOMAIN_PATH", classes.any { it.endsWith("/plan/PlanParser.class") })
         assertTrue("no class read under $DOMAIN_PATH/schedule", classes.any { "/schedule/" in it })
+        assertTrue("no class read under $DOMAIN_PATH/progress", classes.any { it.endsWith("/progress/Tracking.class") })
+        assertTrue("no source read under $DOMAIN_PATH/progress", sources.any { it.endsWith("/progress/Tracking.kt") })
         assertTrue("no source read under $DOMAIN_PATH: $sources", sources.any { it.endsWith("/plan/PlanParser.kt") })
     }
 

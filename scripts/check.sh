@@ -214,6 +214,61 @@ e2e_ran_a_test() {
   printf 'e2e: tests ran, none skipped: %s\n' "$ran"
 }
 
+# The instrumented tests in the sources, one "<package>.<class> <name>" per line: every function
+# under an annotation named Test in app/src/androidTest (the same reading as the banned step's
+# taxonomy rule), with the class of its file. Each file holds one test class.
+e2e_expected_tests() {
+  find app/src/androidTest -type f -name '*.kt' | sort | while IFS= read -r f; do
+    awk '
+      /^[[:space:]]*(\/\/|\/?\*)/ { next }
+      /^package[[:space:]]/ { pkg = $2 }
+      /^(public[[:space:]]+|internal[[:space:]]+|open[[:space:]]+)*class[[:space:]]/ && cls == "" {
+        cls = $0
+        sub(/.*class[[:space:]]+/, "", cls)
+        sub(/[^[:alnum:]_].*/, "", cls)
+      }
+      /@([[:alnum:]_]+\.)*Test([[:space:](]|$)/ { pending = 1 }
+      pending && /fun[[:space:]]/ {
+        name = $0
+        sub(/.*fun[[:space:]]+/, "", name)
+        sub(/^`/, "", name)
+        sub(/[`(].*/, "", name)
+        print pkg "." cls " " name
+        pending = 0
+      }
+    ' "$f"
+  done
+}
+
+# Every instrumented test in the sources ran and passed on every device: a result file holds it
+# as one self-closing testcase (a failure, an error, or a skip has elements inside). A runner
+# filter that removes some tests but not all, or a run that ends early, leaves a test out and
+# fails this, as does a skipped or failed one. It matters most for E2E-03, two tests that the
+# orchestrator runs as two instrumentation invocations with the app's process killed between
+# them: the second means something only after the first, and each must have run.
+e2e_every_test_ran() {
+  local expected file cls name missing=""
+  expected=$(e2e_expected_tests)
+  if [ -z "$expected" ]; then
+    echo "e2e: found no test in app/src/androidTest"
+    return 1
+  fi
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    while read -r cls name; do
+      if ! grep -F "<testcase name=\"$name\" classname=\"$cls\"" "$file" | grep -q '/>[[:space:]]*$'; then
+        missing="${missing}  ${file##*/}: $cls#$name"$'\n'
+      fi
+    done <<<"$expected"
+  done < <(find "$e2e_results" -type f -name 'TEST-*.xml')
+  if [ -n "$missing" ]; then
+    echo "e2e: these instrumented tests did not run and pass on every device (this step fails rather than skips):"
+    printf '%s' "$missing"
+    return 1
+  fi
+  echo "e2e: every instrumented test in app/src/androidTest ran and passed ($(printf '%s\n' "$expected" | wc -l | tr -d ' ') tests)"
+}
+
 # The test task prints only "There were failing tests"; the reason is in the
 # result files. Prints each failed test, its failure message, and the stack
 # frames in this app's own code (the line that failed).
@@ -249,7 +304,8 @@ e2e_print_failures() {
 }
 
 # e2e_test <task>: one instrumented test task on an empty result directory.
-# Fails when the task fails (after printing what failed) or when no test ran.
+# Fails when the task fails (after printing what failed), when no test ran, or
+# when a test of the sources did not run and pass on every device.
 e2e_test() {
   local status=0
   rm -rf "$e2e_results"
@@ -258,7 +314,7 @@ e2e_test() {
     e2e_print_failures
     return "$status"
   fi
-  e2e_ran_a_test
+  e2e_ran_a_test && e2e_every_test_ran
 }
 
 # The application id (app/build.gradle.kts): debug and release share it.
