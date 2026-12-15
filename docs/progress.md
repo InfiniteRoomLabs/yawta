@@ -143,6 +143,8 @@ The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4, Phase
 - 2026-12-15 (Phase 7): a number typed key by key passes through shorter texts, so `1e9` stored 1 and `1,000` stored 1 before the whole text was refused; the input now restores what was stored before the edit. Tests that send a whole string in one change never see this; they type key by key.
 - 2026-12-15 (Phase 7): two store writes made one after the other could be applied in the other order (each ran as its own task on the IO pool); starting them undispatched puts DataStore's own queue in call order (DataStore 1.3.0 enqueues before its first suspension, read from its sources).
 - 2026-12-15 (Phase 7): a block was one lazy item, so a valid plan with 50 items of four fields composed 200 inputs in one frame: 7.5 seconds and an ANR on the emulator. Each item is now its own keyed row; the keys also keep a focused input's text when rows above it change.
+- 2026-12-15 (Phase 7 ship): v0.5.0 was published by the release workflow on its first run; the downloaded APK passed its checksum and `mise run release:verify`. The Phase 7 merge is `9613442`.
+- 2026-12-15 (Phase 8 premise): the gate is green on clean `main` at `9613442` (544 unit tests, 9 device tests). The exact alarm, notification, and boot count facts were read from the Android documentation (spec section 7 callout); X-4 and the API 35 to 37 behaviour changes are left to the Phase 8 implementer.
 
 ## Next action
 
