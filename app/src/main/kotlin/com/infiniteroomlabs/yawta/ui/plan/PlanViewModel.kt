@@ -6,38 +6,53 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.infiniteroomlabs.yawta.AppContainer
+import com.infiniteroomlabs.yawta.data.ActivePlan
 import com.infiniteroomlabs.yawta.data.PlanStore
+import com.infiniteroomlabs.yawta.data.ProgressStore
+import com.infiniteroomlabs.yawta.data.Settings
+import com.infiniteroomlabs.yawta.data.SettingsStore
+import com.infiniteroomlabs.yawta.data.StoreResets
+import com.infiniteroomlabs.yawta.data.StoredProgress
+import com.infiniteroomlabs.yawta.domain.plan.Item
+import com.infiniteroomlabs.yawta.domain.plan.ItemKind
 import com.infiniteroomlabs.yawta.domain.plan.Plan
+import com.infiniteroomlabs.yawta.domain.progress.DayProgress
+import com.infiniteroomlabs.yawta.domain.progress.Tracking
 import com.infiniteroomlabs.yawta.domain.schedule.PlanDay
 import com.infiniteroomlabs.yawta.domain.schedule.Schedule
 import com.infiniteroomlabs.yawta.domain.schedule.TodayLine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.time.Clock
 import java.time.LocalDate
 
 /** What the Plan and Notes screens show. */
 sealed interface PlanUiState {
-    /** The plan store is being read. */
+    /** The plan store or one of the state stores is being read. */
     data object Loading : PlanUiState
 
     /**
-     * The active plan on the current week.
+     * The active plan on the current week, with the progress of each of its days.
      *
      * @property plan the active plan.
      * @property isSample whether it is the bundled sample.
      * @property today today's local date.
      * @property week the plan's seven days of today's week, Monday first.
      * @property selected the date the day plan shows (spec F-02); not persisted.
+     * @property sets the number of set circles (spec F-11): the stored choice for this plan when the
+     *   plan offers it, else its default; null for a plan without a sets choice.
+     * @property progress the progress of each day of [week], in the same order.
      * @property todayLine the today card's third line.
-     * @property showRecoveredMessage whether to tell the user, once, that an unreadable plan was
-     *   set aside (spec section 6).
+     * @property showRecoveredMessage whether to tell the user, once, that saved data could not be
+     *   read and was set aside or reset (spec section 6).
      */
     data class Ready(
         val plan: Plan,
@@ -45,6 +60,8 @@ sealed interface PlanUiState {
         val today: LocalDate,
         val week: List<PlanDay>,
         val selected: LocalDate,
+        val sets: Int?,
+        val progress: List<DayProgress>,
         val todayLine: TodayLine,
         val showRecoveredMessage: Boolean,
     ) : PlanUiState {
@@ -54,46 +71,83 @@ sealed interface PlanUiState {
         /** The selected day of the plan. */
         val selectedDay: PlanDay get() = week.first { it.date == selected }
 
+        /** The progress of [date], a day of [week]. */
+        fun progressOf(date: LocalDate): DayProgress = progress[week.indexOfFirst { it.date == date }]
+
+        /** The progress of the selected day. */
+        val selectedProgress: DayProgress get() = progressOf(selected)
+
         /** How a state is built. */
         companion object {
-            /** The state of [plan] on the week of [today], showing [selected]. */
+            /**
+             * The state of [plan] on the week of [today], with the stored [counts] of each date and
+             * the [storedSets] choice of this plan, if any. It shows today and no message; `copy`
+             * selects another day of the week or sets the message.
+             */
             fun of(
                 plan: Plan,
                 isSample: Boolean,
                 today: LocalDate,
-                selected: LocalDate = today,
-                showRecoveredMessage: Boolean = false,
-            ): Ready =
-                Ready(
+                counts: (LocalDate) -> Map<String, Int> = { emptyMap() },
+                storedSets: Int? = null,
+            ): Ready {
+                val week = Schedule.week(plan, today)
+                val sets = plan.setsOption?.let { Tracking.chosenSets(it, storedSets) }
+                val progress = week.map { DayProgress(it.items, counts(it.date), sets) }
+                val todayProgress = progress[week.indexOfFirst { it.date == today }]
+                return Ready(
                     plan = plan,
                     isSample = isSample,
                     today = today,
-                    week = Schedule.week(plan, today),
-                    selected = selected,
-                    todayLine = Schedule.todayLine(plan, today),
-                    showRecoveredMessage = showRecoveredMessage,
+                    week = week,
+                    selected = today,
+                    sets = sets,
+                    progress = progress,
+                    todayLine = Schedule.todayLine(plan, today, todayProgress::isDone),
+                    showRecoveredMessage = false,
                 )
+            }
         }
     }
 }
 
 /**
- * The state of the Plan and Notes screens (spec F-02 to F-06, F-12): the active plan from the
- * plan store and the week around today by the injected clock. Read-only in this version.
+ * The state of the Plan and Notes screens (spec F-02 to F-08, F-11, F-12, F-16): the active plan
+ * from the plan store, its progress from the progress store, the sets choice from the settings
+ * store, and the week around today by the injected clock. Taps change the stored progress; the
+ * screen follows the stores.
  *
  * @param store the plan store, read at start and again whenever its revision changes.
+ * @param progress the progress store.
+ * @param settings the settings store.
+ * @param resets the stores' resets, which the user is told about once.
  * @param clock the current time; a new value on each call (spec K-05).
  * @param io where the plan store is read.
  */
 class PlanViewModel(
     private val store: PlanStore,
+    private val progress: ProgressStore,
+    private val settings: SettingsStore,
+    private val resets: StoreResets,
     private val clock: () -> Clock,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow<PlanUiState>(PlanUiState.Loading)
+    private val active = MutableStateFlow<ActivePlan?>(null)
+    private val planRecovered = MutableStateFlow(false)
+    private val today = MutableStateFlow(Schedule.today(clock()))
+
+    // The date the user selected; null shows today.
+    private val selection = MutableStateFlow<LocalDate?>(null)
 
     /** The screens' state. */
-    val state: StateFlow<PlanUiState> = mutableState.asStateFlow()
+    val state: StateFlow<PlanUiState> =
+        combine(
+            combine(active, today, selection, ::Shown),
+            progress.progress,
+            settings.settings,
+            combine(planRecovered, resets.pending) { plan, stores -> plan || stores },
+            ::stateOf,
+        ).stateIn(viewModelScope, SharingStarted.Eagerly, PlanUiState.Loading)
 
     init {
         // The first value reads the plan at start; each later one is a change of the active plan
@@ -101,67 +155,141 @@ class PlanViewModel(
         viewModelScope.launch { store.revision.collect { load() } }
     }
 
+    /** What the store and the user chose to look at. */
+    private data class Shown(
+        val active: ActivePlan?,
+        val today: LocalDate,
+        val selection: LocalDate?,
+    )
+
+    private fun stateOf(
+        shown: Shown,
+        stored: StoredProgress,
+        settings: Settings,
+        recovered: Boolean,
+    ): PlanUiState {
+        val read = shown.active ?: return PlanUiState.Loading
+        val plan = read.plan
+        val inWeek = shown.selection?.takeIf { Schedule.week(plan, shown.today).any { day -> day.date == it } }
+        return PlanUiState.Ready
+            .of(
+                plan = plan,
+                isSample = read.isSample,
+                today = shown.today,
+                counts = { date -> stored.counts(plan.id, date) },
+                storedSets = settings.setsChoice[plan.id],
+            ).copy(selected = inWeek ?: shown.today, showRecoveredMessage = recovered)
+    }
+
     /** Reads the active plan off the main thread and shows it on today's week. */
     private suspend fun load() {
-        val active = withContext(io) { store.read() }
-        val today = Schedule.today(clock())
-        mutableState.update { previous ->
-            val shown = previous as? PlanUiState.Ready
-            // The same week keeps the selected day; a new plan does not change which day is looked at.
-            val selected = shown?.selected?.takeIf { shown.today == today } ?: today
-            PlanUiState.Ready.of(
-                active.plan,
-                active.isSample,
-                today,
-                selected = selected,
-                showRecoveredMessage = active.recovered || shown?.showRecoveredMessage == true,
-            )
-        }
+        val read = withContext(io) { store.read() }
+        if (read.recovered) planRecovered.value = true
+        // A new plan does not change which day is looked at; a new date does (spec F-02).
+        refreshToday()
+        active.value = read
     }
 
     /** Selects [date] when it falls in the shown week (spec F-02, F-04). */
     fun selectDay(date: LocalDate) {
-        mutableState.update { state ->
-            if (state is PlanUiState.Ready && state.week.any { it.date == date }) state.copy(selected = date) else state
-        }
+        val ready = state.value as? PlanUiState.Ready ?: return
+        if (ready.week.any { it.date == date }) selection.value = date
     }
 
     /**
      * Reads the clock again. When the local date has changed, the week moves to the new date's
-     * week and the selection resets to today (spec F-02); the activity calls this on resume.
+     * week and the selection resets to today (spec F-02, F-16). The activity calls this on resume
+     * and whenever the system reports a change of the date, the time, or the time zone.
      */
     fun refreshToday() {
-        val today = Schedule.today(clock())
-        mutableState.update { state ->
-            if (state is PlanUiState.Ready && state.today != today) {
-                PlanUiState.Ready.of(
-                    state.plan,
-                    state.isSample,
-                    today,
-                    showRecoveredMessage = state.showRecoveredMessage,
-                )
-            } else {
-                state
-            }
+        val now = Schedule.today(clock())
+        if (now != today.value) {
+            today.value = now
+            selection.value = null
         }
     }
 
-    /** The recovered-plan message was shown; it does not show again. */
-    fun recoveredMessageShown() {
-        mutableState.update { state ->
-            if (state is PlanUiState.Ready) state.copy(showRecoveredMessage = false) else state
+    /**
+     * Taps circle [circle] of the sets item [item] on the selected day (spec F-07). The count
+     * changes in one transaction of the progress store. The rest the tap may request is not
+     * started: the timers arrive in a later version.
+     */
+    fun tapSet(
+        item: Item,
+        circle: Int,
+    ) {
+        val ready = state.value as? PlanUiState.Ready
+        val sets = ready?.sets
+        if (ready != null && sets != null && item.kind == ItemKind.SETS) {
+            change(ready, item) { count -> Tracking.tapSet(ready.plan, item, count, circle, sets).count }
         }
+    }
+
+    /** Toggles the check item [item] on the selected day (spec F-08). */
+    fun toggleCheck(item: Item) {
+        val ready = state.value as? PlanUiState.Ready ?: return
+        if (item.kind == ItemKind.CHECK) change(ready, item, Tracking::toggleCheck)
+    }
+
+    /** Chooses [value] sets for the active plan (spec F-11) when the plan offers that choice. */
+    fun chooseSets(value: Int) {
+        val ready = state.value as? PlanUiState.Ready
+        val offered =
+            ready
+                ?.plan
+                ?.setsOption
+                ?.choices
+                .orEmpty()
+                .any { it.value == value }
+        if (ready != null && offered) {
+            viewModelScope.launch { written { settings.setSetsChoice(ready.plan.id, value) } }
+        }
+    }
+
+    private fun change(
+        ready: PlanUiState.Ready,
+        item: Item,
+        rule: (Int) -> Int,
+    ) {
+        // Only an item the selected day shows, on the selected date.
+        if (ready.selectedDay.items.none { it == item }) return
+        val date = ready.selected
+        viewModelScope.launch { written { progress.updateCount(ready.plan.id, date, item.id, rule) } }
+    }
+
+    /** Runs a store write; one that fails leaves the stored state, and so the screen, as it was. */
+    private suspend fun written(write: suspend () -> Unit) {
+        try {
+            write()
+        } catch (ignored: IOException) {
+            // Nothing changed; the screen still shows what is stored.
+        }
+    }
+
+    /** The saved-data message was shown; it does not show again. */
+    fun recoveredMessageShown() {
+        planRecovered.value = false
+        resets.shown()
     }
 
     /** How the activity makes one. */
     companion object {
-        /** A factory that takes the plan store and the clock from [container] and reads on [io]. */
+        /** A factory that takes the stores and the clock from [container] and reads the plan on [io]. */
         fun factory(
             container: AppContainer,
             io: CoroutineDispatcher = Dispatchers.IO,
         ): ViewModelProvider.Factory =
             viewModelFactory {
-                initializer { PlanViewModel(container.planStore, container.clock, io) }
+                initializer {
+                    PlanViewModel(
+                        container.planStore,
+                        container.progressStore,
+                        container.settingsStore,
+                        container.storeResets,
+                        container.clock,
+                        io,
+                    )
+                }
             }
     }
 }

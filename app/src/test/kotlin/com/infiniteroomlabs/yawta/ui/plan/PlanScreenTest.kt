@@ -16,9 +16,13 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -28,11 +32,13 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.domain.plan.Plan
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.edit
+import com.infiniteroomlabs.yawta.domain.plan.num
 import com.infiniteroomlabs.yawta.domain.plan.str
 import com.infiniteroomlabs.yawta.ui.ComponentActivityRegistration
 import com.infiniteroomlabs.yawta.ui.FontScale
@@ -44,6 +50,8 @@ import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
 import com.infiniteroomlabs.yawta.ui.theme.YawtaColors
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -75,7 +83,7 @@ class PlanScreenTest {
         today: LocalDate,
         selected: LocalDate = today,
         plan: Plan = sample,
-    ) = PlanUiState.Ready.of(plan, isSample = true, today = today, selected = selected)
+    ) = PlanUiState.Ready.of(plan, isSample = true, today = today).copy(selected = selected)
 
     /** The screen with today on [today]; tapping a day selects it. */
     private fun show(
@@ -85,7 +93,7 @@ class PlanScreenTest {
     ) {
         compose.setContent {
             var selected by remember { mutableStateOf(today) }
-            wrap { PlanScreen(state(today, selected, plan), onSelectDay = { selected = it }) }
+            wrap { PlanScreen(state(today, selected, plan), PlanActions(onSelectDay = { selected = it })) }
         }
     }
 
@@ -103,16 +111,193 @@ class PlanScreenTest {
         scrollTo("Today's plan")
         compose.onNodeWithText("0 of 8 done").assertIsDisplayed()
         scrollTo("Strength circuit")
-        compose.onNodeWithText("${iso("Sets per exercise")}: ${iso("3")}").assertIsDisplayed()
+        compose.onNodeWithText("Sets per exercise").assertIsDisplayed()
+        compose.onNode(hasText("3") and isSelectable()).assertIsSelected()
+        compose.onNode(hasText("2 (first week)") and isSelectable()).assertIsNotSelected()
         scrollTo("Goblet squat")
         compose.onNodeWithText("10-12 reps").assertIsDisplayed()
         compose
             .onNodeWithText(
                 "Hold one weight at your chest. Sit down between your heels and stand back up.",
             ).assertExists()
-        assertEquals(4, compose.onAllNodesWithText("3 sets").fetchSemanticsNodes().size)
+        // Four sets items with three circles each, none filled.
+        assertEquals(4, compose.onAllNodesWithContentDescription("Set 3 of 3, not done").fetchSemanticsNodes().size)
         scrollTo("Daily mobility")
         compose.onNodeWithText("Hip flexor stretch").assertExists()
+        compose.onAllNodesWithText("Mark done").onFirst().assertExists()
+    }
+
+    /** The sample plan on [today] with the stored [counts] of every day and [sets] chosen. */
+    private fun progressed(
+        today: LocalDate,
+        counts: Map<LocalDate, Map<String, Int>>,
+        sets: Int? = null,
+    ) = PlanUiState.Ready.of(
+        sample,
+        isSample = true,
+        today = today,
+        counts = { counts[it].orEmpty() },
+        storedSets = sets,
+    )
+
+    private fun showState(
+        state: PlanUiState.Ready,
+        actions: PlanActions = PlanActions(),
+        wrap: @Composable (@Composable () -> Unit) -> Unit = { YawtaTheme(darkTheme = false, content = it) },
+    ) {
+        compose.setContent { wrap { PlanScreen(state, actions) } }
+    }
+
+    /** Every item of the sample's Wednesday done: four sets items at 3, four check items at 1. */
+    private val wednesdayDone: Map<String, Int> =
+        mapOf("goblet-squat" to 3, "incline-push-up" to 3, "one-arm-row" to 3, "glute-bridge" to 3) +
+            listOf("walk-10", "plank", "cat-cow", "hip-flexor-stretch").associateWith { 1 }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp")
+    fun happy_tapping_a_circle_a_check_and_a_sets_choice_asks_for_each() {
+        val taps = mutableListOf<String>()
+        showState(
+            progressed(WEDNESDAY, emptyMap()),
+            PlanActions(
+                onTapSet = { item, circle -> taps += "${item.id} $circle" },
+                onToggleCheck = { taps += "check ${it.id}" },
+                onChooseSets = { taps += "sets $it" },
+            ),
+        )
+
+        scrollTo("Strength circuit")
+        compose.onNode(hasText("2 (first week)") and isSelectable()).performClick()
+        scrollTo("Goblet squat")
+        compose.onAllNodesWithContentDescription("Set 2 of 3, not done")[0].performClick()
+        // A screen tall enough for every block: the check items are the easy walk, then the plank.
+        compose.onAllNodesWithText("Mark done")[1].performClick()
+
+        assertEquals(listOf("sets 2", "goblet-squat 2", "check plank"), taps)
+    }
+
+    @Test
+    fun happy_set_circles_announce_their_number_and_state_and_fill_up_to_the_count() {
+        showState(progressed(WEDNESDAY, mapOf(WEDNESDAY to mapOf("goblet-squat" to 2))))
+        scrollTo("Goblet squat")
+
+        // The first item's circles: 1 and 2 done, 3 not; every other sets item has none.
+        compose.onNodeWithContentDescription("Set 1 of 3, done").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Set 2 of 3, done").assertIsDisplayed()
+        assertEquals(4, compose.onAllNodesWithContentDescription("Set 3 of 3, not done").fetchSemanticsNodes().size)
+        compose
+            .onNodeWithContentDescription(
+                "Set 1 of 3, done",
+            ).assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+        compose.onNodeWithText("0 of 8 done").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp")
+    fun happy_a_done_item_is_struck_through_and_announced_as_done_and_the_others_are_not() {
+        showState(progressed(WEDNESDAY, mapOf(WEDNESDAY to mapOf("goblet-squat" to 3, "plank" to 1))))
+        compose.onNodeWithText("Next up: ${iso("Incline push-up")}.").assertIsDisplayed()
+        compose.onNodeWithText("2 of 8 done").assertIsDisplayed()
+
+        val squat = compose.onNodeWithText("Goblet squat").fetchSemanticsNode()
+        assertEquals("done", squat.config.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(TextDecoration.LineThrough, layoutOf(squat).layoutInput.style.textDecoration)
+        val pushUp = compose.onNodeWithText("Incline push-up").fetchSemanticsNode()
+        assertEquals(null, pushUp.config.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(null, layoutOf(pushUp).layoutInput.style.textDecoration)
+        // A screen tall enough for every block: the plank is done, the other three checks are not.
+        compose.onNodeWithText("Done").assertExists().assertHeightIsAtLeast(48.dp)
+        assertEquals(3, compose.onAllNodesWithText("Mark done").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun happy_with_every_item_of_today_done_the_card_says_so_and_today_is_complete() {
+        showState(progressed(WEDNESDAY, mapOf(WEDNESDAY to wednesdayDone)))
+
+        compose.onNodeWithText("Everything is done for today.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wednesday, ${iso("Lift")}, today, complete").assertIsSelected()
+        compose.onNodeWithContentDescription("Monday, ${iso("Lift")}").assertExists()
+        scrollTo("Today's plan")
+        compose.onNodeWithText("8 of 8 done").assertIsDisplayed()
+    }
+
+    @Test
+    fun edge_a_complete_day_that_is_not_today_is_marked_and_a_day_without_items_never_is() {
+        val monday = LocalDate.of(2026, 12, 14)
+        val mondayDone = wednesdayDone
+        // Saturday is a rest day: no items, so stored counts there do not make it complete.
+        val saturday = LocalDate.of(2026, 12, 19)
+        showState(progressed(WEDNESDAY, mapOf(monday to mondayDone, saturday to mapOf("plank" to 1))))
+
+        compose.onNodeWithContentDescription("Monday, ${iso("Lift")}, complete").assertExists()
+        compose.onNodeWithContentDescription("Saturday, ${iso("Rest")}").assertExists()
+        compose.onNodeWithContentDescription("Wednesday, ${iso("Lift")}, today").assertIsSelected()
+    }
+
+    @Test
+    fun corner_the_sets_option_at_two_makes_items_with_two_sets_done_and_shows_two_circles() {
+        showState(progressed(WEDNESDAY, mapOf(WEDNESDAY to mapOf("goblet-squat" to 2)), sets = 2))
+
+        scrollTo("Strength circuit")
+        compose.onNode(hasText("2 (first week)") and isSelectable()).assertIsSelected()
+        scrollTo("Goblet squat")
+        compose.onNodeWithContentDescription("Set 2 of 2, done").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithContentDescription("Set 3", substring = true).fetchSemanticsNodes().size)
+        assertEquals(
+            "done",
+            compose
+                .onNodeWithText(
+                    "Goblet squat",
+                ).fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun edge_at_font_scale_two_with_items_done_in_the_dark_theme_no_text_is_clipped() {
+        showState(progressed(WEDNESDAY, mapOf(WEDNESDAY to wednesdayDone))) { content ->
+            FontScale(2f) { YawtaTheme(darkTheme = true, content = content) }
+        }
+
+        for (index in 0 until 7) {
+            compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(index)
+            compose.assertNoTextOverflows()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun edge_at_font_scale_two_the_sets_option_and_ten_circles_wrap_without_clipping() {
+        // The most a plan allows: five choices, the largest of 10 sets, chosen.
+        val choices =
+            JsonArray(
+                listOf(1, 2, 4, 8, 10).map { value ->
+                    buildJsonObject {
+                        put("value", value)
+                        put("label", "$value sets, a long label")
+                    }
+                },
+            )
+        val plan =
+            PlanFixtures.planOf(
+                PlanFixtures.parse(
+                    PlanFixtures
+                        .sample()
+                        .edit("/setsOption/choices", choices)
+                        .edit("/setsOption/default", num(10)),
+                ),
+            )
+        val state =
+            PlanUiState.Ready.of(plan, isSample = true, today = WEDNESDAY, counts = { mapOf("goblet-squat" to 10) })
+        showState(state) { content -> FontScale(2f) { YawtaTheme(darkTheme = false, content = content) } }
+
+        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(5)
+        compose.assertNoTextOverflows()
+        compose.onNodeWithContentDescription("Set 10 of 10, done").assertExists().assertHeightIsAtLeast(48.dp)
+        compose.onNode(hasText("10 sets, a long label") and isSelectable()).assertHeightIsAtLeast(48.dp)
     }
 
     @Test
@@ -123,7 +308,8 @@ class PlanScreenTest {
         // A screen tall enough for every block: the circuit numbers 1 to 4, the walk block 1, and
         // the mobility block 1 to 3.
         val counts = (1..4).map { compose.onAllNodesWithText(it.toString()).fetchSemanticsNodes().size }
-        assertEquals(listOf(3, 2, 2, 1), counts)
+        // The sets option's choice "3" is a text of its own on the strength block.
+        assertEquals(listOf(3, 2, 3, 1), counts)
         compose.onNodeWithText("Front plank").assertIsDisplayed()
     }
 
@@ -231,8 +417,8 @@ class PlanScreenTest {
     @Config(qualifiers = "w411dp-h3000dp")
     fun raging_a_direction_override_in_plan_text_cannot_reorder_the_app_s_own_words() {
         // The Phase 4 review gate's input: labels that start with a right-to-left override. Without
-        // the isolate, the app's colon and choice and its word " day" were drawn inside the
-        // label's right-to-left run.
+        // the isolate, the app's word " day" was drawn inside the label's right-to-left run. The
+        // sets option's label and choices are texts of their own since Phase 6, shown as written.
         val override = Char(RIGHT_TO_LEFT_OVERRIDE).toString()
         val plan =
             PlanFixtures.planOf(
@@ -245,7 +431,7 @@ class PlanScreenTest {
             )
         show(WEDNESDAY, plan)
 
-        assertDrawnAfter(text = "${iso(override + "tluafed")}: ${iso("3")}", label = "tluafed", app = ":")
+        compose.onNodeWithText(override + "tluafed").assertExists()
         compose.onNodeWithContentDescription("Saturday, ${iso(override + "yad")}").performClick()
         assertDrawnAfter(text = "${iso(override + "yad")} day", label = "yad", app = " day")
     }

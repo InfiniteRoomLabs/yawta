@@ -8,7 +8,8 @@ graph LR
   Android@{ shape: rectangle, label: "Android OS" }
   User -. "`uses`" .-> Yawta
   User -. "`downloads the APK`" .-> Releases
-  Yawta -. "`opens the system document picker to 
-choose a plan file`" .-> Android
+  Yawta -. "`opens the system document picker, reads 
+the chosen or shared file through the 
+content resolver`" .-> Android
   Android -. "`delivers a plan file shared from another 
 app (ACTION_SEND)`" .-> Yawta

@@ -10,15 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -32,10 +35,11 @@ import java.time.LocalDate
 
 /**
  * Seven day buttons, Monday to Sunday (spec F-04): the short weekday name and the day type's
- * label; today has an accent outline and the selected day inverted colors. They share the width
- * equally; when larger text needs more room the row scrolls sideways instead of clipping. Each
- * button announces itself as "<weekday>, <label>" and ", today" for today (spec F-18); the
- * complete state arrives with tracking (Phase 6).
+ * label; today has an accent outline, the selected day inverted colors, and a complete day (at
+ * least one item, every one done) a check before its name. They share the width equally; when
+ * larger text needs more room the row scrolls sideways instead of clipping. Each button announces
+ * itself as "<weekday>, <label>", with ", today" and ", complete" when they apply (spec F-18), so
+ * neither state is carried by color alone.
  */
 @Composable
 internal fun WeekStrip(
@@ -51,9 +55,8 @@ internal fun WeekStrip(
         ) {
             state.week.forEach { day ->
                 DayButton(
+                    state = state,
                     day = day,
-                    isToday = day.date == state.today,
-                    isSelected = day.date == state.selected,
                     onClick = { onSelectDay(day.date) },
                     modifier = Modifier.widthIn(min = cell),
                 )
@@ -62,19 +65,20 @@ internal fun WeekStrip(
     }
 }
 
+/** The button of [day], one of the days of [state]'s week. */
 @Composable
 private fun DayButton(
+    state: PlanUiState.Ready,
     day: PlanDay,
-    isToday: Boolean,
-    isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isToday = day.date == state.today
+    val isSelected = day.date == state.selected
+    val isComplete = state.progressOf(day.date).isComplete
     val colors = LocalYawtaColors.current
     val locale = currentLocale()
-    val name = weekdayName(day.date.dayOfWeek, locale)
-    val description =
-        stringResource(if (isToday) R.string.week_day_today else R.string.week_day, name, isolate(day.dayType.label))
+    val description = dayDescription(day, isToday, isComplete)
     val border =
         when {
             isSelected -> colors.ink
@@ -93,13 +97,23 @@ private fun DayButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(
-            weekdayShortName(day.date.dayOfWeek, locale),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (isSelected) colors.bg else colors.ink,
-            maxLines = 1,
-            softWrap = false,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isComplete) {
+                Icon(
+                    painterResource(R.drawable.ic_check),
+                    contentDescription = null,
+                    tint = if (isSelected) colors.bg else colors.done,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Text(
+                weekdayShortName(day.date.dayOfWeek, locale),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (isSelected) colors.bg else colors.ink,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
         Text(
             day.dayType.label,
             style = MaterialTheme.typography.labelSmall,
@@ -109,6 +123,24 @@ private fun DayButton(
         )
     }
 }
+
+/** What a day button announces: "<weekday>, <label>", then ", today" and ", complete" when they apply. */
+@Composable
+private fun dayDescription(
+    day: PlanDay,
+    isToday: Boolean,
+    isComplete: Boolean,
+): String =
+    stringResource(
+        when {
+            isToday && isComplete -> R.string.week_day_today_complete
+            isToday -> R.string.week_day_today
+            isComplete -> R.string.week_day_complete
+            else -> R.string.week_day
+        },
+        weekdayName(day.date.dayOfWeek, currentLocale()),
+        isolate(day.dayType.label),
+    )
 
 /** The day buttons' shape. */
 private val DayShape = RoundedCornerShape(size = 10.dp)

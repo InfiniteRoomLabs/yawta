@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
@@ -32,8 +30,8 @@ import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.plan.Block
 import com.infiniteroomlabs.yawta.domain.plan.DayType
 import com.infiniteroomlabs.yawta.domain.plan.Item
-import com.infiniteroomlabs.yawta.domain.plan.ItemKind
 import com.infiniteroomlabs.yawta.domain.plan.Plan
+import com.infiniteroomlabs.yawta.domain.progress.DayProgress
 import com.infiniteroomlabs.yawta.domain.schedule.TodayLine
 import com.infiniteroomlabs.yawta.ui.isolate
 import com.infiniteroomlabs.yawta.ui.theme.CardShape
@@ -46,16 +44,32 @@ import java.util.Locale
 const val PLAN_LIST_TAG = "plan-list"
 
 /**
+ * What the Plan screen can ask for. The defaults do nothing, so a test names only what it uses.
+ *
+ * @property onSelectDay select a day of the week (spec F-02, F-04).
+ * @property onTapSet tap a circle, numbered from 1, of a sets item (spec F-07).
+ * @property onToggleCheck toggle a check item (spec F-08).
+ * @property onChooseSets choose a sets value of the plan's sets option (spec F-11).
+ */
+data class PlanActions(
+    val onSelectDay: (LocalDate) -> Unit = {},
+    val onTapSet: (Item, Int) -> Unit = { _, _ -> },
+    val onToggleCheck: (Item) -> Unit = {},
+    val onChooseSets: (Int) -> Unit = {},
+)
+
+/**
  * The Plan screen (spec section 8): header, today card, week strip, the selected day's title and
- * progress, and its blocks. Read-only: nothing on it records progress yet.
+ * progress, and its blocks, whose items record sets and checks on the selected day.
  */
 @Composable
 fun PlanScreen(
     state: PlanUiState.Ready,
-    onSelectDay: (LocalDate) -> Unit,
+    actions: PlanActions,
     modifier: Modifier = Modifier,
 ) {
     val day = state.selectedDay
+    val progress = state.selectedProgress
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag(PLAN_LIST_TAG),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
@@ -63,13 +77,13 @@ fun PlanScreen(
     ) {
         item(key = "header") { PlanHeader(state.plan) }
         item(key = "today") { TodayCard(state) }
-        item(key = "week") { WeekStrip(state, onSelectDay) }
+        item(key = "week") { WeekStrip(state, actions.onSelectDay) }
         if (state.isSample) item(key = "sample-banner") { SampleBanner() }
-        item(key = "title") { DayTitle(state) }
+        item(key = "title") { DayTitle(state, progress) }
         if (day.blocks.isEmpty()) {
             item(key = "no-blocks") { DayTypeCard(day.dayType) }
         } else {
-            items(day.blocks, key = { "block-${it.id}" }) { block -> BlockCard(state.plan, block) }
+            items(day.blocks, key = { "block-${it.id}" }) { block -> BlockCard(state, block, actions) }
         }
     }
 }
@@ -138,8 +152,12 @@ private fun TodayCard(state: PlanUiState.Ready) {
     }
 }
 
+/** The selected day's title, and its progress text and bar when it has items (spec F-05). */
 @Composable
-private fun DayTitle(state: PlanUiState.Ready) {
+private fun DayTitle(
+    state: PlanUiState.Ready,
+    progress: DayProgress,
+) {
     val colors = LocalYawtaColors.current
     val day = state.selectedDay
     val title =
@@ -148,9 +166,7 @@ private fun DayTitle(state: PlanUiState.Ready) {
         } else {
             stringResource(R.string.days_plan, weekdayName(day.date.dayOfWeek, currentLocale()))
         }
-    val total = day.items.size
-    // Nothing can be marked done before tracking arrives (Phase 6).
-    val done = 0
+    val total = progress.total
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -165,7 +181,7 @@ private fun DayTitle(state: PlanUiState.Ready) {
             )
             if (total > 0) {
                 Text(
-                    pluralStringResource(R.plurals.day_progress, total, done, total),
+                    pluralStringResource(R.plurals.day_progress, total, progress.done, total),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
                     color = colors.done,
@@ -174,7 +190,7 @@ private fun DayTitle(state: PlanUiState.Ready) {
         }
         if (total > 0) {
             LinearProgressIndicator(
-                progress = { done.toFloat() / total },
+                progress = { progress.done.toFloat() / total },
                 modifier = Modifier.fillMaxWidth(),
                 color = colors.done,
                 trackColor = colors.line,
@@ -204,11 +220,13 @@ private fun DayTypeCard(dayType: DayType) {
 
 @Composable
 private fun BlockCard(
-    plan: Plan,
+    state: PlanUiState.Ready,
     block: Block,
+    actions: PlanActions,
 ) {
     val colors = LocalYawtaColors.current
-    val sets = plan.setsOption
+    val option = state.plan.setsOption
+    val progress = state.selectedProgress
     Column(
         modifier = Modifier.cardFrame(colors.surface, colors.line).padding(start = 16.dp, end = 16.dp, top = 16.dp),
     ) {
@@ -220,62 +238,13 @@ private fun BlockCard(
                 modifier = Modifier.semantics { heading() },
             )
             block.meta?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.muted) }
-            if (block.showSetsOption && sets != null) {
-                // The plan's default choice; choosing another arrives with tracking (Phase 6).
-                val chosen = sets.choices.first { it.value == sets.default }
-                Text(
-                    stringResource(R.string.sets_option, isolate(sets.label), isolate(chosen.label)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.ink,
-                )
+            if (block.showSetsOption && option != null && state.sets != null) {
+                SetsOptionControl(option, state.sets, actions.onChooseSets)
             }
         }
         block.items.forEachIndexed { index, item ->
             HorizontalDivider(color = colors.line)
-            ItemRow(number = index + 1, item = item, sets = sets?.default)
-        }
-    }
-}
-
-/** One item (spec F-06): number, name and dose on one wrapping row, cue, then what it asks for. */
-@Composable
-private fun ItemRow(
-    number: Int,
-    item: Item,
-    sets: Int?,
-) {
-    val colors = LocalYawtaColors.current
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-        Text(
-            number.toString(),
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.muted,
-            modifier = Modifier.widthIn(min = 28.dp),
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(item.name, style = MaterialTheme.typography.titleSmall, color = colors.ink)
-                item.dose?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.accent,
-                    )
-                }
-            }
-            item.cue?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.muted) }
-            if (item.kind == ItemKind.SETS && sets != null) {
-                Text(
-                    pluralStringResource(R.plurals.sets_count, sets, sets),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.muted,
-                )
-            }
+            ItemRow(number = index + 1, item = item, progress = progress, actions = actions)
         }
     }
 }

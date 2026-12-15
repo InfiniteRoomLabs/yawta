@@ -9,7 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - The progress store and the settings store (spec section 6), each one JSON file under `files/datastore/` on Jetpack DataStore, made once in the app container: progress is kept by plan id, date, and item id and never pruned; the settings hold the sets choice per plan id. A count read back is clamped to 0..10, an entry the store cannot use is dropped, and a file it cannot read at all (not JSON, another version, nested too deep, larger than 8 MiB) is reset to defaults with the message "Saved data was unreadable and has been reset"
-- `yawta.stateStore` in the architecture model
+- Tracking on the Plan screen (spec F-03 to F-08, F-11): a sets item shows "Sets done" and one circle per set; tapping circle n sets the count to n, or to n - 1 when it is n, and a check item toggles between "Mark done" and "Done" with a check. A done item is struck through and announced as done, the day shows "<done> of <total> done" and its bar, the today card names the first item not done or says "Everything is done for today.", and a day whose items are all done gets a check in the week strip and ", complete" in what it announces. The sets option is a choice of the plan's own labels, stored per plan, and changing it never rewrites a stored count. Any day of the current week can be marked; nothing starts a rest timer yet
+- `yawta.stateStore` in the architecture model, which `yawta.ui` reads and writes
 
 ### Changed
 

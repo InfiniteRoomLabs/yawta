@@ -11,6 +11,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infiniteroomlabs.yawta.YawtaApplication
+import com.infiniteroomlabs.yawta.ui.plan.PlanActions
 import com.infiniteroomlabs.yawta.ui.plan.PlanViewModel
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
 import com.infiniteroomlabs.yawta.ui.settings.ImportFlow
@@ -58,8 +59,15 @@ class MainActivity : ComponentActivity() {
                     onRestoreSample = importFlow::restoreSample,
                     onMessageShown = importFlow::messageShown,
                 )
+            val planActions =
+                PlanActions(
+                    onSelectDay = viewModel::selectDay,
+                    onTapSet = viewModel::tapSet,
+                    onToggleCheck = viewModel::toggleCheck,
+                    onChooseSets = viewModel::chooseSets,
+                )
             YawtaTheme {
-                YawtaApp(state, viewModel::selectDay, viewModel::recoveredMessageShown, imports, actions)
+                YawtaApp(state, planActions, viewModel::recoveredMessageShown, imports, actions)
             }
         }
     }

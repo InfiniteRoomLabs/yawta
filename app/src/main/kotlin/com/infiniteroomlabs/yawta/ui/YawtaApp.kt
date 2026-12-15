@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.ui.notes.NotesScreen
+import com.infiniteroomlabs.yawta.ui.plan.PlanActions
 import com.infiniteroomlabs.yawta.ui.plan.PlanScreen
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
@@ -38,7 +39,6 @@ import com.infiniteroomlabs.yawta.ui.settings.ImportDialogs
 import com.infiniteroomlabs.yawta.ui.settings.ImportUiState
 import com.infiniteroomlabs.yawta.ui.settings.SettingsScreen
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
-import java.time.LocalDate
 
 /**
  * The app shell (spec F-01): the current destination above the bottom navigation, edge to edge.
@@ -47,13 +47,14 @@ import java.time.LocalDate
  * dialogs (spec F-14) sit above every destination, because a plan can be shared to the app while
  * any of them shows.
  *
+ * @param planActions what the Plan screen can ask for.
  * @param imports what the import flow shows.
  * @param actions what the import flow and the Settings screen can ask for.
  */
 @Composable
 fun YawtaApp(
     state: PlanUiState,
-    onSelectDay: (LocalDate) -> Unit,
+    planActions: PlanActions,
     onRecoveredMessageShown: () -> Unit,
     imports: ImportUiState = ImportUiState.Idle,
     actions: ImportActions = ImportActions(),
@@ -92,7 +93,7 @@ fun YawtaApp(
                 Loading()
             } else {
                 when (destination) {
-                    Destination.PLAN -> PlanScreen(state, onSelectDay)
+                    Destination.PLAN -> PlanScreen(state, planActions)
                     Destination.NOTES -> NotesScreen(state.plan)
                     Destination.LOG -> Placeholder(R.string.log_placeholder)
                     Destination.SETTINGS -> SettingsScreen(state, actions)

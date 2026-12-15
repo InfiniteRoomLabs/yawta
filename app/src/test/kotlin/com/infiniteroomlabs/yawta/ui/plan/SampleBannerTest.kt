@@ -39,7 +39,7 @@ class SampleBannerTest {
         compose.setContent {
             FontScale(fontScale) {
                 YawtaTheme(darkTheme = darkTheme) {
-                    PlanScreen(PlanUiState.Ready.of(PlanFixtures.samplePlan, isSample, today), onSelectDay = {})
+                    PlanScreen(PlanUiState.Ready.of(PlanFixtures.samplePlan, isSample, today), PlanActions())
                 }
             }
         }
