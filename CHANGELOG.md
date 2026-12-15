@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+You can now track a session. Tap the circles to count your sets and mark the other items done; the app shows how far through the day you are and what is next, and it keeps your progress when you close it. Timers and reminders come with later releases.
+
 ### Added
 
 - The progress store and the settings store (spec section 6), each one JSON file under `files/datastore/` on Jetpack DataStore, made once in the app container: progress is kept by plan id, date, and item id and never pruned; the settings hold the sets choice per plan id. A count read back is clamped to 0..10, an entry the store cannot use is dropped, and a file it cannot read at all (not JSON, another version, nested too deep, larger than 2 MiB, more than 250000 values) is reset to defaults with the message "Saved data was unreadable and has been reset". A change that would make a file larger than that fails and leaves what is stored as it was, so the store never writes a file it would reset. A file that cannot be read because of an I/O error shows as empty and is read again every second, so the screen follows the store once the error goes away
