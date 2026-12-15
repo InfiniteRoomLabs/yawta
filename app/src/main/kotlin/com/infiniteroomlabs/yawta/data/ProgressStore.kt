@@ -11,6 +11,7 @@ import com.infiniteroomlabs.yawta.domain.progress.TrackedHistory
 import com.infiniteroomlabs.yawta.domain.progress.TrackedValues
 import com.infiniteroomlabs.yawta.domain.progress.Tracking
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -173,8 +174,10 @@ interface ProgressStore {
 
     /**
      * Sets the value of [key] of [itemId] of [planId] on [date], or removes it when [value] is
-     * null, in one transaction (spec F-20). A [value] that is not a number from 0 to 100000 changes
-     * nothing.
+     * null, in one transaction (spec F-20). Returns whether the day now holds what was asked for: a
+     * [value] that is not a number from 0 to 100000 changes nothing and is not kept, and neither is
+     * one that would take the day past the most items or the item past the most fields
+     * ([TrackedValues.MAX_ITEMS_PER_DAY], [TrackedValues.MAX_FIELDS_PER_ITEM]).
      *
      * @throws IOException as [updateCount] does.
      */
@@ -184,7 +187,7 @@ interface ProgressStore {
         itemId: String,
         key: String,
         value: Double?,
-    )
+    ): Boolean
 }
 
 /**
@@ -193,6 +196,9 @@ interface ProgressStore {
  *
  * @param store the DataStore of the file; one per file in the process.
  * @param scope the store's own scope, in which writes run, so a write a caller started finishes.
+ *   A write starts undispatched: DataStore queues its update before the first suspension, on the
+ *   caller's thread, so writes reach the file in the order they were asked for, not in the order a
+ *   thread pool happens to run them (an older value would otherwise win over a newer one).
  */
 class DataStoreProgressStore internal constructor(
     private val store: DataStore<StoredProgress>,
@@ -218,7 +224,7 @@ class DataStoreProgressStore internal constructor(
         change: (Int) -> Int,
     ): Int =
         scope
-            .async {
+            .async(start = CoroutineStart.UNDISPATCHED) {
                 store
                     .updateData { stored ->
                         stored.withCount(planId, date, itemId, change(stored.counts(planId, date)[itemId] ?: 0))
@@ -232,7 +238,7 @@ class DataStoreProgressStore internal constructor(
         change: (Int) -> Int,
     ): Int =
         scope
-            .async {
+            .async(start = CoroutineStart.UNDISPATCHED) {
                 store
                     .updateData { stored -> stored.withProgress(planId, date, item, change) }
                     .counts(planId, date)[item.id] ?: 0
@@ -244,8 +250,18 @@ class DataStoreProgressStore internal constructor(
         itemId: String,
         key: String,
         value: Double?,
-    ) {
-        scope.async { store.updateData { stored -> stored.withValue(planId, date, itemId, key, value) } }.await()
+    ): Boolean {
+        val wanted = value?.let { TrackedValues.normalized(it) ?: return false }
+        val stored =
+            scope
+                .async(start = CoroutineStart.UNDISPATCHED) {
+                    store.updateData { stored -> stored.withValue(planId, date, itemId, key, value) }
+                }.await()
+        return stored
+            .records(planId)[date]
+            ?.values
+            ?.get(itemId)
+            ?.get(key) == wanted
     }
 
     /** How the app container makes the one progress store of the process. */
@@ -268,7 +284,8 @@ class DataStoreProgressStore internal constructor(
  * The progress file (spec section 6): `{ "version": 1, "plans": { "<planId>": { "<yyyy-MM-dd>":
  * { "items": { "<itemId>": <count> }, "values": { "<itemId>": { "<fieldKey>": <number> } } } } } }`.
  * Counts are clamped to 0..10 when read, tracked values are kept only as finite numbers from 0 to
- * 100000 under an item id and a field key; an entry that cannot be used is dropped (see [StoreFiles]).
+ * 100000 under an item id and a field key, and a day keeps the counts and the values of at most
+ * [TrackedValues.MAX_ITEMS_PER_DAY] items; an entry that cannot be used is dropped (see [StoreFiles]).
  */
 internal object ProgressSerializer : Serializer<StoredProgress> {
     override val defaultValue: StoredProgress = StoredProgress()
@@ -301,13 +318,23 @@ internal object ProgressSerializer : Serializer<StoredProgress> {
 
     private fun record(day: JsonElement): DayRecord {
         val members = day as? JsonObject ?: return DayRecord()
-        val items =
-            StoreFiles
-                .byId(members[ITEMS])
-                .mapNotNull { (id, count) -> StoreFiles.wholeNumber(count)?.let { id to Tracking.clamp(it) } }
-                .filter { (_, count) -> count > 0 }
-                .toMap()
-        return DayRecord(items, values(members[VALUES]))
+        return DayRecord(counts(members[ITEMS]), values(members[VALUES]))
+    }
+
+    /**
+     * Item id, then a count clamped to 0..10; an entry that is not one, or a count of 0, is dropped.
+     * Past the most items of a day ([TrackedValues.MAX_ITEMS_PER_DAY], the first ones in the file's
+     * order) the object is not read any further, as for values: a day of a quarter million counts
+     * held the Log's first frame for more than a second.
+     */
+    private fun counts(element: JsonElement?): Map<String, Int> {
+        val kept = LinkedHashMap<String, Int>()
+        for ((id, number) in (element as? JsonObject).orEmpty()) {
+            if (kept.size >= TrackedValues.MAX_ITEMS_PER_DAY) break
+            val count = if (JsonValues.SLUG.matches(id)) StoreFiles.wholeNumber(number)?.let(Tracking::clamp) else null
+            if (count != null && count > 0) kept[id] = count
+        }
+        return kept
     }
 
     /**

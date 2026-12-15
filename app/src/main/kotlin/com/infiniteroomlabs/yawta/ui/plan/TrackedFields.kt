@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.TrackField
@@ -42,6 +45,7 @@ import com.infiniteroomlabs.yawta.domain.progress.TrackedState
 import com.infiniteroomlabs.yawta.domain.progress.TrackedValues
 import com.infiniteroomlabs.yawta.domain.progress.TypedValue
 import com.infiniteroomlabs.yawta.ui.decimalSeparator
+import com.infiniteroomlabs.yawta.ui.groupingSeparator
 import com.infiniteroomlabs.yawta.ui.isolate
 import com.infiniteroomlabs.yawta.ui.numberText
 import com.infiniteroomlabs.yawta.ui.shortDateText
@@ -59,13 +63,16 @@ fun trackedInputTag(
  * The tracked fields of [item] on [date] (spec F-20), each a labelled number input with its unit
  * and, when the field has a `step`, minus and plus buttons; under them, the "Last time" line of the
  * first field. [onSet] gets the number an input holds, or null when it was cleared; a text that
- * is not a number the store keeps is never sent (the input says so and the stored value stays).
+ * is not a number the store keeps is never sent as one: the input says so, and the value stored
+ * before the edit began is sent back (see [InputText]). An input whose field's key is in
+ * [unsaved] says that its value could not be saved.
  */
 @Composable
 internal fun TrackedFields(
     item: Item,
     states: List<TrackedState>,
     date: LocalDate,
+    unsaved: Set<String>,
     onSet: (TrackField, Double?) -> Unit,
 ) {
     val locale = currentLocale()
@@ -73,7 +80,7 @@ internal fun TrackedFields(
         states.forEach { state ->
             // The saved text of an input is scoped by this key: a day, an item, and a field each have their own.
             key(date, item.id, state.field.key) {
-                TrackedInput(item, state, locale) { value -> onSet(state.field, value) }
+                TrackedInput(item, state, locale, state.field.key in unsaved) { value -> onSet(state.field, value) }
             }
         }
         states.firstOrNull()?.let { LastTime(it, locale) }
@@ -119,6 +126,14 @@ private fun LastTime(
  * scroll (the list saves it with its item), a rotation, and every store emission, and the store's
  * value replaces it only when the input does not have the focus.
  *
+ * What is stored follows the text (spec F-20): a number is written on every change, so a killed
+ * process loses at most the last edit, and an empty text removes the value. A refused text must
+ * leave the stored value as it was before the edit began, but a keyboard sends a text one key at a
+ * time, and "1e9" is "1", which is written, before it is refused. So the input remembers what was
+ * stored for its field and date when it gained the focus, and writes that back (or removes the
+ * value, when there was none) when its text turns refused, and again when it loses the focus or
+ * the screen stops while the text is refused.
+ *
  * @property text what the input holds.
  * @property lastShown the value the store last showed for the field, as text.
  */
@@ -135,6 +150,15 @@ internal class InputText(
      * in place of what was typed.
      */
     var focused = false
+        private set
+
+    /** What is stored for the field on the input's date, as the screen shows it now. */
+    var stored: Double? = null
+
+    // What was stored when the input gained the focus, and whether it is known: what a refused
+    // text writes back.
+    private var before: Double? = null
+    private var remembered = false
 
     /** The store shows [shown] now: a new value replaces the text unless the input is being edited. */
     fun follow(shown: String) {
@@ -145,11 +169,59 @@ internal class InputText(
     }
 
     /**
+     * The input gained the focus ([isFocused]) or lost it. Gaining it remembers what is stored;
+     * losing it while the text is [refused] writes that back through [onSet].
+     */
+    fun focusChanged(
+        isFocused: Boolean,
+        refused: Boolean,
+        onSet: (Double?) -> Unit,
+    ) {
+        if (isFocused && !focused) keepStored()
+        if (!isFocused && focused && refused) onSet(before)
+        if (!isFocused) remembered = false
+        focused = isFocused
+    }
+
+    /**
+     * The user changed the text to [new], which reads as [value]; [wasRefused] says whether the
+     * text before it was refused. A number is written, an empty text removes the value, and a text
+     * that turns refused writes back what was stored when the edit began.
+     */
+    fun edit(
+        new: String,
+        value: TypedValue,
+        wasRefused: Boolean,
+        onSet: (Double?) -> Unit,
+    ) {
+        if (!remembered) keepStored()
+        text = new
+        when (value) {
+            TypedValue.Cleared -> onSet(null)
+            is TypedValue.Valid -> onSet(value.value)
+            TypedValue.Refused -> if (!wasRefused) onSet(before)
+        }
+    }
+
+    /** The screen stops while the input has the focus and a [refused] text: what was stored is written back. */
+    fun stopped(
+        refused: Boolean,
+        onSet: (Double?) -> Unit,
+    ) {
+        if (focused && refused) onSet(before)
+    }
+
+    /**
      * The user is done with the input (the keyboard's Done): it shows what is stored again,
      * [shown], the earlier value after a clear and the stored value after a refused text.
      */
     fun settle(shown: String) {
         text = shown
+    }
+
+    private fun keepStored() {
+        before = stored
+        remembered = true
     }
 
     /** How the text is kept across a rotation and a scroll. */
@@ -168,6 +240,7 @@ private fun TrackedInput(
     item: Item,
     state: TrackedState,
     locale: Locale,
+    unsaved: Boolean,
     onSet: (Double?) -> Unit,
 ) {
     val colors = LocalYawtaColors.current
@@ -175,8 +248,9 @@ private fun TrackedInput(
     val shown = state.shown?.let { numberText(it, locale) }.orEmpty()
     val input = rememberSaveable(saver = InputText.Saver) { InputText(shown, shown) }
     LaunchedEffect(shown) { input.follow(shown) }
+    SideEffect { input.stored = state.stored }
     val separator = decimalSeparator(locale)
-    val typed = TrackedValues.parse(input.text, separator)
+    val typed = TrackedValues.parse(input.text, separator, groupingSeparator(locale))
     val described = fieldDescription(field)
     // A press steps from the number the input holds, or from what is shown when it holds none.
     val step = { direction: Int ->
@@ -192,11 +266,15 @@ private fun TrackedInput(
             color = colors.ink,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (field.step != null) StepButton("-", stringResource(R.string.track_decrease, described)) { step(-1) }
+            if (field.step != null) {
+                StepButton(stringResource(R.string.track_minus), stringResource(R.string.track_decrease, described)) {
+                    step(-1)
+                }
+            }
             NumberInput(
                 input = input,
                 shown = shown,
-                refused = typed == TypedValue.Refused,
+                error = typed == TypedValue.Refused || unsaved,
                 modifier =
                     Modifier
                         .weight(1f)
@@ -205,45 +283,54 @@ private fun TrackedInput(
                         .semantics { contentDescription = described },
                 onSet = onSet,
             )
-            if (field.step != null) StepButton("+", stringResource(R.string.track_increase, described)) { step(1) }
+            if (field.step != null) {
+                StepButton(stringResource(R.string.track_plus), stringResource(R.string.track_increase, described)) {
+                    step(1)
+                }
+            }
         }
-        if (typed == TypedValue.Refused) {
-            Text(
-                stringResource(R.string.track_refused),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
+        if (typed == TypedValue.Refused) ErrorLine(stringResource(R.string.track_refused))
+        if (unsaved) ErrorLine(stringResource(R.string.track_not_saved))
     }
 }
 
-/** The text field of one input: a number keyboard, and only what [TrackedValues.parse] accepts is sent to [onSet]. */
+/** One line under an input that says what is wrong with it. */
+@Composable
+private fun ErrorLine(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+}
+
+/**
+ * The text field of one input: a number keyboard, and only what [TrackedValues.parse] accepts is
+ * sent to [onSet] as a number (see [InputText] for what a refused text sends). [error] marks the
+ * field when its text is refused or its value was not saved.
+ */
 @Composable
 private fun NumberInput(
     input: InputText,
     shown: String,
-    refused: Boolean,
+    error: Boolean,
     modifier: Modifier,
     onSet: (Double?) -> Unit,
 ) {
-    val separator = decimalSeparator(currentLocale())
+    val locale = currentLocale()
+    val separator = decimalSeparator(locale)
+    val grouping = groupingSeparator(locale)
     val focusManager = LocalFocusManager.current
+    val refused = { text: String -> TrackedValues.parse(text, separator, grouping) == TypedValue.Refused }
+    // Leaving the app while a refused text is being typed puts back what was stored.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { input.stopped(refused(input.text), onSet) }
     OutlinedTextField(
         value = input.text,
         onValueChange = { new ->
             // A text longer than any number is refused whole, a paste included.
             if (new.length <= TrackedValues.MAX_TYPED_CHARS) {
-                input.text = new
-                when (val value = TrackedValues.parse(new, separator)) {
-                    TypedValue.Cleared -> onSet(null)
-                    is TypedValue.Valid -> onSet(value.value)
-                    TypedValue.Refused -> Unit
-                }
+                input.edit(new, TrackedValues.parse(new, separator, grouping), refused(input.text), onSet)
             }
         },
-        modifier = modifier.onFocusChanged { input.focused = it.isFocused },
+        modifier = modifier.onFocusChanged { input.focusChanged(it.isFocused, refused(input.text), onSet) },
         singleLine = true,
-        isError = refused,
+        isError = error,
         placeholder = { if (shown.isNotEmpty()) Text(shown) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions =

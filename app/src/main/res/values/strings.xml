@@ -81,7 +81,12 @@
     <!-- The minus and plus buttons. %1$s: what a screen reader says for the field. -->
     <string name="track_decrease">Decrease %1$s</string>
     <string name="track_increase">Increase %1$s</string>
+    <!-- What the minus and plus buttons show. -->
+    <string name="track_minus">-</string>
+    <string name="track_plus">+</string>
     <string name="track_refused">Enter a number from 0 to 100000.</string>
+    <!-- Under an input whose value the store did not keep (the day or the file is full). -->
+    <string name="track_not_saved">Could not be saved.</string>
     <!-- %1$s: the value, %2$s: the unit, %3$s: the date. -->
     <string name="track_last_time">Last time: %1$s %2$s on %3$s.</string>
     <!-- The same for a field with no unit. %1$s: the value, %2$s: the date. -->

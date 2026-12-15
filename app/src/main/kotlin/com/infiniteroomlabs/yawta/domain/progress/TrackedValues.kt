@@ -106,9 +106,10 @@ object TrackedValues {
     const val MIN_STEP = 0.01
 
     /**
-     * The most items a day keeps values for: the most items a plan may have (V-07). A plan never
-     * has more, so a file that holds more is not one this app wrote, and the rest is dropped on
-     * read and never written: an object of a hundred thousand items must not hold the start.
+     * The most items a day keeps values for, and counts for: the most items a plan may have (V-07).
+     * A plan never has more, so a file that holds more is not one this app wrote, and the rest is
+     * dropped on read and never written: an object of a hundred thousand items must not hold the
+     * start, and a day of a quarter million counts must not hold the Log.
      */
     const val MAX_ITEMS_PER_DAY = PlanRules.MAX_ITEMS
 
@@ -117,6 +118,7 @@ object TrackedValues {
 
     private const val RADIX = 10
     private const val ZERO_DIGIT = '0'
+    private const val GROUP_DIGITS = 3
     private val SEPARATORS = setOf('.', ',')
 
     /** [value] when it is finite and from [MIN] to [MAX], rounded to [DECIMALS] decimals, otherwise null. */
@@ -176,23 +178,30 @@ object TrackedValues {
     ): Double {
         val step = (field.step ?: MIN_STEP).coerceIn(MIN_STEP, MAX)
         val from = current?.takeIf { it.isFinite() } ?: field.start ?: MIN
-        return checkNotNull(normalized((from + direction * step).coerceIn(MIN, MAX))) { "$from, $step, $direction" }
+        // A value in the range always normalizes; the check carries no value, so a log never shows one.
+        return checkNotNull(normalized((from + direction * step).coerceIn(MIN, MAX)))
     }
 
     /**
      * What [text], typed into an input, means. Empty text clears the value. A number is digits (any
      * script's decimal digits) with at most one decimal separator, a point, a comma, or
      * [decimalSeparator] (the device's, as the number keyboard shows it), and nothing else: no sign,
-     * no exponent, no grouping, no spaces inside. The number is rounded to two decimals and must be
-     * from 0 to 100000. Text of more than [MAX_TYPED_CHARS] characters is refused before it is read.
+     * no exponent, no grouping, no spaces inside. The device's [groupingSeparator], when it is not
+     * its decimal separator, is grouping when it is the only separator and exactly three digits
+     * follow it ("1,000" in English, "1.000" in German), so that text is refused, never read as 1.
+     * The number is rounded to two decimals and must be from 0 to 100000. Text of more than
+     * [MAX_TYPED_CHARS] characters is refused before it is read.
      */
     fun parse(
         text: String,
         decimalSeparator: Char = '.',
+        groupingSeparator: Char? = null,
     ): TypedValue {
         val trimmed = text.trim()
         val digits = StringBuilder(trimmed.length)
         var separators = 0
+        var separator: Char? = null
+        var digitsAfter = 0
         var refused = trimmed.length > MAX_TYPED_CHARS
         if (!refused) {
             for (c in trimmed) {
@@ -200,10 +209,13 @@ object TrackedValues {
                 when {
                     digit >= 0 -> {
                         digits.append(ZERO_DIGIT + digit)
+                        digitsAfter++
                     }
 
                     c in SEPARATORS || c == decimalSeparator -> {
                         separators++
+                        separator = c
+                        digitsAfter = 0
                         digits.append('.')
                     }
 
@@ -213,12 +225,25 @@ object TrackedValues {
                 }
             }
         }
+        val grouped = separators == 1 && groups(separator, digitsAfter, groupingSeparator, decimalSeparator)
         return when {
             trimmed.isEmpty() -> TypedValue.Cleared
-            refused || separators > 1 || digits.none { it != '.' } -> TypedValue.Refused
+            refused || separators > 1 || grouped -> TypedValue.Refused
+            digits.none { it != '.' } -> TypedValue.Refused
             else -> numberOf(digits.toString())
         }
     }
+
+    /**
+     * Whether [separator], followed by [digitsAfter] digits, is the device's [grouping] of
+     * thousands and not its [decimal] separator.
+     */
+    private fun groups(
+        separator: Char?,
+        digitsAfter: Int,
+        grouping: Char?,
+        decimal: Char,
+    ): Boolean = grouping != decimal && separator == grouping && digitsAfter == GROUP_DIGITS
 
     private fun numberOf(plain: String): TypedValue {
         // At most MAX_TYPED_CHARS digits and one point (BigDecimal reads "5." and ".5"): no exponent,

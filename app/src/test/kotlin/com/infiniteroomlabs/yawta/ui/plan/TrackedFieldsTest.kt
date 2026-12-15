@@ -1,11 +1,15 @@
 package com.infiniteroomlabs.yawta.ui.plan
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasText
@@ -23,7 +27,12 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.Plan
@@ -40,6 +49,7 @@ import com.infiniteroomlabs.yawta.ui.assertNoTextOverflows
 import com.infiniteroomlabs.yawta.ui.iso
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -51,7 +61,8 @@ import java.time.LocalDate
 /**
  * The tracked fields of the Plan screen (spec F-20, F-18) on Robolectric: what an input shows, what
  * typing sends and what it refuses, the step buttons, the device's decimal separator, and that the
- * text a user is typing survives a store emission, a scroll, and a rotation.
+ * text a user is typing survives a store emission, a scroll, and a rotation. A test of what a
+ * keyboard does types one key at a time ([typeKeyByKey]): a refused text's first keys can be a number.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -177,8 +188,8 @@ class TrackedFieldsTest {
     }
 
     @Test
-    fun sad_typed_negative_text_or_an_exponent_is_refused_says_so_and_sends_nothing() {
-        show()
+    fun sad_typed_negative_text_or_an_exponent_is_refused_says_so_and_puts_back_what_was_stored() {
+        show(state(history(Triple(WEDNESDAY, "goblet-squat/weight", 30.0))))
         scrollToSquat()
 
         for (text in listOf("-5", "abc", "1e9", "100001", "1.2.3", "5 5")) {
@@ -187,8 +198,9 @@ class TrackedFieldsTest {
             compose.onNodeWithText("Enter a number from 0 to 100000.").assertExists()
         }
 
-        // Only the clearing before each text sent anything; no refused text did.
-        assertEquals(List(6) { "weight" to null }, sent)
+        // The clearing before each text removed the value; each refused text put back the value
+        // stored when the input gained the focus, and was never sent as a number.
+        assertEquals(List(6) { listOf("weight" to null, "weight" to 30.0) }.flatten(), sent)
     }
 
     @Test
@@ -221,7 +233,6 @@ class TrackedFieldsTest {
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h3000dp")
     fun edge_a_step_stays_from_zero_up_and_a_field_without_a_step_has_no_buttons() {
         show()
         scrollTo("Easy walk")
@@ -250,19 +261,190 @@ class TrackedFieldsTest {
     }
 
     @Test
-    fun edge_what_is_typed_survives_a_store_emission_while_the_input_has_the_focus() {
+    fun sad_a_group_separator_is_refused_and_never_read_as_the_decimal_separator() {
+        show(state(history(Triple(WEDNESDAY, "goblet-squat/weight", 30.0))))
+        scrollToSquat()
+
+        input().performTextClearance()
+        input().performTextInput("1,000")
+
+        compose.onNodeWithText("Enter a number from 0 to 100000.").assertExists()
+        assertEquals(listOf("weight" to null, "weight" to 30.0), sent)
+    }
+
+    @Test
+    @Config(qualifiers = "de-rDE")
+    fun sad_a_device_that_groups_with_a_point_refuses_a_grouped_number_and_still_reads_a_point_as_a_decimal() {
+        show(state(history(Triple(WEDNESDAY, "goblet-squat/weight", 30.0))))
+        scrollToSquat()
+
+        input().performTextClearance()
+        input().performTextInput("1.000")
+        compose.onNodeWithText("Enter a number from 0 to 100000.").assertExists()
+        input().performTextClearance()
+        input().performTextInput("12.5")
+
+        assertEquals(listOf("weight" to null, "weight" to 30.0, "weight" to null, "weight" to 12.5), sent)
+    }
+
+    /** What the store holds for the squat's weight on Wednesday in [showStore]; the screen shows it. */
+    private var storedWeight by mutableStateOf<Double?>(null)
+
+    /**
+     * The screen over a store kept by this test: a value sent is stored at once and the screen
+     * shows it, as the real store does a moment later; [wrap] goes around the screen.
+     */
+    private fun showStore(wrap: @Composable (@Composable () -> Unit) -> Unit = { it() }) {
+        val store =
+            PlanActions(
+                onSetValue = { _, field, value ->
+                    sent += field.key to value
+                    storedWeight = value
+                },
+            )
+        compose.setContent {
+            val history = storedWeight?.let { history(Triple(WEDNESDAY, "goblet-squat/weight", it)) }
+            wrap { YawtaTheme(darkTheme = false) { PlanScreen(state(history ?: TrackedHistory.NONE), store) } }
+        }
+        scrollToSquat()
+    }
+
+    /** Clears the input, then types [text] one key at a time, as a keyboard sends it, never in one change. */
+    private fun typeKeyByKey(text: String) {
+        input().performTextClearance()
+        for (key in text) input().performTextInput(key.toString())
+    }
+
+    /** Texts that turn refused only after some of their keys were a number the store keeps. */
+    private val refusedLate = listOf("1e9", "100001", "5.5.5", "1,000", "12345678901234567")
+
+    @Test
+    fun sad_a_refused_text_typed_key_by_key_leaves_the_value_stored_before_the_edit_began() {
+        showStore()
+
+        for (text in refusedLate) {
+            storedWeight = 30.0
+            compose.waitForIdle()
+
+            typeKeyByKey(text)
+
+            compose.onNodeWithText("Enter a number from 0 to 100000.").assertExists()
+            assertEquals(text, 30.0, storedWeight)
+            // Done: the input shows what is stored again, and the next text starts afresh.
+            input().performImeAction()
+            input().assertTextEquals("30")
+        }
+    }
+
+    @Test
+    fun sad_a_refused_text_typed_key_by_key_leaves_nothing_stored_when_nothing_was() {
+        showStore()
+
+        for (text in refusedLate) {
+            typeKeyByKey(text)
+
+            assertEquals(text, null, storedWeight)
+            input().performImeAction()
+        }
+        // The first keys of each text were sent as numbers, and taken back.
+        assertTrue(sent.any { it.second == 1.0 })
+    }
+
+    @Test
+    fun happy_a_valid_text_typed_after_a_refused_one_is_stored() {
+        showStore()
+        storedWeight = 30.0
+        compose.waitForIdle()
+        typeKeyByKey("5.5.5")
+        assertEquals(30.0, storedWeight)
+
+        // The last two keys taken back: "5.5" is a number again.
+        input().performTextReplacement("5.5")
+
+        assertEquals(5.5, storedWeight)
+        compose.onNodeWithText("Enter a number from 0 to 100000.").assertDoesNotExist()
+    }
+
+    @Test
+    fun sad_leaving_an_input_with_a_refused_text_puts_back_the_value_stored_before_the_edit() {
+        lateinit var focus: FocusManager
+        showStore { content ->
+            focus = LocalFocusManager.current
+            content()
+        }
+        storedWeight = 30.0
+        compose.waitForIdle()
+        typeKeyByKey("1e")
+        val written = sent.size
+
+        compose.runOnIdle { focus.clearFocus() }
+
+        assertEquals(written + 1, sent.size)
+        assertEquals("weight" to 30.0, sent.last())
+        assertEquals(30.0, storedWeight)
+        // Leaving does not change the text: on a rotation the focus goes before the state is saved.
+        input().assertTextEquals("1e")
+    }
+
+    @Test
+    fun sad_the_screen_stopping_with_a_refused_text_puts_back_the_value_stored_before_the_edit() {
+        val owner =
+            object : LifecycleOwner {
+                val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
+                override val lifecycle: Lifecycle get() = registry
+            }
+        showStore { content -> CompositionLocalProvider(LocalLifecycleOwner provides owner) { content() } }
+        storedWeight = 30.0
+        compose.waitForIdle()
+        typeKeyByKey("1e")
+        val written = sent.size
+
+        compose.runOnIdle { owner.registry.currentState = Lifecycle.State.CREATED }
+
+        assertEquals(written + 1, sent.size)
+        assertEquals("weight" to 30.0, sent.last())
+        assertEquals(30.0, storedWeight)
+    }
+
+    @Test
+    fun sad_an_input_whose_value_was_not_saved_says_so_under_the_field_and_no_other_does() {
+        val unsaved = UnsavedValue(sample.id, WEDNESDAY, "goblet-squat", "weight")
+        show(state().copy(unsaved = setOf(unsaved, unsaved.copy(itemId = "walk-10", date = MONDAY))))
+        scrollToSquat()
+
+        compose.onNodeWithText("Could not be saved.").assertIsDisplayed()
+        assertEquals(1, compose.onAllNodesWithText("Could not be saved.").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h640dp")
+    fun edge_a_store_emission_keeps_the_list_where_it_is_and_the_text_being_typed() {
         var current by mutableStateOf(state())
         compose.setContent { YawtaTheme(darkTheme = false) { PlanScreen(current, actions) } }
         scrollToSquat()
         input().performClick()
         input().performTextClearance()
         input().performTextInput("31")
+        val top = input().fetchSemanticsNode().boundsInRoot.top
 
-        // The store answers with another shown value while the user types.
-        current = state(history(Triple(MONDAY, "goblet-squat/weight", 40.0)))
+        // The store answers with another shown value and a count, and the sample banner above goes
+        // (an import of the same plan): the rows above the input change while the user types.
+        current =
+            PlanUiState.Ready.of(
+                sample,
+                isSample = false,
+                today = WEDNESDAY,
+                stored =
+                    StoredPlan(
+                        counts = { mapOf("goblet-squat" to 1) },
+                        history = history(Triple(MONDAY, "goblet-squat/weight", 40.0)),
+                    ),
+            )
         compose.waitForIdle()
 
-        input().assertTextEquals("31")
+        input().assertTextEquals("31").assertIsFocused()
+        assertEquals(top, input().fetchSemanticsNode().boundsInRoot.top)
+        compose.onNodeWithContentDescription("Set 1 of 3, done").assertExists()
     }
 
     @Test
@@ -310,19 +492,41 @@ class TrackedFieldsTest {
         input().assertTextEquals("33")
     }
 
-    @Test
-    fun edge_what_is_typed_survives_a_rotation_even_when_it_is_refused() {
+    /**
+     * Types [text], then rotates as the managed device does: the focus is cleared while the window
+     * still has it, and only then is the state saved (a text reset on losing the focus would be
+     * saved in place of what was typed), then restored.
+     */
+    private fun typeAndRotate(text: String) {
         val tester = StateRestorationTester(compose)
-        tester.setContent { YawtaTheme(darkTheme = false) { PlanScreen(state(), actions) } }
+        lateinit var focus: FocusManager
+        tester.setContent {
+            focus = LocalFocusManager.current
+            YawtaTheme(darkTheme = false) { PlanScreen(state(), actions) }
+        }
         scrollToSquat()
         input().performTextClearance()
-        input().performTextInput("-7")
+        input().performTextInput(text)
+        input().assertIsFocused()
 
+        compose.runOnIdle { focus.clearFocus() }
         tester.emulateSavedInstanceStateRestore()
         scrollToSquat()
+    }
+
+    @Test
+    fun edge_what_is_typed_survives_a_rotation_even_when_it_is_refused() {
+        typeAndRotate("-7")
 
         input().assertTextEquals("-7")
         compose.onNodeWithText("Enter a number from 0 to 100000.").assertExists()
+    }
+
+    @Test
+    fun edge_a_typed_number_survives_a_rotation_and_is_not_set_back_to_the_shown_value() {
+        typeAndRotate("33")
+
+        input().assertTextEquals("33")
     }
 
     @Test

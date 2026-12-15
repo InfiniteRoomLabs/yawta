@@ -1,5 +1,6 @@
 package com.infiniteroomlabs.yawta.data
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,8 +21,9 @@ class StoreScopes : ExternalResource() {
     /** The scopes made and not yet ended, oldest first. */
     val all: List<CoroutineScope> get() = made.toList()
 
-    /** A scope of its own, as the app container makes the one its stores share. */
-    fun newScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { made += it }
+    /** A scope of its own on [dispatcher], as the app container makes the one its stores share. */
+    fun newScope(dispatcher: CoroutineDispatcher = Dispatchers.IO): CoroutineScope =
+        CoroutineScope(SupervisorJob() + dispatcher).also { made += it }
 
     /** Ends every scope made so far, as process death ends them, and waits until it is done. */
     fun end() =

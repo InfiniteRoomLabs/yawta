@@ -3,6 +3,7 @@ package com.infiniteroomlabs.yawta.domain.progress
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.ItemKind
 import com.infiniteroomlabs.yawta.domain.plan.Plan
+import com.infiniteroomlabs.yawta.domain.plan.Weekday
 import java.time.LocalDate
 
 /** What the log says about an item's progress on a day (spec F-21). */
@@ -66,8 +67,8 @@ data class LogEntry(
 )
 
 /**
- * One date of the log: its entries, the plan's items in plan order and then the stored items the
- * plan no longer has, sorted by id.
+ * One date of the log: its entries, the plan's items in the order the Plan screen shows that date's
+ * day type, then the plan's other items, then the stored items the plan no longer has, sorted by id.
  *
  * @property date the date.
  * @property entries one for each item that has a count or a value on the date.
@@ -91,6 +92,13 @@ class ActivityLog(
     private val itemsInOrder: List<Item> = plan.blocks.values.flatMap { it.items }
     private val itemsById: Map<String, Item> = itemsInOrder.associateBy { it.id }
 
+    // The plan's items in the order a date shows them: the Plan screen's order for the day type
+    // of its weekday (spec F-05), then the plan's other items in the order of its `blocks`.
+    private val itemsByWeekday: Map<Weekday, List<Item>> =
+        Weekday.entries.associateWith { weekday ->
+            (plan.blocksOf(plan.dayTypeOn(weekday)).flatMap { it.items } + itemsInOrder).distinctBy { it.id }
+        }
+
     /** How many entries [day] makes of [record]: the items that have a count or a value, without making them. */
     fun entryCount(record: DayRecord): Int = record.items.size + record.values.keys.count { it !in record.items }
 
@@ -100,14 +108,17 @@ class ActivityLog(
 
     /**
      * What [record] says on [date], with [sets] the number of sets the plan shows (null for a plan
-     * without a sets choice).
+     * without a sets choice). The items are in the order the Plan screen shows that date's day type
+     * (spec F-05), then the plan's other items, then the stored items the plan no longer has.
      */
     fun day(
         date: LocalDate,
         record: DayRecord,
         sets: Int?,
     ): LogDay {
-        val known = itemsInOrder.filter { it.id in record.items || it.id in record.values }
+        // java.time numbers the days of the week from 1, Monday, as Weekday lists them.
+        val inOrder = itemsByWeekday.getValue(Weekday.entries[date.dayOfWeek.value - 1])
+        val known = inOrder.filter { it.id in record.items || it.id in record.values }
         val unknown = (record.items.keys + record.values.keys).filter { it !in itemsById }.toSortedSet()
         val entries =
             known.map { item -> entry(item, record, sets) } +

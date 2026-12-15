@@ -30,7 +30,8 @@ choice`" .-> Yawta.StateStore
   Yawta.StateStore -. "`checks the shape of a store file, reads 
 its ids and numbers by the plan rules, 
 clamps stored counts, keeps only tracked 
-values from 0 to 100000`" .-> Yawta.Domain
+values from 0 to 100000 and at most 200 
+items a day, applies the write rule of `" .-> Yawta.Domain
   Yawta.Ui -. "`opens the system document picker, reads 
 the chosen or shared file through the 
 content resolver`" .-> Android

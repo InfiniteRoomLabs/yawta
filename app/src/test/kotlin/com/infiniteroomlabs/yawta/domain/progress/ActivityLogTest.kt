@@ -1,6 +1,9 @@
 package com.infiniteroomlabs.yawta.domain.progress
 
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
+import com.infiniteroomlabs.yawta.domain.plan.edit
+import com.infiniteroomlabs.yawta.domain.plan.str
+import kotlinx.serialization.json.JsonArray
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
@@ -87,6 +90,35 @@ class ActivityLogTest {
         val entries = day(DayRecord(items = mapOf("plank" to 1, "goblet-squat" to 3, "walk-10" to 1))).entries
 
         assertEquals(listOf("goblet-squat", "walk-10", "plank"), entries.map { it.itemId })
+    }
+
+    @Test
+    fun happy_a_date_lists_its_items_in_the_plan_screen_s_order_for_its_day_type_then_the_others() {
+        // The strength day lists its blocks in another order than the plan's `blocks` object does.
+        val reordered =
+            PlanFixtures.planOf(
+                PlanFixtures.parse(
+                    PlanFixtures
+                        .sample()
+                        .edit(
+                            "/dayTypes/strength/blocks",
+                            JsonArray(listOf("daily-mobility", "cooldown-walk", "strength-circuit").map(::str)),
+                        ),
+                ),
+            )
+        val record =
+            DayRecord(
+                items = mapOf("goblet-squat" to 1, "walk-30" to 1, "gone" to 1, "plank" to 1),
+                values = mapOf("walk-10" to mapOf("speed" to 3.0)),
+            )
+
+        // Wednesday is a strength day; the brisk walk is on the walk days only, and "gone" is no item.
+        val entries = ActivityLog(reordered).day(DAY, record, sets = 3).entries
+
+        assertEquals(listOf("plank", "walk-10", "goblet-squat", "walk-30", "gone"), entries.map { it.itemId })
+        // A walk day lists the walk day's own block first.
+        val tuesday = ActivityLog(reordered).day(DAY.minusDays(1), record, sets = 3).entries
+        assertEquals(listOf("walk-30", "plank", "goblet-squat", "walk-10", "gone"), tuesday.map { it.itemId })
     }
 
     @Test

@@ -14,13 +14,22 @@ data class DayRecord(
     /** Whether the record holds nothing to keep. */
     val isEmpty: Boolean get() = items.isEmpty() && values.isEmpty()
 
-    /** The record with [count] for [itemId], clamped; a count of 0 removes the entry. */
+    /**
+     * The record with [count] for [itemId], clamped; a count of 0 removes the entry. A count that
+     * would take the record past the most items ([TrackedValues.MAX_ITEMS_PER_DAY]) is not kept, as
+     * for values, so the store never writes what it would read differently.
+     */
     fun withCount(
         itemId: String,
         count: Int,
     ): DayRecord {
         val clamped = Tracking.clamp(count.toLong())
-        return copy(items = if (clamped == 0) items - itemId else items + (itemId to clamped))
+        val room = itemId in items || items.size < TrackedValues.MAX_ITEMS_PER_DAY
+        return when {
+            clamped == 0 -> copy(items = items - itemId)
+            room -> copy(items = items + (itemId to clamped))
+            else -> this
+        }
     }
 
     /**

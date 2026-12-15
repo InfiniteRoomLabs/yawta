@@ -175,6 +175,20 @@ class TrackedValuesTest {
     }
 
     @Test
+    fun sad_the_device_s_group_separator_followed_by_three_digits_is_refused_never_read_as_a_decimal() {
+        // English: the point is the decimal separator and the comma groups.
+        assertEquals(TypedValue.Refused, TrackedValues.parse("1,000", '.', ','))
+        assertEquals(TypedValue.Refused, TrackedValues.parse("12,500", '.', ','))
+        assertEquals(TypedValue.Valid(12.5), TrackedValues.parse("12,5", '.', ','))
+        assertEquals(TypedValue.Valid(12.25), TrackedValues.parse("12,25", '.', ','))
+        assertEquals(TypedValue.Valid(1.0), TrackedValues.parse("1.000", '.', ','))
+        // German: the comma is the decimal separator and the point groups.
+        assertEquals(TypedValue.Refused, TrackedValues.parse("1.000", ',', '.'))
+        assertEquals(TypedValue.Valid(12.5), TrackedValues.parse("12.5", ',', '.'))
+        assertEquals(TypedValue.Valid(1.0), TrackedValues.parse("1,000", ',', '.'))
+    }
+
+    @Test
     fun edge_empty_text_clears_the_value() {
         assertEquals(TypedValue.Cleared, TrackedValues.parse(""))
         assertEquals(TypedValue.Cleared, TrackedValues.parse("   "))

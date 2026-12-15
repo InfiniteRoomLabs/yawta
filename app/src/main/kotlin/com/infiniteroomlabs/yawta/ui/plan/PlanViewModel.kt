@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -49,6 +50,21 @@ class StoredPlan(
     val counts: (LocalDate) -> Map<String, Int> = { emptyMap() },
     val sets: Int? = null,
     val history: TrackedHistory = TrackedHistory.NONE,
+)
+
+/**
+ * A tracked value whose last write the store did not keep (spec F-20).
+ *
+ * @property planId the plan's id.
+ * @property date the date the value was for.
+ * @property itemId the item's id.
+ * @property key the field's key.
+ */
+data class UnsavedValue(
+    val planId: String,
+    val date: LocalDate,
+    val itemId: String,
+    val key: String,
 )
 
 /** What the Plan and Notes screens show. */
@@ -70,6 +86,7 @@ sealed interface PlanUiState {
      * @property todayLine the today card's third line.
      * @property showRecoveredMessage whether to tell the user, once, that saved data could not be
      *   read and was set aside or reset (spec section 6).
+     * @property unsaved the tracked values whose last write the store did not keep (spec F-20).
      */
     data class Ready(
         val plan: Plan,
@@ -81,6 +98,7 @@ sealed interface PlanUiState {
         val progress: List<DayProgress>,
         val todayLine: TodayLine,
         val showRecoveredMessage: Boolean,
+        val unsaved: Set<UnsavedValue> = emptySet(),
     ) : PlanUiState {
         /** Today's day of the plan. */
         val todayDay: PlanDay get() = week.first { it.date == today }
@@ -93,6 +111,12 @@ sealed interface PlanUiState {
 
         /** The progress of the selected day. */
         val selectedProgress: DayProgress get() = progressOf(selected)
+
+        /** The keys of [item]'s fields whose last value on the selected day the store did not keep. */
+        fun unsavedOf(item: Item): Set<String> =
+            unsaved
+                .filter { it.planId == plan.id && it.date == selected && it.itemId == item.id }
+                .mapTo(HashSet()) { it.key }
 
         /** How a state is built. */
         companion object {
@@ -156,6 +180,11 @@ class PlanViewModel(
     // The date the user selected; null shows today.
     private val selection = MutableStateFlow<LocalDate?>(null)
 
+    // The tracked values the store did not keep, and the number of the latest write of each field
+    // that has not answered yet (read and written on the main thread only).
+    private val unsaved = MutableStateFlow<Set<UnsavedValue>>(emptySet())
+    private val writes = HashMap<UnsavedValue, Int>()
+
     /** The screens' state. */
     val state: StateFlow<PlanUiState> =
         combine(
@@ -163,7 +192,8 @@ class PlanViewModel(
             progress.progress,
             settings.settings,
             combine(planRecovered, resets.pending) { plan, stores -> plan || stores },
-        ) { shown, stored, settings, recovered -> stateOf(shown, stored, settings, recovered) }
+            unsaved,
+        ) { shown, stored, settings, recovered, unsaved -> stateOf(shown, stored, settings, recovered, unsaved) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, PlanUiState.Loading)
 
     /**
@@ -246,23 +276,35 @@ class PlanViewModel(
      * Sets the tracked value of [field] of [item] on the selected day to [value], or removes it
      * when [value] is null (spec F-20). Only a field the item has, on an item the selected day
      * shows, and only a number from 0 to 100000 (kept with two decimals): anything else changes
-     * nothing, whatever the screen sends.
+     * nothing, whatever the screen sends. When the store does not keep the value (the day or the
+     * item is full, or the file would pass its limits), the state says so ([PlanUiState.Ready.unsaved])
+     * until a later write of the same field is kept.
      */
     fun setValue(
         item: Item,
         field: TrackField,
         value: Double?,
     ) {
-        val ready = state.value as? PlanUiState.Ready
-        val kept = value?.let { TrackedValues.normalized(it) }
-        val valid =
-            ready != null &&
-                (value == null || kept != null) &&
-                ready.selectedDay.items.any { it == item } &&
-                item.track.any { it == field }
-        if (ready != null && valid) {
-            val date = ready.selected
-            viewModelScope.launch { written { progress.setValue(ready.plan.id, date, item.id, field.key, kept) } }
+        val ready = state.value as? PlanUiState.Ready ?: return
+        // A value the store would not keep stops here: sent as null, it would erase the stored value.
+        val kept = value?.let { TrackedValues.normalized(it) ?: return }
+        if (item in ready.selectedDay.items && field in item.track) {
+            val target = UnsavedValue(ready.plan.id, ready.selected, item.id, field.key)
+            // Writes finish in any order; only the answer to the latest write of a field counts.
+            val write = (writes[target] ?: 0) + 1
+            writes[target] = write
+            viewModelScope.launch {
+                val saved =
+                    try {
+                        progress.setValue(target.planId, target.date, target.itemId, target.key, kept)
+                    } catch (ignored: IOException) {
+                        false
+                    }
+                if (writes[target] == write) {
+                    writes -= target
+                    unsaved.update { if (saved) it - target else it + target }
+                }
+            }
         }
     }
 
@@ -314,6 +356,7 @@ class PlanViewModel(
             stored: StoredProgress,
             settings: Settings,
             recovered: Boolean,
+            unsaved: Set<UnsavedValue>,
         ): PlanUiState {
             val read = shown.active ?: return PlanUiState.Loading
             val plan = read.plan
@@ -331,7 +374,7 @@ class PlanViewModel(
                 )
             // The selection must be a day of the week that is shown.
             val selected = shown.selection?.takeIf { date -> ready.week.any { it.date == date } } ?: shown.today
-            return ready.copy(selected = selected, showRecoveredMessage = recovered)
+            return ready.copy(selected = selected, showRecoveredMessage = recovered, unsaved = unsaved)
         }
 
         /** A factory that takes the stores and the clock from [container] and reads the plan on [io]. */

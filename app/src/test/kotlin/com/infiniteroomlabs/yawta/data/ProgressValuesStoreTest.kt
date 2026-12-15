@@ -6,8 +6,12 @@ import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.item
 import com.infiniteroomlabs.yawta.domain.progress.DatedValue
 import com.infiniteroomlabs.yawta.domain.progress.TrackedValues
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -22,6 +26,8 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * The tracked values of the progress store (spec section 6, F-20) against real DataStore files:
@@ -225,12 +231,8 @@ class ProgressValuesStoreTest {
             DatedValue(WEDNESDAY.minusDays(1), 10.0),
             stored.history(PLAN).lastBefore(WEDNESDAY, "goblet-squat", "weight"),
         )
-        assertNull(
-            stored.history("other-plan").lastBefore(WEDNESDAY, "goblet-squat", "weight")?.takeIf {
-                it.value !=
-                    99.0
-            },
-        )
+        assertNull(stored.history("other-plan").lastBefore(WEDNESDAY, "goblet-squat", "weight"))
+        assertEquals(mapOf("goblet-squat" to mapOf("weight" to 99.0)), stored.history("other-plan").storedOn(WEDNESDAY))
         assertNull(stored.history("unknown-plan").lastBefore(WEDNESDAY, "goblet-squat", "weight"))
     }
 
@@ -311,6 +313,7 @@ class ProgressValuesStoreTest {
                 "1e400" to null,
                 "-0.001" to null,
                 "100000.01" to null,
+                "100000.004" to null,
                 "1" + "0".repeat(StoreFiles.MAX_NUMBER_CHARS) to null,
                 "100000" to 100000.0,
                 "99999.999" to 100000.0,
@@ -401,8 +404,9 @@ class ProgressValuesStoreTest {
         plant(fileWith("{$items}"))
         val store = store()
 
-        store.value(WEDNESDAY, "goblet-squat", "weight", 25.0)
-        store.value(WEDNESDAY, idOf(0), "w", 2.0)
+        // The store says which write it kept, so the screen can say that a value was not saved.
+        assertFalse("a 201st item's value is not kept", store.value(WEDNESDAY, "goblet-squat", "weight", 25.0))
+        assertTrue(store.value(WEDNESDAY, idOf(0), "w", 2.0))
 
         val kept = store.read().valuesOn(WEDNESDAY)
         assertEquals(TrackedValues.MAX_ITEMS_PER_DAY, kept.size)
@@ -411,23 +415,39 @@ class ProgressValuesStoreTest {
     }
 
     @Test
+    fun sad_an_item_that_is_full_takes_no_fifth_field_and_says_so_and_still_takes_one_of_its_fields() {
+        plant(fileWith("""{"goblet-squat":{"a":1,"b":2,"c":3,"d":4}}"""))
+        val store = store()
+
+        assertFalse("a fifth field is not kept", store.value(WEDNESDAY, "goblet-squat", "weight", 25.0))
+        assertTrue(store.value(WEDNESDAY, "goblet-squat", "a", 7.5))
+        assertTrue("a removal is kept", store.value(WEDNESDAY, "goblet-squat", "b", null))
+        assertFalse("a refused value is not kept", store.value(WEDNESDAY, "goblet-squat", "c", -1.0))
+
+        assertEquals(
+            mapOf("a" to 7.5, "c" to 3.0, "d" to 4.0),
+            store.read().valuesOn(WEDNESDAY).getValue("goblet-squat"),
+        )
+    }
+
+    @Test
     fun edge_the_densest_values_file_at_the_value_bound_is_read() {
         // 620 days of the most items a day keeps, each with a field, and filler counts that make
         // the file hold exactly the most values.
-        plant(valuesFileAtTheBound())
+        plant(ValuesFiles.atTheValueBound())
         assertTrue(file.length() < StoreFiles.MAX_BYTES)
 
         val stored = store().read()
 
-        assertEquals(DAYS_AT_THE_VALUE_BOUND, stored.records(PLAN).size)
+        assertEquals(ValuesFiles.DAYS_AT_THE_VALUE_BOUND, stored.records(PLAN).size)
         assertEquals(TrackedValues.MAX_ITEMS_PER_DAY, stored.valuesOn(ValuesFiles.dateOf(0)).size)
-        assertEquals(FILLERS_AT_THE_VALUE_BOUND, stored.counts(PLAN, ValuesFiles.dateOf(0)).size)
+        assertEquals(ValuesFiles.FILLERS_AT_THE_VALUE_BOUND, stored.counts(PLAN, ValuesFiles.dateOf(0)).size)
         assertFalse(resets.pending.value)
     }
 
     @Test
     fun raging_a_values_file_past_the_value_bound_is_reset_without_being_built() {
-        plant(ValuesFiles.text(days = DAYS_AT_THE_VALUE_BOUND + 1))
+        plant(ValuesFiles.text(days = ValuesFiles.DAYS_AT_THE_VALUE_BOUND + 1))
         assertTrue(file.length() < StoreFiles.MAX_BYTES)
 
         val store = store()
@@ -437,19 +457,9 @@ class ProgressValuesStoreTest {
         store.value(WEDNESDAY, "goblet-squat", "weight", 1.0)
     }
 
-    /** A file of exactly [StoreFiles.MAX_VALUES] values in the shape a plan can make. */
-    private fun valuesFileAtTheBound(): String =
-        ValuesFiles
-            .text(DAYS_AT_THE_VALUE_BOUND, fillers = List(FILLERS_AT_THE_VALUE_BOUND) { ValuesFiles.idOf(it) })
-            .also {
-                assertTrue(
-                    jsonValuesAtMost(it, StoreFiles.MAX_VALUES) && !jsonValuesAtMost(it, StoreFiles.MAX_VALUES - 1),
-                )
-            }
-
     @Test
     fun sad_a_value_write_that_would_take_the_file_past_the_value_bound_fails_and_keeps_the_stored_state() {
-        plant(valuesFileAtTheBound())
+        plant(ValuesFiles.atTheValueBound())
         val store = store()
         val before = store.read()
 
@@ -491,7 +501,7 @@ class ProgressValuesStoreTest {
     @Test
     fun corner_a_set_and_the_value_it_writes_are_one_transaction_and_a_failed_write_changes_neither() {
         // The file holds exactly the most values: the set and the value it writes do not fit.
-        plant(valuesFileAtTheBound())
+        plant(ValuesFiles.atTheValueBound())
         val store = store()
         val before = store.read()
 
@@ -502,6 +512,77 @@ class ProgressValuesStoreTest {
         assertEquals(emptyMap<String, Int>(), stored.counts(PLAN, WEDNESDAY))
         assertNull(stored.valuesOn(WEDNESDAY)["goblet-squat"])
         assertEquals(before, stored)
+    }
+
+    /**
+     * A dispatcher over [Dispatchers.IO] that, once [holdNext] is called, keeps the next task
+     * dispatched from that thread and runs it after the one that follows it, or when [release] is
+     * called: what a busy pool may do to two writes asked for one after the other.
+     */
+    private class Reordering : CoroutineDispatcher() {
+        private var holdOn: Thread? = null
+        private var held: Runnable? = null
+
+        @Synchronized
+        fun holdNext() {
+            holdOn = Thread.currentThread()
+        }
+
+        @Synchronized
+        fun release() {
+            holdOn = null
+            held?.let { Dispatchers.IO.dispatch(EmptyCoroutineContext, it) }
+            held = null
+        }
+
+        @Synchronized
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            val first = held
+            when {
+                first != null -> {
+                    held = null
+                    holdOn = null
+                    Dispatchers.IO.dispatch(context) {
+                        block.run()
+                        first.run()
+                    }
+                }
+
+                holdOn === Thread.currentThread() -> {
+                    held = block
+                }
+
+                else -> {
+                    Dispatchers.IO.dispatch(context, block)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun corner_two_writes_asked_for_one_after_the_other_are_stored_in_that_order_whatever_the_pool_runs_first() {
+        val reordering = Reordering()
+        val store = DataStoreProgressStore.create(file, scopes.newScope(reordering), resets)
+        store.read()
+
+        for ((first, second) in listOf(null to 42.5, 30.0 to 32.5)) {
+            reordering.holdNext()
+            // Unconfined: each call runs until it suspends, as a keystroke's write on the main thread does.
+            blocking {
+                listOf(first, second)
+                    .map { value ->
+                        launch(
+                            Dispatchers.Unconfined,
+                        ) { store.setValue(PLAN, WEDNESDAY, "goblet-squat", "weight", value) }
+                    }.also { reordering.release() }
+                    .joinAll()
+            }
+
+            assertEquals(mapOf("weight" to second), store.read().valuesOn(WEDNESDAY)["goblet-squat"])
+        }
     }
 
     /** A four-character id for [index], distinct for each index below 36 to the fourth. */
@@ -515,10 +596,6 @@ class ProgressValuesStoreTest {
         const val NANOS_PER_MILLI = 1_000_000L
         const val MAX_ID = 40
         const val HOSTILE_ITEMS = 80_000
-
-        // 3 + 620 * 403 = 249863 values: 137 filler counts bring the file to exactly the value bound.
-        const val DAYS_AT_THE_VALUE_BOUND = 620
-        const val FILLERS_AT_THE_VALUE_BOUND = 137
 
         // 204 days of 200 items with forty-character ids come to about 2 MiB; one filler count is 45 bytes.
         const val SIZE_TEST_DAYS = 204

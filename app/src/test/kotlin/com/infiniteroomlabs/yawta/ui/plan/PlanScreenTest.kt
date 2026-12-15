@@ -1,5 +1,7 @@
 package com.infiniteroomlabs.yawta.ui.plan
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -7,6 +9,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -17,6 +23,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -62,6 +69,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSettings
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 /**
  * The Plan screen (spec F-02 to F-06, F-19) on Robolectric, with the sample plan on fixed dates.
@@ -100,6 +108,7 @@ class PlanScreenTest {
     private fun scrollTo(text: String) = compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToNode(hasText(text))
 
     @Test
+    @Config(qualifiers = "w411dp-h3000dp")
     fun happy_the_plan_screen_shows_the_header_the_today_card_and_the_day_plan() {
         show(WEDNESDAY)
 
@@ -124,7 +133,8 @@ class PlanScreenTest {
             .onNodeWithText(
                 "Hold one weight at your chest. Sit down between your heels and stand back up.",
             ).assertExists()
-        // Four sets items with three circles each, none filled.
+        // Four sets items with three circles each, none filled (each item is a row of its own, all
+        // on this tall screen).
         assertEquals(4, compose.onAllNodesWithContentDescription("Set 3 of 3, not done").fetchSemanticsNodes().size)
         scrollTo("Daily mobility")
         compose.onNodeWithText("Hip flexor stretch").assertExists()
@@ -180,11 +190,13 @@ class PlanScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h3000dp")
     fun happy_set_circles_announce_their_number_and_state_and_fill_up_to_the_count() {
         showState(progressed(WEDNESDAY, mapOf(WEDNESDAY to mapOf("goblet-squat" to 2))))
         scrollTo("Goblet squat")
 
-        // The first item's circles: 1 and 2 done, 3 not; every other sets item has none.
+        // The first item's circles: 1 and 2 done, 3 not; every other sets item has none (a screen
+        // tall enough for every item's row).
         compose.onNodeWithContentDescription("Set 1 of 3, done").assertIsDisplayed()
         compose.onNodeWithContentDescription("Set 2 of 3, done").assertIsDisplayed()
         assertEquals(4, compose.onAllNodesWithContentDescription("Set 3 of 3, not done").fetchSemanticsNodes().size)
@@ -265,7 +277,7 @@ class PlanScreenTest {
             FontScale(2f) { YawtaTheme(darkTheme = true, content = content) }
         }
 
-        for (index in 0 until 7) {
+        for (index in 0 until WEDNESDAY_ROWS) {
             compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(index)
             compose.assertNoTextOverflows()
         }
@@ -302,10 +314,13 @@ class PlanScreenTest {
             )
         showState(state) { content -> FontScale(2f) { YawtaTheme(darkTheme = false, content = content) } }
 
-        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(5)
+        // The strength block's head (with the sets option), then its first item, each a row.
+        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(FIRST_BLOCK_ROW)
+        compose.assertNoTextOverflows()
+        compose.onNode(hasText("10 sets, a long label") and isSelectable()).assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(FIRST_BLOCK_ROW + 1)
         compose.assertNoTextOverflows()
         compose.onNodeWithContentDescription("Set 10 of 10, done").assertExists().assertHeightIsAtLeast(48.dp)
-        compose.onNode(hasText("10 sets, a long label") and isSelectable()).assertHeightIsAtLeast(48.dp)
     }
 
     @Test
@@ -522,8 +537,9 @@ class PlanScreenTest {
     fun edge_at_font_scale_two_on_a_narrow_screen_no_text_is_clipped() {
         show(WEDNESDAY) { content -> FontScale(2f) { YawtaTheme(darkTheme = false, content = content) } }
 
-        // Header, today card, week strip, day title, and the three blocks of a strength day.
-        for (index in 0 until 7) {
+        // Every row: the header, the today card, the week strip, the banner, the day title, and the
+        // three blocks of a strength day, each a head and a row for each item.
+        for (index in 0 until WEDNESDAY_ROWS) {
             compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(index)
             compose.assertNoTextOverflows()
         }
@@ -537,15 +553,106 @@ class PlanScreenTest {
         val plan = PlanFixtures.planOf(PlanFixtures.parse(PlanFixtures.sample().edit("/blocks/walk-day/items", items)))
         show(TUESDAY, plan) { content -> FontScale(2f) { YawtaTheme(darkTheme = false, content = content) } }
 
-        // Header, today card, week strip, day title, then the walk block.
-        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(4)
-
+        // The walk block's head is the first block row; each item is a row of its own after it.
         val lines =
             (1..MAX_ITEMS_PER_BLOCK).associateWith { number ->
+                compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(FIRST_BLOCK_ROW + number)
                 compose.onAllNodesWithText(number.toString()).fetchSemanticsNodes().map { layoutOf(it).lineCount }
             }
         assertEquals(emptyMap<Int, List<Int>>(), lines.filterValues { it.isEmpty() || it.any { count -> count != 1 } })
     }
+
+    /** A block of 50 sets items, each with four tracked fields that have a step: the most one block may hold. */
+    private fun denseBlockPlan(): Plan {
+        val field = { key: String ->
+            buildJsonObject {
+                put("key", key)
+                put("label", "L".repeat(MAX_LABEL))
+                put("unit", "u".repeat(MAX_UNIT))
+                put("step", 1)
+            }
+        }
+        val items =
+            JsonArray(
+                (1..MAX_ITEMS_PER_BLOCK).map { number ->
+                    PlanFixtures
+                        .item("item-$number", kind = "sets")
+                        .edit("/track", JsonArray(listOf("a", "b", "c", "d").map(field)))
+                },
+            )
+        return PlanFixtures.planOf(PlanFixtures.parse(PlanFixtures.sample().edit("/blocks/walk-day/items", items)))
+    }
+
+    /** The tracked inputs in the screen's tree: composed rows only. */
+    private fun composedInputs(): Int =
+        compose
+            .onAllNodes(
+                SemanticsMatcher("a tracked input") {
+                    it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("tracked-input/") == true
+                },
+            ).fetchSemanticsNodes()
+            .size
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun raging_a_block_of_fifty_items_with_four_stepped_fields_composes_only_the_rows_on_screen() {
+        // As one row, the block composed its 200 inputs in one frame: over seven seconds on the
+        // managed device, and "not responding" with a tap during the start.
+        show(TUESDAY, denseBlockPlan())
+        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(FIRST_BLOCK_ROW + 1)
+
+        val composed = composedInputs()
+
+        assertTrue("$composed inputs composed", composed in 1..MAX_INPUTS_ON_SCREEN)
+        // The last item is reached by scrolling, and is a row like any other.
+        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(FIRST_BLOCK_ROW + MAX_ITEMS_PER_BLOCK)
+        compose.onNodeWithTag(trackedInputTag("item-$MAX_ITEMS_PER_BLOCK", "d")).assertExists()
+        assertTrue(composedInputs() <= MAX_INPUTS_ON_SCREEN)
+    }
+
+    /** The color of the pixel at [x], [y] of the Plan list as drawn. */
+    private fun ImageBitmap.colorAt(
+        x: Float,
+        y: Float,
+    ): Color = toPixelMap()[x.roundToInt(), y.roundToInt()]
+
+    private fun assertOneFramePerBlock(dark: Boolean) {
+        val tokens = if (dark) DarkTokens else LightTokens
+        // The app's Scaffold draws the background behind the list.
+        show(WEDNESDAY) { content ->
+            YawtaTheme(darkTheme = dark) { Box(Modifier.background(LocalYawtaColors.current.bg)) { content() } }
+        }
+        val list = compose.onNodeWithTag(PLAN_LIST_TAG).fetchSemanticsNode().boundsInRoot
+        val head = compose.onNodeWithText("Strength circuit").fetchSemanticsNode().boundsInRoot
+        val last = compose.onNodeWithText("Glute bridge").fetchSemanticsNode().boundsInRoot
+        val next = compose.onNodeWithText("Walk after strength").fetchSemanticsNode().boundsInRoot
+        val image = compose.onNodeWithTag(PLAN_LIST_TAG).captureToImage()
+        // The card's outline runs down each side, one pixel inside the list's 16 dp padding.
+        val left = PADDING_PX
+        val right = list.width - PADDING_PX - 1
+
+        // From the head's title to the last item's name, across four row boundaries, the outline is
+        // never broken and the card's inside is its surface.
+        var y = head.center.y - list.top
+        while (y <= last.center.y - list.top) {
+            assertEquals("left outline at $y", tokens.line, image.colorAt(left, y))
+            assertEquals("right outline at $y", tokens.line, image.colorAt(right, y))
+            assertEquals("surface at $y", tokens.surface, image.colorAt(left + INSIDE_PX, y))
+            y += 1f
+        }
+        // Between the strength block and the next block's card: the screen's background.
+        val gap = next.top - list.top - CARD_TOP_PX - GAP_PX / 2
+        assertEquals(tokens.bg, image.colorAt(left, gap))
+        assertEquals(tokens.bg, image.colorAt(left + INSIDE_PX, gap))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp-mdpi")
+    fun happy_a_block_s_card_is_one_frame_across_its_rows_in_the_light_theme() = assertOneFramePerBlock(dark = false)
+
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp-mdpi")
+    fun happy_a_block_s_card_is_one_frame_across_its_rows_in_the_dark_theme() = assertOneFramePerBlock(dark = true)
 
     @Test
     @Config(qualifiers = "w320dp-h640dp")
@@ -577,6 +684,25 @@ class PlanScreenTest {
         val SATURDAY: LocalDate = LocalDate.of(2026, 12, 19)
         const val MAX_ITEMS_PER_BLOCK = 50
         const val TOLERANCE_PX = 1f
+
+        // The rows of the sample's Wednesday: header, today card, week strip, sample banner, day
+        // title (rows 0 to 4), then three blocks of 4, 1, and 3 items, each a head and its items.
+        const val FIRST_BLOCK_ROW = 5
+        const val WEDNESDAY_ROWS = FIRST_BLOCK_ROW + 3 + 8
+
+        // The longest label and unit a tracked field may have.
+        const val MAX_LABEL = 80
+        const val MAX_UNIT = 24
+
+        // Five items of four inputs: far fewer than the 200 of a block composed as one row.
+        const val MAX_INPUTS_ON_SCREEN = 20
+
+        // At mdpi a dp is a pixel: the list's side padding, a point inside the card's outline, the
+        // card's padding above a block's title, and the space between two cards.
+        const val PADDING_PX = 16f
+        const val INSIDE_PX = 4f
+        const val CARD_TOP_PX = 16f
+        const val GAP_PX = 20f
 
         // A code point, so no direction control is written into this source, raw or escaped.
         const val RIGHT_TO_LEFT_OVERRIDE = 0x202E
