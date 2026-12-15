@@ -13,6 +13,7 @@ import com.infiniteroomlabs.yawta.data.PlanCandidate
 import com.infiniteroomlabs.yawta.data.PlanStore
 import com.infiniteroomlabs.yawta.data.StoreFiles
 import com.infiniteroomlabs.yawta.data.StoreResets
+import com.infiniteroomlabs.yawta.data.StoreScopes
 import com.infiniteroomlabs.yawta.data.candidateOf
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.ItemKind
@@ -34,6 +35,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -55,8 +57,12 @@ import kotlin.random.Random
  */
 @RunWith(AndroidJUnit4::class)
 class PlanViewModelTest {
+    private val folder = TemporaryFolder()
+    private val scopes = StoreScopes()
+
+    // The scopes end before the folder goes, so no store holds a file in it.
     @get:Rule
-    val folder = TemporaryFolder()
+    val rules: RuleChain = RuleChain.outerRule(folder).around(scopes)
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
@@ -64,7 +70,6 @@ class PlanViewModelTest {
     private var clock: Clock = Clock.fixed(Instant.parse("2026-12-16T09:30:00Z"), ZoneId.of("UTC"))
 
     private val resets = StoreResets()
-    private val scopes = mutableListOf<CoroutineScope>()
 
     // Lazy: the temporary folder exists only once its rule has started.
     private val store by lazy {
@@ -77,7 +82,7 @@ class PlanViewModelTest {
 
     /** The state stores of one process; [endProcess] ends them as process death would. */
     private fun stateStores(): Pair<DataStoreProgressStore, DataStoreSettingsStore> {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scopes += it }
+        val scope = scopes.newScope()
         val made =
             (progress ?: DataStoreProgressStore.create(progressFile, scope, resets)) to
                 (settings ?: DataStoreSettingsStore.create(settingsFile, scope, resets))
@@ -87,14 +92,10 @@ class PlanViewModelTest {
     }
 
     private fun endProcess() {
-        runBlocking { scopes.forEach { it.coroutineContext.job.cancelAndJoin() } }
-        scopes.clear()
+        scopes.end()
         progress = null
         settings = null
     }
-
-    @After
-    fun tearDown() = endProcess()
 
     private fun viewModel(io: CoroutineDispatcher = Dispatchers.Unconfined): PlanViewModel {
         val (progress, settings) = stateStores()

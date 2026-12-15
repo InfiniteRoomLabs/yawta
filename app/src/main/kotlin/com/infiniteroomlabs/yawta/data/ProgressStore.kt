@@ -3,6 +3,11 @@ package com.infiniteroomlabs.yawta.data
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
+import com.infiniteroomlabs.yawta.domain.plan.Item
+import com.infiniteroomlabs.yawta.domain.progress.DatedValue
+import com.infiniteroomlabs.yawta.domain.progress.DayRecord
+import com.infiniteroomlabs.yawta.domain.progress.TrackedHistory
+import com.infiniteroomlabs.yawta.domain.progress.TrackedValues
 import com.infiniteroomlabs.yawta.domain.progress.Tracking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -17,26 +22,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.LocalDate
-
-/**
- * The progress of one plan on one date.
- *
- * @property items the count of each item id; an item without progress has no entry.
- * @property values the day's tracked values (spec F-20), kept exactly as read. Phase 7 reads and
- *   writes them; this version only carries them through a write, so the stored shape is the one
- *   spec section 6 gives without a format change.
- */
-data class DayRecord(
-    val items: Map<String, Int> = emptyMap(),
-    val values: JsonObject = NO_VALUES,
-) {
-    /** Whether the record holds nothing to keep. */
-    val isEmpty: Boolean get() = items.isEmpty() && values.isEmpty()
-
-    private companion object {
-        val NO_VALUES = JsonObject(emptyMap())
-    }
-}
+import java.util.TreeMap
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Everything the progress store holds (spec section 6, F-17): for each plan id, for each local
@@ -47,11 +34,21 @@ data class DayRecord(
 data class StoredProgress(
     val plans: Map<String, Map<LocalDate, DayRecord>> = emptyMap(),
 ) {
+    // Made on first use for each plan, so a screen that asks again for the same state does not
+    // index its values again. Not part of equality: it is derived from [plans].
+    private val histories = ConcurrentHashMap<String, PlanHistory>()
+
     /** The counts of [planId] on [date] by item id, each clamped to 0..10 when it was read. */
     fun counts(
         planId: String,
         date: LocalDate,
     ): Map<String, Int> = plans[planId]?.get(date)?.items.orEmpty()
+
+    /** The records of [planId] by date; none for a plan that has no progress. */
+    fun records(planId: String): Map<LocalDate, DayRecord> = plans[planId].orEmpty()
+
+    /** The tracked values of [planId] (spec F-20): what each date holds, and the latest earlier value of a field. */
+    fun history(planId: String): TrackedHistory = histories.getOrPut(planId) { PlanHistory(records(planId)) }
 
     /**
      * The progress with the count of [itemId] of [planId] on [date] set to [count], clamped to
@@ -62,15 +59,81 @@ data class StoredProgress(
         date: LocalDate,
         itemId: String,
         count: Int,
+    ): StoredProgress = withRecord(planId, date) { it.withCount(itemId, count) }
+
+    /**
+     * The progress with the value of [key] of [itemId] of [planId] on [date] set to [value], or
+     * removed when it is null. A value that is not a number from 0 to 100000 changes nothing; a
+     * valid one is kept with two decimals.
+     */
+    fun withValue(
+        planId: String,
+        date: LocalDate,
+        itemId: String,
+        key: String,
+        value: Double?,
     ): StoredProgress {
-        val clamped = Tracking.clamp(count.toLong())
+        val kept = value?.let { TrackedValues.normalized(it) ?: return this }
+        return withRecord(planId, date) { it.withValue(itemId, key, kept) }
+    }
+
+    /**
+     * The progress after [item]'s count of [planId] on [date] was changed by [change], which gets
+     * the stored count (0 when there is none) and returns the new one, clamped to 0..10. When the
+     * count goes up (a set is gained, a check is marked done) the day also keeps the item's shown
+     * values that it has none for (spec F-20, [TrackedValues.writtenOnProgress]).
+     */
+    fun withProgress(
+        planId: String,
+        date: LocalDate,
+        item: Item,
+        change: (Int) -> Int,
+    ): StoredProgress {
+        val before = counts(planId, date)[item.id] ?: 0
+        val after = Tracking.clamp(change(before).toLong())
+        val counted = withCount(planId, date, item.id, after)
+        if (after <= before || item.track.isEmpty()) return counted
+        val written = TrackedValues.writtenOnProgress(item, date, history(planId))
+        return if (written.isEmpty()) counted else counted.withRecord(planId, date) { it.withValues(item.id, written) }
+    }
+
+    private fun withRecord(
+        planId: String,
+        date: LocalDate,
+        change: (DayRecord) -> DayRecord,
+    ): StoredProgress {
         val dates = plans[planId].orEmpty()
-        val record = dates[date] ?: DayRecord()
-        val items = if (clamped == 0) record.items - itemId else record.items + (itemId to clamped)
-        val changed = record.copy(items = items)
+        val changed = change(dates[date] ?: DayRecord())
         val newDates = if (changed.isEmpty) dates - date else dates + (date to changed)
         return StoredProgress(if (newDates.isEmpty()) plans - planId else plans + (planId to newDates))
     }
+}
+
+/**
+ * The tracked values of one plan as [TrackedHistory]. The dates of one field are indexed on the
+ * first question about that field, one walk over the plan's dates, so a query after that is a
+ * lookup; only the fields a screen asks about are indexed, so memory follows the plan, never the
+ * size of a hostile file.
+ */
+private class PlanHistory(
+    private val days: Map<LocalDate, DayRecord>,
+) : TrackedHistory {
+    private val index = ConcurrentHashMap<Pair<String, String>, TreeMap<LocalDate, Double>>()
+
+    override fun storedOn(date: LocalDate): Map<String, Map<String, Double>> = days[date]?.values.orEmpty()
+
+    override fun lastBefore(
+        date: LocalDate,
+        itemId: String,
+        key: String,
+    ): DatedValue? =
+        index
+            .getOrPut(itemId to key) {
+                TreeMap<LocalDate, Double>().also { dates ->
+                    for ((day, record) in days) record.values[itemId]?.get(key)?.let { dates[day] = it }
+                }
+            }.lowerEntry(date)
+            ?.let { DatedValue(it.key, it.value) }
 }
 
 /** The progress store (spec section 6), behind an interface so the user interface does not see DataStore. */
@@ -92,6 +155,35 @@ interface ProgressStore {
         itemId: String,
         change: (Int) -> Int,
     ): Int
+
+    /**
+     * Changes the count of [item] as [updateCount] does and, when it goes up (a set is gained, a
+     * check is marked done), keeps the item's shown tracked values that the day has none for, in
+     * the same transaction (spec F-20). Returns the stored count.
+     *
+     * @throws IOException as [updateCount] does.
+     */
+    suspend fun updateItem(
+        planId: String,
+        date: LocalDate,
+        item: Item,
+        change: (Int) -> Int,
+    ): Int
+
+    /**
+     * Sets the value of [key] of [itemId] of [planId] on [date], or removes it when [value] is
+     * null, in one transaction (spec F-20). A [value] that is not a number from 0 to 100000 changes
+     * nothing.
+     *
+     * @throws IOException as [updateCount] does.
+     */
+    suspend fun setValue(
+        planId: String,
+        date: LocalDate,
+        itemId: String,
+        key: String,
+        value: Double?,
+    )
 }
 
 /**
@@ -132,6 +224,29 @@ class DataStoreProgressStore internal constructor(
                     }.counts(planId, date)[itemId] ?: 0
             }.await()
 
+    override suspend fun updateItem(
+        planId: String,
+        date: LocalDate,
+        item: Item,
+        change: (Int) -> Int,
+    ): Int =
+        scope
+            .async {
+                store
+                    .updateData { stored -> stored.withProgress(planId, date, item, change) }
+                    .counts(planId, date)[item.id] ?: 0
+            }.await()
+
+    override suspend fun setValue(
+        planId: String,
+        date: LocalDate,
+        itemId: String,
+        key: String,
+        value: Double?,
+    ) {
+        scope.async { store.updateData { stored -> stored.withValue(planId, date, itemId, key, value) } }.await()
+    }
+
     /** How the app container makes the one progress store of the process. */
     companion object {
         /**
@@ -151,7 +266,8 @@ class DataStoreProgressStore internal constructor(
 /**
  * The progress file (spec section 6): `{ "version": 1, "plans": { "<planId>": { "<yyyy-MM-dd>":
  * { "items": { "<itemId>": <count> }, "values": { "<itemId>": { "<fieldKey>": <number> } } } } } }`.
- * Counts are clamped to 0..10 when read; an entry that cannot be used is dropped (see [StoreFiles]).
+ * Counts are clamped to 0..10 when read, tracked values are kept only as finite numbers from 0 to
+ * 100000 under an item id and a field key; an entry that cannot be used is dropped (see [StoreFiles]).
  */
 internal object ProgressSerializer : Serializer<StoredProgress> {
     override val defaultValue: StoredProgress = StoredProgress()
@@ -190,21 +306,31 @@ internal object ProgressSerializer : Serializer<StoredProgress> {
                 .mapNotNull { (id, count) -> StoreFiles.wholeNumber(count)?.let { id to Tracking.clamp(it) } }
                 .filter { (_, count) -> count > 0 }
                 .toMap()
-        return DayRecord(items, members[VALUES] as? JsonObject ?: JsonObject(emptyMap()))
+        return DayRecord(items, values(members[VALUES]))
     }
+
+    /** Item id, then field key, then a number; everything else is dropped one entry at a time. */
+    private fun values(element: JsonElement?): Map<String, Map<String, Double>> =
+        StoreFiles
+            .byId(element)
+            .mapValues { (_, fields) ->
+                StoreFiles
+                    .byId(fields)
+                    .mapNotNull { (key, number) ->
+                        StoreFiles.trackedNumber(number)?.let { key to it }
+                    }.toMap()
+            }.filterValues { it.isNotEmpty() }
 
     private fun recordJson(record: DayRecord): JsonObject {
         val items = JsonObject(record.items.mapValues { (_, count) -> JsonPrimitive(count) })
-        return JsonObject(
-            if (record.values.isEmpty()) {
-                mapOf(ITEMS to items)
-            } else {
-                mapOf(
-                    ITEMS to items,
-                    VALUES to record.values,
-                )
-            },
-        )
+        if (record.values.isEmpty()) return JsonObject(mapOf(ITEMS to items))
+        val values =
+            JsonObject(
+                record.values.mapValues { (_, fields) ->
+                    JsonObject(fields.mapValues { (_, value) -> JsonPrimitive(value) })
+                },
+            )
+        return JsonObject(mapOf(ITEMS to items, VALUES to values))
     }
 
     private const val PLANS = "plans"

@@ -9,6 +9,7 @@ import com.infiniteroomlabs.yawta.domain.plan.ErrorSink
 import com.infiniteroomlabs.yawta.domain.plan.JsonNumbers
 import com.infiniteroomlabs.yawta.domain.plan.JsonShapeScan
 import com.infiniteroomlabs.yawta.domain.plan.JsonValues
+import com.infiniteroomlabs.yawta.domain.progress.TrackedValues
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -167,6 +168,26 @@ internal object StoreFiles {
         }
     }
 
+    /**
+     * [element] as a tracked value (spec section 6): a number from 0 to 100000, kept with two
+     * decimals, or null when it is anything else (text, a negative number, a number above the
+     * range, too long, not a number). It is read by [wholeNumber]'s rule: RFC 8259 numbers only,
+     * written with at most [MAX_NUMBER_CHARS] characters, and one whose exponent has more than six
+     * digits never reaches [BigDecimal] with it, so it reads as far outside the range (or, with a
+     * negative exponent, as zero).
+     */
+    fun trackedNumber(element: JsonElement?): Double? {
+        val number =
+            (element as? JsonPrimitive)
+                ?.takeIf { !it.isString && it.content.length <= MAX_NUMBER_CHARS }
+                ?.let { JsonNumbers.numberOf(it) }
+        return when {
+            number == null -> null
+            number.signum() < 0 || number > TRACKED_MAX -> null
+            else -> TrackedValues.normalized(number.toDouble())
+        }
+    }
+
     private fun dateOf(key: String): LocalDate? =
         if (isoDate.matches(key)) {
             try {
@@ -193,6 +214,7 @@ internal object StoreFiles {
     private const val VERSION_KEY = "version"
     private val LONG_MAX = BigDecimal.valueOf(Long.MAX_VALUE)
     private val LONG_MIN = BigDecimal.valueOf(Long.MIN_VALUE)
+    private val TRACKED_MAX = BigDecimal.valueOf(TrackedValues.MAX)
 }
 
 /**

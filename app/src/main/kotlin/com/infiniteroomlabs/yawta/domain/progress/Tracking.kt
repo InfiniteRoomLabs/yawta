@@ -4,6 +4,7 @@ import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.ItemKind
 import com.infiniteroomlabs.yawta.domain.plan.Plan
 import com.infiniteroomlabs.yawta.domain.plan.SetsOption
+import java.time.LocalDate
 
 /**
  * A rest the user is asked to take after a set (spec F-07). Requesting one starts nothing: the
@@ -110,20 +111,23 @@ object Tracking {
 }
 
 /**
- * The progress of one day's items (spec F-03 to F-05): which are done, how many, the first that is
- * not, and whether the day is complete.
+ * The progress of one day's items (spec F-03 to F-05, F-20): which are done, how many, the first
+ * that is not, whether the day is complete, and the tracked fields of its items. Two equal inputs
+ * make equal values, so a screen that is given the same progress again does not change.
  *
  * @property items the day's items in plan order.
- * @property sets the number of set circles, the plan's chosen sets value; null for a plan without
- *   sets items.
- * @param counts the stored count of each item by item id; a missing item has 0. Counts of items
+ * @property counts the stored count of each item by item id; a missing item has 0. Counts of items
  *   that are not in [items] (another plan's, an earlier version's) are kept by the store and
  *   ignored here.
+ * @property sets the number of set circles, the plan's chosen sets value; null for a plan without
+ *   sets items.
+ * @property tracked the tracked fields of the items that have any, by item id, in the plan's order.
  */
-class DayProgress(
+data class DayProgress(
     val items: List<Item>,
-    counts: Map<String, Int>,
+    val counts: Map<String, Int>,
     val sets: Int?,
+    val tracked: Map<String, List<TrackedState>> = emptyMap(),
 ) {
     private val clamped: Map<String, Int> = items.associate { it.id to Tracking.clamp((counts[it.id] ?: 0).toLong()) }
 
@@ -132,6 +136,9 @@ class DayProgress(
 
     /** Whether [item] is done on this day. */
     fun isDone(item: Item): Boolean = Tracking.isDone(item.kind, countOf(item), sets)
+
+    /** The tracked fields of [item] on this day, in the plan's order; none for an item without any. */
+    fun trackedOf(item: Item): List<TrackedState> = tracked[item.id].orEmpty()
 
     /** The number of done items. */
     val done: Int = items.count { isDone(it) }
@@ -144,4 +151,33 @@ class DayProgress(
 
     /** Whether the day has at least one item and every one is done (spec F-04). */
     val isComplete: Boolean get() = items.isNotEmpty() && nextUp == null
+
+    /** How a day's progress is made from the stored progress. */
+    companion object {
+        /**
+         * The progress of [items] on [date] with their stored [counts] and the tracked values that
+         * [history] holds.
+         */
+        fun of(
+            items: List<Item>,
+            date: LocalDate,
+            counts: Map<String, Int>,
+            sets: Int?,
+            history: TrackedHistory,
+        ): DayProgress {
+            val stored = history.storedOn(date)
+            val tracked =
+                items.filter { it.track.isNotEmpty() }.associate { item ->
+                    item.id to
+                        item.track.map { field ->
+                            TrackedState(
+                                field,
+                                stored[item.id]?.get(field.key),
+                                history.lastBefore(date, item.id, field.key),
+                            )
+                        }
+                }
+            return DayProgress(items, counts, sets, tracked)
+        }
+    }
 }

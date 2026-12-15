@@ -17,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
@@ -27,28 +28,20 @@ import kotlin.random.Random
 /** The settings store (spec section 6, F-11) against real DataStore files in a temporary directory. */
 @RunWith(AndroidJUnit4::class)
 class SettingsStoreTest {
-    @get:Rule
-    val folder = TemporaryFolder()
+    private val folder = TemporaryFolder()
+    private val scopes = StoreScopes()
 
-    private val scopes = mutableListOf<CoroutineScope>()
+    // The scopes end before the folder goes, so no store holds a file in it.
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(folder).around(scopes)
 
     private val file: File get() = File(folder.root, "datastore/settings.json")
 
     private val resets = StoreResets()
 
-    private fun store(): DataStoreSettingsStore {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scopes += it }
-        return DataStoreSettingsStore.create(file, scope, resets)
-    }
+    private fun store(): DataStoreSettingsStore = DataStoreSettingsStore.create(file, scopes.newScope(), resets)
 
-    private fun endScopes() =
-        runBlocking {
-            scopes.forEach { it.coroutineContext.job.cancelAndJoin() }
-            scopes.clear()
-        }
-
-    @After
-    fun tearDown() = endScopes()
+    private fun endScopes() = scopes.end()
 
     private fun plant(text: String) {
         file.parentFile?.mkdirs()
@@ -128,7 +121,7 @@ class SettingsStoreTest {
         file.mkdirs()
         val store = store()
         val seen = CopyOnWriteArrayList<Settings>()
-        scopes.first().launch { store.settings.collect { seen += it } }
+        scopes.all.first().launch { store.settings.collect { seen += it } }
         runBlocking { withTimeout(TIMEOUT_MS) { while (seen.isEmpty()) delay(POLL_MS) } }
         assertEquals(Settings(), seen.first())
         val failure = runCatching { store.choose("sample-week", 2) }.exceptionOrNull()

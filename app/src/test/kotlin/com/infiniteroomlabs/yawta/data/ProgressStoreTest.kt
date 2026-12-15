@@ -21,6 +21,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
@@ -37,30 +38,22 @@ import kotlin.random.Random
  */
 @RunWith(AndroidJUnit4::class)
 class ProgressStoreTest {
-    @get:Rule
-    val folder = TemporaryFolder()
+    private val folder = TemporaryFolder()
+    private val scopes = StoreScopes()
 
-    private val scopes = mutableListOf<CoroutineScope>()
+    // The scopes end before the folder goes, so no store holds a file in it.
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(folder).around(scopes)
 
     private val file: File get() = File(folder.root, "datastore/progress.json")
 
     private val resets = StoreResets()
 
     /** A store over [file] in a scope of its own, as the app container makes one. */
-    private fun store(): DataStoreProgressStore {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scopes += it }
-        return DataStoreProgressStore.create(file, scope, resets)
-    }
+    private fun store(): DataStoreProgressStore = DataStoreProgressStore.create(file, scopes.newScope(), resets)
 
     /** Ends the scope of every store made so far, as process death ends them, and waits until it is done. */
-    private fun endScopes() =
-        runBlocking {
-            scopes.forEach { it.coroutineContext.job.cancelAndJoin() }
-            scopes.clear()
-        }
-
-    @After
-    fun tearDown() = endScopes()
+    private fun endScopes() = scopes.end()
 
     private fun plant(text: String) {
         file.parentFile?.mkdirs()
@@ -342,43 +335,55 @@ class ProgressStoreTest {
 
     @Test
     fun sad_a_write_that_would_take_the_file_past_the_size_limit_fails_and_keeps_the_stored_state() {
-        // A valid file five bytes under the limit; the store writes it back byte for byte.
-        val head =
-            """{"version":1,"plans":{"sample-week":{"2026-12-16":{"items":{"goblet-squat":1},""" +
-                """"values":{"goblet-squat":{"pad":""""
-        val tail = """"}}}}}}"""
-        val text = head + "a".repeat(StoreFiles.MAX_BYTES - 5 - head.length - tail.length) + tail
+        // A valid file five bytes under the limit (counts of forty-character ids, and a last id that
+        // fills all but five bytes); the store writes it back byte for byte.
+        val head = """{"version":1,"plans":{"sample-week":{"2026-12-16":{"items":{"goblet-squat":1"""
+        val tail = """}}}}}"""
+        val limit = StoreFiles.MAX_BYTES - 5
+        val filled = StringBuilder(head)
+        var index = 0
+        while (filled.length + tail.length + FILLER_BYTES <= limit) {
+            filled.append(",\"${"a".repeat(FILLER_ID_CHARS - ID_CHARS)}${idOf(index++)}\":1")
+        }
+        // A comma, two quotes, and ":1" are five bytes besides the id.
+        val last = limit - filled.length - tail.length - 5
+        if (last >= 1) filled.append(",\"${"b".repeat(last)}\":1")
+        val text = filled.append(tail).toString()
+        assertTrue("${text.length}", text.length in limit - FILLER_BYTES..limit)
         plant(text)
         val store = store()
-        assertEquals(mapOf("goblet-squat" to 1), store.read().counts("sample-week", WEDNESDAY))
+        val before = store.read().counts("sample-week", WEDNESDAY)
+        assertEquals(1, before["goblet-squat"])
 
         // A new entry adds twelve bytes.
         val failure = runCatching { store.set("sample-week", WEDNESDAY, "walk-10", 1) }.exceptionOrNull()
 
         assertTrue("$failure", failure is IOException)
-        assertEquals(mapOf("goblet-squat" to 1), store.read().counts("sample-week", WEDNESDAY))
+        assertEquals(before, store.read().counts("sample-week", WEDNESDAY))
         assertEquals(text, file.readText())
         assertFalse(resets.pending.value)
         // A change that keeps the file under the limit is still written.
         assertEquals(2, store.set("sample-week", WEDNESDAY, "goblet-squat", 2))
         endScopes()
-        assertEquals(mapOf("goblet-squat" to 2), store().read().counts("sample-week", WEDNESDAY))
+        assertEquals(2, store().read().counts("sample-week", WEDNESDAY)["goblet-squat"])
     }
 
     @Test
     fun sad_a_write_that_would_take_the_file_past_the_value_bound_fails_and_keeps_the_stored_state() {
-        // Exactly the most values, eight besides the zeros, carried in the day's values.
+        // Exactly the most values: two counts, and 124996 items of tracked values with one field each
+        // (eight values besides those, and two for each item).
+        val values = (0 until (StoreFiles.MAX_VALUES - 8) / 2).joinToString(",") { "\"${idOf(it)}\":{\"w\":1}" }
         plant(
-            """{"version":1,"plans":{"sample-week":{"2026-12-16":{"items":{"goblet-squat":1},""" +
-                """"values":{"x":[""" + List(StoreFiles.MAX_VALUES - 8) { "0" }.joinToString(",") + "]}}}}}",
+            """{"version":1,"plans":{"sample-week":{"2026-12-16":{"items":{"goblet-squat":1,"plank":1},""" +
+                """"values":{$values}}}}}""",
         )
         val store = store()
-        assertEquals(mapOf("goblet-squat" to 1), store.read().counts("sample-week", WEDNESDAY))
+        assertEquals(mapOf("goblet-squat" to 1, "plank" to 1), store.read().counts("sample-week", WEDNESDAY))
 
         val failure = runCatching { store.set("sample-week", WEDNESDAY, "walk-10", 1) }.exceptionOrNull()
 
         assertTrue("$failure", failure is IOException)
-        assertEquals(mapOf("goblet-squat" to 1), store.read().counts("sample-week", WEDNESDAY))
+        assertEquals(mapOf("goblet-squat" to 1, "plank" to 1), store.read().counts("sample-week", WEDNESDAY))
         assertFalse(resets.pending.value)
     }
 
@@ -401,7 +406,7 @@ class ProgressStoreTest {
         file.mkdirs()
         val store = store()
         val seen = CopyOnWriteArrayList<StoredProgress>()
-        val collector = scopes.first().launch { store.progress.collect { seen += it } }
+        val collector = scopes.all.first().launch { store.progress.collect { seen += it } }
         blocking { while (seen.isEmpty()) delay(POLL_MS) }
         assertTrue(file.delete())
 
@@ -494,6 +499,10 @@ class ProgressStoreTest {
         const val TWO_MIB = 2 * 1024 * 1024
         const val ENTRY_BYTES = 9
         const val ID_CHARS = 4
+        const val FILLER_ID_CHARS = 40
+
+        // A comma, two quotes, forty characters, and ":1".
+        const val FILLER_BYTES = FILLER_ID_CHARS + 5
         const val ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
 
         // A number with a ten-digit exponent, 15 characters, well under the number length limit.
