@@ -117,6 +117,8 @@ The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 and Ph
 - 2026-12-14 (Phase 5 premise): the gate is green on clean `main` at `93f5e54`. What the emulator's Files app declares for a shared `.json` file (fact X-12) is observed by the Phase 5 implementer on the managed device and recorded in the spec, since the end-to-end tests need the same setup.
 
 - 2026-12-15 (Phase 5): a touch filter set on the view inside a Compose dialog does nothing, because `AndroidComposeView` handles touches itself; the filter belongs on the dialog window's decor view (`CLAUDE.md` Gotchas). A provider that never answers is given up on after 30 seconds and its stream closed; four stuck opens make later imports wait until the process ends (spec callout of 2026-12-15).
+- 2026-12-15 (Phase 5 ship): v0.3.0 was published by the release workflow on its first run; the downloaded APK passed its checksum and `mise run release:verify`. The Phase 5 merge is `d93bf46`.
+- 2026-12-15 (Phase 6 premise): the gate is green on clean `main` at `d93bf46`. Jetpack DataStore 1.3.0 is the newest stable release; one instance per file per process, the replace-file corruption handler, and transactional updates are confirmed from its guide (spec section 6 callout).
 
 ## Next action
 
