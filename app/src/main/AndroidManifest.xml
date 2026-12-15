@@ -19,8 +19,11 @@
         android:theme="@style/Theme.Yawta">
 
         <!--
-        singleTop: a plan shared while the app is open arrives in onNewIntent of
-        the running activity instead of starting a second one (spec F-14).
+        singleTop: a share that starts with FLAG_ACTIVITY_NEW_TASK (and not
+        NEW_DOCUMENT or MULTIPLE_TASK) while MainActivity is the top of the app's
+        own task arrives in its onNewIntent instead of starting a second one. A
+        sender without NEW_TASK gets a new instance in its own task, and the Files
+        app always starts a new task (spec F-14, section 7).
         The ACTION_SEND filter takes any of the four types file managers
         declare for a .json file (spec section 7, fact X-12). The file itself
         is the content URI in EXTRA_STREAM, which a filter cannot match on, so

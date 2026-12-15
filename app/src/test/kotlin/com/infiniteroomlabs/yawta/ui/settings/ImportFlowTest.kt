@@ -2,10 +2,9 @@ package com.infiniteroomlabs.yawta.ui.settings
 
 import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.infiniteroomlabs.yawta.data.ImportCheck
-import com.infiniteroomlabs.yawta.data.PlanImporter
 import com.infiniteroomlabs.yawta.data.PlanStore
 import com.infiniteroomlabs.yawta.data.UnreadableReason
+import com.infiniteroomlabs.yawta.data.candidateOf
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.PlanRule
 import com.infiniteroomlabs.yawta.domain.plan.PlanRules
@@ -14,6 +13,7 @@ import com.infiniteroomlabs.yawta.domain.plan.str
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,6 +26,10 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
 
 /**
@@ -40,21 +44,14 @@ class ImportFlowTest {
     private val io = QueueDispatcher()
 
     private val sample = PlanFixtures.sampleBytes
-    private val other = planBytes("other-plan", "Other Plan")
-    private val third = planBytes("third-plan", "Third Plan")
+    private val other = PlanFixtures.bytesOf(PlanFixtures.renamed("other-plan", "Other Plan"))
+    private val third = PlanFixtures.bytesOf(PlanFixtures.renamed("third-plan", "Third Plan"))
 
-    private fun planBytes(
-        id: String,
-        name: String,
-    ): ByteArray =
-        PlanFixtures
-            .sample()
-            .edit("/id", str(id))
-            .edit("/name", str(name))
-            .toString()
-            .encodeToByteArray()
+    /** A store with the app's own move. */
+    private fun store(): PlanStore = PlanStore(folder.root) { PlanFixtures.sampleBytes }
 
-    private fun store(commit: (File, File) -> Unit = { from, to -> from.renameTo(to) }): PlanStore =
+    /** A store whose move a test plants. */
+    private fun store(commit: (File, File) -> Unit): PlanStore =
         PlanStore(folder.root, commit = commit) { PlanFixtures.sampleBytes }
 
     private fun model(store: PlanStore = store()) = ImportFlow(store, io, CoroutineScope(Dispatchers.Main.immediate))
@@ -96,14 +93,14 @@ class ImportFlowTest {
     @Test
     fun sad_a_refused_file_shows_the_first_error_and_the_count_and_changes_nothing() {
         val store = store()
-        store.replace(planCandidate(other))
+        store.replace(candidateOf(other))
         val broken =
-            PlanFixtures
-                .sample()
-                .edit("/week/monday", str("nope"))
-                .edit("/week/tuesday", str("nope"))
-                .toString()
-                .encodeToByteArray()
+            PlanFixtures.bytesOf(
+                PlanFixtures
+                    .sample()
+                    .edit("/week/monday", str("nope"))
+                    .edit("/week/tuesday", str("nope")),
+            )
         val model = model(store)
 
         model.import(source(broken))
@@ -139,11 +136,11 @@ class ImportFlowTest {
         val store = store()
         val model = model(store)
 
-        model.import { null }
+        model.import({ null })
         pump()
         assertEquals(ImportUiState.Unreadable(UnreadableReason.NO_ACCESS), model.shown())
         model.dismiss()
-        model.import { throw SecurityException("planted") }
+        model.import({ throw SecurityException("planted") })
         pump()
 
         assertEquals(ImportUiState.Unreadable(UnreadableReason.NO_ACCESS), model.shown())
@@ -153,7 +150,7 @@ class ImportFlowTest {
     @Test
     fun sad_a_plan_that_cannot_be_saved_is_reported_and_the_old_plan_stays() {
         val healthy = store()
-        healthy.replace(planCandidate(other))
+        healthy.replace(candidateOf(other))
         val failing = store { _, _ -> throw IOException("planted") }
         val model = model(failing)
 
@@ -171,7 +168,7 @@ class ImportFlowTest {
     @Test
     fun happy_restoring_the_sample_removes_the_imported_plan_and_says_so_once() {
         val store = store()
-        store.replace(planCandidate(other))
+        store.replace(candidateOf(other))
         val model = model(store)
 
         model.restoreSample()
@@ -363,7 +360,7 @@ class ImportFlowTest {
     @Test
     fun corner_restoring_the_sample_while_a_file_is_read_drops_the_file() {
         val store = store()
-        store.replace(planCandidate(other))
+        store.replace(candidateOf(other))
         val model = model(store)
         model.import(source(third))
 
@@ -378,7 +375,7 @@ class ImportFlowTest {
     fun raging_an_endless_source_is_refused_by_size_without_filling_memory() {
         val model = model()
 
-        model.import { EndlessSpaces() }
+        model.import({ EndlessSpaces() })
         pump()
 
         val refused = model.shown() as ImportUiState.Refused
@@ -399,6 +396,171 @@ class ImportFlowTest {
     }
 
     @Test
+    fun corner_a_message_shown_after_a_newer_question_arrived_leaves_the_question_open() {
+        val model = model()
+        model.import(source(other))
+        pump()
+        model.confirm()
+        pump()
+        val message = model.shown()
+        assertEquals(ImportUiState.Imported("Other Plan"), message)
+
+        model.import(source(third))
+        pump()
+        model.messageShown(message)
+
+        assertEquals(ImportUiState.Confirm("Third Plan", trainingDays = 5, items = SAMPLE_ITEMS), model.shown())
+    }
+
+    @Test
+    fun corner_an_older_message_of_the_same_name_does_not_clear_a_newer_one() {
+        val model = model()
+        model.import(source(other))
+        pump()
+        model.confirm()
+        pump()
+        val older = model.shown()
+        model.import(source(other))
+        pump()
+        model.confirm()
+        pump()
+        val newer = model.shown()
+        assertEquals(older, newer)
+
+        model.messageShown(older)
+        assertTrue("the newer message is still current", model.shown() === newer)
+        model.messageShown(newer)
+        assertEquals(ImportUiState.Idle, model.shown())
+    }
+
+    @Test
+    fun happy_the_confirmation_knows_whether_the_file_came_through_a_share() {
+        val model = model()
+
+        model.import(source(other), fromShare = true)
+        pump()
+        assertEquals(ImportUiState.Confirm("Other Plan", 5, SAMPLE_ITEMS, fromShare = true), model.shown())
+
+        model.import(source(other))
+        pump()
+        assertEquals(ImportUiState.Confirm("Other Plan", 5, SAMPLE_ITEMS, fromShare = false), model.shown())
+    }
+
+    @Test
+    fun raging_a_source_that_never_answers_is_ended_by_closing_its_stream_at_the_deadline() {
+        val reader = ReadThread()
+        val flow = reader.flow(store())
+        val never = NeverAnswers()
+
+        flow.import({ never })
+        assertTrue("the read started", never.reading.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        assertEquals(ImportUiState.Reading, flow.shown())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ImportFlow.READ_TIMEOUT_MS))
+        reader.finishWhatIsQueued()
+
+        assertTrue("the stream was closed", never.closed.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        assertEquals(ImportUiState.Unreadable(UnreadableReason.READ_FAILED), flow.shown())
+        reader.stop()
+    }
+
+    @Test
+    fun raging_a_source_whose_open_never_returns_is_given_up_on_after_the_deadline_and_the_grace() {
+        val reader = ReadThread()
+        val flow = reader.flow(store())
+        val opening = CountDownLatch(1)
+        val release = CountDownLatch(1)
+
+        flow.import({
+            opening.countDown()
+            release.await(WAIT_SECONDS, TimeUnit.SECONDS)
+            null
+        })
+        assertTrue("the open started", opening.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ImportFlow.READ_TIMEOUT_MS))
+        assertEquals("not yet: the grace is running", ImportUiState.Reading, flow.shown())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ImportFlow.CLOSE_GRACE_MS))
+
+        assertEquals(ImportUiState.Unreadable(UnreadableReason.READ_FAILED), flow.shown())
+        release.countDown()
+        reader.stop()
+    }
+
+    @Test
+    fun raging_a_newer_share_closes_the_stream_of_a_read_that_never_answers() {
+        val reader = ReadThread()
+        val flow = reader.flow(store())
+        val never = NeverAnswers()
+        flow.import({ never })
+        assertTrue("the read started", never.reading.await(WAIT_SECONDS, TimeUnit.SECONDS))
+
+        flow.import(source(other))
+        reader.finishWhatIsQueued()
+
+        assertTrue("the first stream was closed", never.closed.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        assertEquals(ImportUiState.Confirm("Other Plan", trainingDays = 5, items = SAMPLE_ITEMS), flow.shown())
+        reader.stop()
+    }
+
+    @Test
+    fun raging_cancelling_a_read_that_never_answers_closes_its_stream() {
+        val reader = ReadThread()
+        val flow = reader.flow(store())
+        val never = NeverAnswers()
+        flow.import({ never })
+        assertTrue("the read started", never.reading.await(WAIT_SECONDS, TimeUnit.SECONDS))
+
+        flow.cancel()
+        reader.finishWhatIsQueued()
+
+        assertTrue("the stream was closed", never.closed.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        assertEquals(ImportUiState.Idle, flow.shown())
+        reader.stop()
+    }
+
+    /** A stream whose read blocks until it is closed, as a pipe nobody writes does on Android. */
+    private class NeverAnswers : InputStream() {
+        val reading = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+
+        override fun read(): Int {
+            reading.countDown()
+            closed.await(WAIT_SECONDS, TimeUnit.SECONDS)
+            throw IOException("closed while reading")
+        }
+
+        override fun close() = closed.countDown()
+    }
+
+    /** The one real thread a read runs on in the tests that block it, in place of the app's small view. */
+    private inner class ReadThread {
+        private val executor = Executors.newSingleThreadExecutor()
+
+        fun flow(store: PlanStore) =
+            ImportFlow(
+                store,
+                io,
+                CoroutineScope(Dispatchers.Main.immediate),
+                executor.asCoroutineDispatcher(),
+            )
+
+        /** Returns when the thread has run everything queued before this call, then runs what that woke on main. */
+        fun finishWhatIsQueued() {
+            executor.submit {}.get(WAIT_SECONDS, TimeUnit.SECONDS)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+
+        /**
+         * Lets the thread finish what it runs and waits for it. Never an interrupt: a read that is
+         * interrupted fails with an exception the importer does not expect (no app thread is ever
+         * interrupted), which would surface as an uncaught exception in a later test.
+         */
+        fun stop() {
+            executor.shutdown()
+            assertTrue("the read thread finished", executor.awaitTermination(WAIT_SECONDS, TimeUnit.SECONDS))
+        }
+    }
+
+    @Test
     fun happy_a_new_model_over_the_same_store_starts_idle_and_imports_nothing() {
         val store = store()
         val first = model(store)
@@ -411,9 +573,6 @@ class ImportFlowTest {
         pump()
         assertFalse(store.activeFile.exists())
     }
-
-    private fun planCandidate(bytes: ByteArray) =
-        (PlanImporter.check { ByteArrayInputStream(bytes) } as ImportCheck.Accepted).candidate
 
     /** Takes every task and runs it only when the test says so. */
     private class QueueDispatcher : CoroutineDispatcher() {
@@ -448,8 +607,11 @@ class ImportFlowTest {
     }
 
     private companion object {
-        // The sample plan has 18 items in its four blocks; the plans here differ in id and name only.
+        // The plans here are the sample with another id and name, so they have its items.
         val SAMPLE_ITEMS = PlanFixtures.samplePlan.itemCount
         const val HOSTILE_NAME = 100_000
+
+        // A bound on waiting for a thread, not a pause: every wait here ends the moment its latch does.
+        const val WAIT_SECONDS = 20L
     }
 }

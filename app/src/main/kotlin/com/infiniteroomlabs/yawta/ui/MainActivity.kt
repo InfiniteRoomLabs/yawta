@@ -15,14 +15,17 @@ import com.infiniteroomlabs.yawta.ui.plan.PlanViewModel
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
 import com.infiniteroomlabs.yawta.ui.settings.ImportFlow
 import com.infiniteroomlabs.yawta.ui.settings.SharedPlan
+import com.infiniteroomlabs.yawta.ui.settings.isAcceptableSource
 import com.infiniteroomlabs.yawta.ui.settings.sharedPlanOf
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 
 /**
  * The only activity: the launcher entry point that hosts the Compose UI, and the target of the
- * share sheet for a plan file (spec F-14, section 7). It is `singleTop`, so a share that comes
- * from a sender that does not ask for a new task reaches the running instance through [onNewIntent];
- * one that does (the Files app does) starts another instance, and both show the process-wide flow.
+ * share sheet for a plan file (spec F-14, section 7). It is `singleTop`, which helps a sender that
+ * starts the share with `FLAG_ACTIVITY_NEW_TASK` (and neither `NEW_DOCUMENT` nor `MULTIPLE_TASK`)
+ * while this activity is the top of the app's own task: the share then reaches it through
+ * [onNewIntent]. A sender that does not set `NEW_TASK` gets a new instance in its own task, and the
+ * Files app always starts a new task; every instance shows the process-wide flow.
  */
 class MainActivity : ComponentActivity() {
     private val viewModel: PlanViewModel by viewModels {
@@ -34,7 +37,7 @@ class MainActivity : ComponentActivity() {
     // The system document picker; a null result is a cancelled pick, which imports nothing.
     private val pickPlan =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) importFrom(uri)
+            if (uri != null) importPicked(uri)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,6 +56,7 @@ class MainActivity : ComponentActivity() {
                     onDismiss = importFlow::dismiss,
                     onCancel = importFlow::cancel,
                     onRestoreSample = importFlow::restoreSample,
+                    onMessageShown = importFlow::messageShown,
                 )
             YawtaTheme {
                 YawtaApp(state, viewModel::selectDay, viewModel::recoveredMessageShown, imports, actions)
@@ -76,16 +80,31 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         when (val shared = sharedPlanOf(intent, packageName, ::providerPackageOf)) {
             SharedPlan.None -> Unit
-            SharedPlan.Unusable -> importFlow.import { null }
-            is SharedPlan.File -> importFrom(shared.uri)
+            SharedPlan.Unusable -> importFlow.import({ null }, fromShare = true)
+            is SharedPlan.File -> importFrom(shared.uri, fromShare = true)
         }
     }
 
-    private fun importFrom(uri: Uri) {
+    /**
+     * The document picker's result goes through the same check as a share: any app might answer
+     * the picker's intent, and `file:` or a provider of the app's own must not be read.
+     */
+    private fun importPicked(uri: Uri) {
+        if (isAcceptableSource(uri, packageName, ::providerPackageOf)) {
+            importFrom(uri, fromShare = false)
+        } else {
+            importFlow.import({ null })
+        }
+    }
+
+    private fun importFrom(
+        uri: Uri,
+        fromShare: Boolean,
+    ) {
         // The application's resolver, so the source that the flow keeps while it reads does not
         // hold on to the activity.
         val resolver = applicationContext.contentResolver
-        importFlow.import { resolver.openInputStream(uri) }
+        importFlow.import({ resolver.openInputStream(uri) }, fromShare)
     }
 
     /** The package whose provider answers [authority], or null when none does (or it is not visible). */

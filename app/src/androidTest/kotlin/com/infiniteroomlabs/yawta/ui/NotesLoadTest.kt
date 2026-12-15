@@ -67,8 +67,14 @@ class NotesLoadTest {
     @Test
     fun raging_every_section_of_the_most_crowded_notes_appears_within_seconds() {
         val launch = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+        // The start comes first: the plan is read and parsed on every start, and until it shows
+        // Settings, and with it "Restore sample plan", cannot be reached (QA, Phase 5).
+        val started = SystemClock.elapsedRealtime()
         context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodesWithText(PLAN_NAME).fetchSemanticsNodes().isNotEmpty() }
+        val toPlan = SystemClock.elapsedRealtime() - started
+        Log.i("NotesLoad", "launch to the plan's name: $toPlan milliseconds")
+        assertTrue("launch to the plan's name took $toPlan ms (bound $START_LIMIT_MS)", toPlan < START_LIMIT_MS)
         val opening = measure { compose.onNode(hasText("Notes") and hasClickAction()).performClick() }
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodesWithText("Section 1").fetchSemanticsNodes().isNotEmpty() }
         val timings = mutableListOf("open=$opening")
@@ -130,5 +136,10 @@ class NotesLoadTest {
 
         // A section that takes seconds is the finding; this only bounds a hung run.
         const val LIMIT_MS = 5_000L
+
+        // Generous: QA measured 10 to 14.5 seconds for the first start in a process on the
+        // emulator with the largest plans, a debuggable build; a release build is carried to
+        // Phase 10 (docs/progress.md). This catches a start that takes minutes, as in Phase 4.
+        const val START_LIMIT_MS = 30_000L
     }
 }

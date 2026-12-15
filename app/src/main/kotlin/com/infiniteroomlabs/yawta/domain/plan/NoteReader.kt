@@ -45,9 +45,9 @@ internal class NoteReader(
         val obj = values.obj(element, at) ?: return null
         val type =
             if ("type" in obj) {
-                values.stringIn(obj["type"], at.child("type"), TYPES, rule = "oneOf")
+                values.stringIn(obj["type"], at.child("type"), TYPES, rule = PlanRule.ONE_OF)
             } else {
-                sink.report(at, "required", "missing property 'type'")
+                sink.report(at, PlanRule.REQUIRED, "missing property 'type'")
                 null
             }
         return when (type) {

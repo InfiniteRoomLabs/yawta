@@ -113,6 +113,19 @@ class PlanFreeTextTest {
     }
 
     @Test
+    fun raging_a_line_or_paragraph_separator_is_refused_in_free_text_and_in_a_name() {
+        // U+2028 and U+2029 are not control characters, but a layout may break a line at them; the
+        // line feed is the one break, so they are refused in a single-line field and in free text.
+        for (at in freeText + "/name") {
+            for (code in listOf(0x2028, 0x2029)) {
+                val text = withEscape(at, "a${jsonEscape(code)}b")
+
+                assertEquals("$at $code", listOf(at to PlanRules.CHARACTERS), found(text))
+            }
+        }
+    }
+
+    @Test
     fun raging_a_lone_surrogate_is_still_refused_in_free_text() {
         for (at in freeText) {
             val text = withEscape(at, "a${jsonEscape(0xD800)}b")

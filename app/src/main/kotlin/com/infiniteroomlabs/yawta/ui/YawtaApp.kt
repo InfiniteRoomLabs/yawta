@@ -33,7 +33,6 @@ import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.ui.notes.NotesScreen
 import com.infiniteroomlabs.yawta.ui.plan.PlanScreen
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
-import com.infiniteroomlabs.yawta.ui.plan.isolate
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
 import com.infiniteroomlabs.yawta.ui.settings.ImportDialogs
 import com.infiniteroomlabs.yawta.ui.settings.ImportUiState
@@ -69,7 +68,7 @@ fun YawtaApp(
             onRecoveredMessageShown()
         }
     }
-    ImportMessage(imports, snackbar, actions.onDismiss)
+    ImportMessage(imports, snackbar, actions.onMessageShown)
     ImportDialogs(imports, actions)
     BackHandler(enabled = destination != Destination.PLAN) { destination = Destination.PLAN }
     Scaffold(
@@ -108,7 +107,7 @@ fun YawtaApp(
 private fun ImportMessage(
     imports: ImportUiState,
     snackbar: SnackbarHostState,
-    onShown: () -> Unit,
+    onShown: (ImportUiState) -> Unit,
 ) {
     val text =
         when (imports) {
@@ -116,10 +115,11 @@ private fun ImportMessage(
             ImportUiState.Restored -> stringResource(R.string.restored)
             else -> null
         }
-    LaunchedEffect(text) {
+    LaunchedEffect(imports) {
         if (text != null) {
             snackbar.showSnackbar(text)
-            onShown()
+            // Clears this message only: a newer state, perhaps shown by another activity, stays.
+            onShown(imports)
         }
     }
 }

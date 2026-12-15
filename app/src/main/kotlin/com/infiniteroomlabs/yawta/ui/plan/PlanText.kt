@@ -48,17 +48,5 @@ private fun plainClockText(
     return DateTimeFormatter.ofPattern(if (twelveHour) TWELVE_HOUR else TWENTY_FOUR_HOUR, locale).format(time)
 }
 
-/**
- * [text] from the plan wrapped in a first-strong isolate (U+2068 ... U+2069), for placing it in
- * one of the app's own sentences: a direction control in the plan text, such as a right-to-left
- * override, then cannot reorder the app's words and punctuation around it (spec section 8).
- */
-fun isolate(text: String): String = "${Char(FIRST_STRONG_ISOLATE)}$text${Char(POP_DIRECTIONAL_ISOLATE)}"
-
 private const val TWELVE_HOUR = "h:mm a"
 private const val TWENTY_FOUR_HOUR = "HH:mm"
-
-// Code points, not string literals: Lint's BidiSpoofing check reads a string literal that opens
-// an isolate without closing it as hidden text, even when it is written as an escape.
-private const val FIRST_STRONG_ISOLATE = 0x2068
-private const val POP_DIRECTIONAL_ISOLATE = 0x2069

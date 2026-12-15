@@ -43,7 +43,7 @@ internal class PlanReader(
             val supportedVersion = PlanRules.SUPPORTED_SCHEMA_VERSION
             sink.report(
                 Pointer.ROOT.child("schemaVersion"),
-                PlanRules.SCHEMA_VERSION,
+                PlanRule.SCHEMA_VERSION,
                 "this app reads plan files of schemaVersion $supportedVersion only; " +
                     "this file says ${excerpt(version.toString())}",
             )
@@ -68,7 +68,7 @@ internal class PlanReader(
         val notes = obj["notes"]?.let { NoteReader(sink, values).notes(it, root.child("notes")) }.orEmpty()
         val hasSetsItem = blocks.orEmpty().values.any { block -> block.items.any { it.kind == ItemKind.SETS } }
         if (hasSetsItem && "setsOption" !in obj) {
-            sink.report(root, "V-04", "an item has kind sets, so the plan needs a setsOption")
+            sink.report(root, PlanRule.V04, "an item has kind sets, so the plan needs a setsOption")
         }
         return if (id != null && name != null) {
             if (week != null && dayTypes != null && blocks != null) {
@@ -95,7 +95,8 @@ internal class PlanReader(
                 .toMap()
         week.forEach { (day, key) ->
             if (dayTypeKeys != null && key !in dayTypeKeys) {
-                sink.report(at.child(day.key), "V-01", "names the day type '$key', which dayTypes does not define")
+                val message = "names the day type '$key', which dayTypes does not define"
+                sink.report(at.child(day.key), PlanRule.V01, message)
             }
         }
         return week.takeIf { it.size == Weekday.entries.size }
@@ -122,14 +123,15 @@ internal class PlanReader(
             }
         choices?.zipWithNext()?.forEach { (previous, next) ->
             if (next.second <= previous.second) {
-                sink.report(choicesAt.child(next.first).child("value"), "V-04", "values must be unique and ascending")
+                val message = "values must be unique and ascending"
+                sink.report(choicesAt.child(next.first).child("value"), PlanRule.V04, message)
             }
         }
         val default = numbers.integer(obj["default"], at.child("default"), 1, MAX_SETS)
         // Only against a complete, non-empty list: a choice that was refused may be the default.
         val complete = choices?.takeIf { it.isNotEmpty() && it.size == array.size }
         if (default != null && complete != null && complete.none { it.second == default }) {
-            sink.report(at.child("default"), "V-04", "the default must be the value of one of the choices")
+            sink.report(at.child("default"), PlanRule.V04, "the default must be the value of one of the choices")
         }
         return if (label != null && choices != null && default != null) {
             SetsOption(label, choices.map { SetsChoice(it.second, it.third) }, default)
@@ -145,9 +147,9 @@ internal class PlanReader(
     ): Map<String, DayType>? {
         val at = Pointer.ROOT.child("dayTypes")
         val obj = values.obj(element, at) ?: return null
-        if (obj.isEmpty()) sink.report(at, "minProperties", "needs at least one day type")
+        if (obj.isEmpty()) sink.report(at, PlanRule.MIN_PROPERTIES, "needs at least one day type")
         if (obj.size > MAX_DAY_TYPES) {
-            sink.report(at, "maxProperties", "allows at most $MAX_DAY_TYPES day types, has ${obj.size}")
+            sink.report(at, PlanRule.MAX_PROPERTIES, "allows at most $MAX_DAY_TYPES day types, has ${obj.size}")
         }
         return obj.entries
             .mapNotNull { (key, value) ->
@@ -185,8 +187,13 @@ internal class PlanReader(
         return values.array(element, at, 0, MAX_BLOCKS_PER_DAY)?.mapIndexedNotNull { index, id ->
             values.slug(id, at.child(index))?.also {
                 when {
-                    !seen.add(it) -> sink.report(at.child(index), "V-06", "the block '$it' is listed twice")
-                    blockKeys != null && it !in blockKeys -> sink.report(at.child(index), "V-02", "no block '$it'")
+                    !seen.add(it) -> {
+                        sink.report(at.child(index), PlanRule.V06, "the block '$it' is listed twice")
+                    }
+
+                    blockKeys != null && it !in blockKeys -> {
+                        sink.report(at.child(index), PlanRule.V02, "no block '$it'")
+                    }
                 }
             }
         }
@@ -201,7 +208,7 @@ internal class PlanReader(
         val start = values.time(obj["start"], at.child("start"))
         val end = values.time(obj["end"], at.child("end"))
         if (start != null && end != null && end <= start) {
-            sink.report(at.child("end"), "V-05", "the session must end after it starts")
+            sink.report(at.child("end"), PlanRule.V05, "the session must end after it starts")
         }
         return start?.let { Session(it, end) }
     }

@@ -9,6 +9,7 @@ import android.content.pm.ProviderInfo
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -16,13 +17,14 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.infiniteroomlabs.yawta.YawtaApplication
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
-import com.infiniteroomlabs.yawta.domain.plan.edit
-import com.infiniteroomlabs.yawta.domain.plan.str
+import com.infiniteroomlabs.yawta.ui.settings.ImportUiState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,13 +57,7 @@ class MainActivityShareTest {
 
     private val shared = Uri.parse("content://com.example.files/doc/1")
 
-    private fun planBytes(name: String): ByteArray =
-        PlanFixtures
-            .sample()
-            .edit("/id", str("shared-plan"))
-            .edit("/name", str(name))
-            .toString()
-            .encodeToByteArray()
+    private fun planBytes(name: String): ByteArray = PlanFixtures.bytesOf(PlanFixtures.renamed("shared-plan", name))
 
     private fun serve(
         uri: Uri,
@@ -114,16 +110,17 @@ class MainActivityShareTest {
         waitFor("Import this plan?")
         compose.onNodeWithText("Shared Plan").assertIsDisplayed()
         compose.onNodeWithText("5 training days").assertIsDisplayed()
+        compose.onNodeWithText("This file was shared to this app by another app.").assertIsDisplayed()
         assertFalse("nothing is written before the user confirms", activeFile().exists())
-        compose.onNodeWithText("Import").performClick()
+        compose.confirmImport()
 
-        waitFor("Imported ${Char(0x2068)}Shared Plan${Char(0x2069)}")
+        waitFor("Imported ${iso("Shared Plan")}")
         waitFor("Shared Plan")
         assertTrue(activeFile().isFile)
         nav("Settings").performClick()
         waitFor("Imported plan")
         // The snackbar of the import sits over the lower part of the screen until it times out.
-        waitGone("Imported ${Char(0x2068)}Shared Plan${Char(0x2069)}")
+        waitGone("Imported ${iso("Shared Plan")}")
         compose.onNodeWithText("shared-plan").assertIsDisplayed()
     }
 
@@ -193,8 +190,8 @@ class MainActivityShareTest {
         serve(shared, planBytes("Shared Plan"))
         val launched = launch(shareIntent(shared))
         waitFor("Import this plan?")
-        compose.onNodeWithText("Import").performClick()
-        waitFor("Imported ${Char(0x2068)}Shared Plan${Char(0x2069)}")
+        compose.confirmImport()
+        waitFor("Imported ${iso("Shared Plan")}")
 
         launched.recreate()
 
@@ -215,9 +212,35 @@ class MainActivityShareTest {
 
         waitFor("Second Plan")
         assertEquals(0, compose.onAllNodesWithText("First Plan").fetchSemanticsNodes().size)
-        compose.onNodeWithText("Import").performClick()
-        waitFor("Imported ${Char(0x2068)}Second Plan${Char(0x2069)}")
+        // The replacing question does not answer a tap meant for the one before.
+        compose.onNode(hasText("Import") and hasClickAction()).assertIsNotEnabled()
+        compose.confirmImport()
+        waitFor("Imported ${iso("Second Plan")}")
         assertTrue(activeFile().readText().contains("Second Plan"))
+    }
+
+    @Test
+    fun corner_a_message_that_ends_in_a_task_in_the_background_leaves_a_newer_question_open() {
+        // The Files app starts a new task for every share, so two activities show the one flow.
+        val second = Uri.parse("content://com.example.files/doc/2")
+        serve(shared, planBytes("First Plan"))
+        serve(second, planBytes("Second Plan"))
+        val first = launch(shareIntent(shared))
+        waitFor("Import this plan?")
+        compose.confirmImport()
+        waitFor("Imported ${iso("First Plan")}")
+        first.moveToState(Lifecycle.State.CREATED)
+        val flow = (context as YawtaApplication).container.importFlow
+
+        val other = ActivityScenario.launch<MainActivity>(shareIntent(second))
+        compose.waitUntil(TIMEOUT_MS) { flow.state.value is ImportUiState.Confirm }
+        // Far longer than the first activity's snackbar shows its message.
+        compose.mainClock.advanceTimeBy(SNACKBAR_WAIT_MS)
+        compose.waitForIdle()
+        val after = flow.state.value
+        other.close()
+
+        assertEquals(ImportUiState.Confirm("Second Plan", trainingDays = 5, items = 9, fromShare = true), after)
     }
 
     @Test
@@ -254,6 +277,24 @@ class MainActivityShareTest {
     }
 
     @Test
+    fun raging_a_picker_result_that_names_the_apps_own_storage_is_refused_like_a_share() {
+        val own = File(context.filesDir, "private.json").apply { writeBytes(planBytes("Private Plan")) }
+        val launched = launch()
+        waitFor("Sample Week")
+        nav("Settings").performClick()
+        compose.onNodeWithText("Import plan").performScrollTo().performClick()
+
+        launched.onActivity { activity ->
+            val started = shadowOf(activity).nextStartedActivityForResult
+            shadowOf(activity).receiveResult(started.intent, Activity.RESULT_OK, Intent().setData(Uri.fromFile(own)))
+        }
+
+        waitFor("The file could not be read")
+        assertEquals(0, compose.onAllNodesWithText("Import this plan?").fetchSemanticsNodes().size)
+        assertFalse(activeFile().exists())
+    }
+
+    @Test
     fun sad_a_cancelled_pick_imports_and_shows_nothing() {
         val launched = launch()
         waitFor("Sample Week")
@@ -276,13 +317,13 @@ class MainActivityShareTest {
         serve(shared, planBytes("Shared Plan"))
         launch(shareIntent(shared))
         waitFor("Import this plan?")
-        compose.onNodeWithText("Import").performClick()
-        waitFor("Imported ${Char(0x2068)}Shared Plan${Char(0x2069)}")
+        compose.confirmImport()
+        waitFor("Imported ${iso("Shared Plan")}")
         nav("Settings").performClick()
         // The plan is read again off the main thread; restoring is offered once it shows.
         waitFor("Imported plan")
         // The snackbar of the import sits over the lower part of the screen until it times out.
-        waitGone("Imported ${Char(0x2068)}Shared Plan${Char(0x2069)}")
+        waitGone("Imported ${iso("Shared Plan")}")
         compose
             .onNodeWithText("Restore sample plan")
             .performScrollTo()
@@ -309,5 +350,6 @@ class MainActivityShareTest {
 
     private companion object {
         const val TIMEOUT_MS = 15_000L
+        const val SNACKBAR_WAIT_MS = 40_000L
     }
 }

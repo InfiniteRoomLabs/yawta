@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.schedule.PlanDay
+import com.infiniteroomlabs.yawta.ui.isolate
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
 import java.time.LocalDate
 

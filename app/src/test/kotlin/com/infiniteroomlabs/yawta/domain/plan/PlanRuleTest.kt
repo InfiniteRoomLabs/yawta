@@ -98,7 +98,7 @@ class PlanRuleTest {
         assertNull(PlanError("", "nope", "").known)
     }
 
-    private fun json(element: JsonElement): ByteArray = element.toString().encodeToByteArray()
+    private fun json(element: JsonElement): ByteArray = PlanFixtures.bytesOf(element)
 
     private fun item(id: String) = PlanFixtures.item(id)
 

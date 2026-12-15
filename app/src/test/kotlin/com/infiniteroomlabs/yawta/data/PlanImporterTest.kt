@@ -43,12 +43,7 @@ class PlanImporterTest {
 
     @Test
     fun sad_a_plan_that_breaks_a_rule_is_refused_with_its_errors() {
-        val bytes =
-            PlanFixtures
-                .sample()
-                .edit("/week/monday", str("nope"))
-                .toString()
-                .encodeToByteArray()
+        val bytes = PlanFixtures.bytesOf(PlanFixtures.sample().edit("/week/monday", str("nope")))
 
         val errors = refused(check(bytes)).errors
 
@@ -152,12 +147,7 @@ class PlanImporterTest {
     @Test
     fun raging_a_schema_version_text_of_two_hundred_thousand_characters_is_refused_by_that_rule_alone() {
         val long = "9".repeat(SCHEMA_VERSION_LENGTH)
-        val bytes =
-            PlanFixtures
-                .sample()
-                .edit("/schemaVersion", str(long))
-                .toString()
-                .encodeToByteArray()
+        val bytes = PlanFixtures.bytesOf(PlanFixtures.sample().edit("/schemaVersion", str(long)))
 
         val errors = timed { refused(check(bytes)).errors }
 

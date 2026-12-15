@@ -1,5 +1,6 @@
 package com.infiniteroomlabs.yawta.ui.settings
 
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -7,6 +8,8 @@ import android.os.Parcel
 import android.os.Parcelable
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -193,6 +196,34 @@ class SharedPlanTest {
                 .putExtra(Intent.EXTRA_TEXT, "content://other.app/doc/2")
 
         assertEquals(SharedPlan.File(uri), shared(decorated))
+    }
+
+    @Test
+    fun raging_a_stream_that_is_not_what_the_clip_data_grants_is_unusable() {
+        val granted = Uri.parse("content://com.example.files/granted")
+        val other = Uri.parse("content://com.example.files/not-granted")
+        val split = share(other).apply { clipData = ClipData.newRawUri("", granted) }
+
+        assertEquals(SharedPlan.Unusable, shared(split))
+    }
+
+    @Test
+    fun happy_a_stream_that_is_the_first_clip_item_is_read() {
+        val uri = Uri.parse("content://com.example.files/doc/1")
+        val same = share(uri).apply { clipData = ClipData.newRawUri("", uri) }
+
+        assertEquals(SharedPlan.File(uri), shared(same))
+    }
+
+    @Test
+    fun raging_the_picker_goes_through_the_same_check_as_a_share() {
+        val own = Uri.fromFile(java.io.File("/data/data/$OWN/files/plan/active.json"))
+        val good = Uri.parse("content://com.example.files/doc/1")
+
+        assertFalse(isAcceptableSource(own, OWN) { providers[it] })
+        assertFalse(isAcceptableSource(Uri.parse("content://0@com.example.files/doc/1"), OWN) { providers[it] })
+        assertFalse(isAcceptableSource(Uri.parse("content://$OWN.androidx-startup/x"), OWN) { providers[it] })
+        assertTrue(isAcceptableSource(good, OWN) { providers[it] })
     }
 
     /** An intent after a trip through a parcel, where a class the app cannot load is left unread. */

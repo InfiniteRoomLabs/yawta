@@ -1,13 +1,23 @@
 package com.infiniteroomlabs.yawta.ui.settings
 
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,6 +26,8 @@ import com.infiniteroomlabs.yawta.domain.plan.PlanError
 import com.infiniteroomlabs.yawta.domain.plan.PlanRules
 import com.infiniteroomlabs.yawta.ui.ComponentActivityRegistration
 import com.infiniteroomlabs.yawta.ui.FontScale
+import com.infiniteroomlabs.yawta.ui.confirmImport
+import com.infiniteroomlabs.yawta.ui.iso
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -66,9 +78,116 @@ class ImportDialogsTest {
         compose.onNodeWithText("5 training days").assertIsDisplayed()
         compose.onNodeWithText("18 items").assertIsDisplayed()
         compose.onNodeWithText("It replaces the current plan.").assertIsDisplayed()
-        compose.onNodeWithText("Import").performClick()
+        compose.confirmImport()
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(listOf("confirm", "dismiss"), calls)
+    }
+
+    @Test
+    fun raging_a_question_answers_only_after_a_moment_of_its_own_and_a_replacement_starts_it_again() {
+        var state by mutableStateOf<ImportUiState>(ImportUiState.Confirm("First Plan", trainingDays = 1, items = 1))
+        compose.setContent { YawtaTheme(darkTheme = false) { ImportDialogs(state, actions) } }
+        compose.mainClock.autoAdvance = false
+        val import = hasText("Import") and hasClickAction()
+
+        compose.mainClock.advanceTimeBy(CONFIRM_ARM_MS - 100)
+        compose.onNode(import).assertIsNotEnabled()
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNode(import).assertIsEnabled()
+
+        // A share replaces the question: the same layout, the button in the same place.
+        compose.runOnIdle {
+            state = ImportUiState.Confirm("Second Plan", trainingDays = 2, items = 2)
+            Snapshot.sendApplyNotifications()
+        }
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("Second Plan").assertExists()
+        compose.onNode(import).assertIsNotEnabled()
+        compose.mainClock.advanceTimeBy(CONFIRM_ARM_MS + 100)
+        compose.onNode(import).assertIsEnabled().performClick()
+        assertEquals(listOf("confirm"), calls)
+    }
+
+    @Test
+    fun happy_a_file_that_came_through_a_share_says_it_came_from_another_app() {
+        show(ImportUiState.Confirm("Shared", trainingDays = 1, items = 1, fromShare = true))
+
+        compose.onNodeWithText("This file was shared to this app by another app.").assertIsDisplayed()
+    }
+
+    @Test
+    fun happy_a_file_the_user_picked_does_not_say_it_came_from_another_app() {
+        show(ImportUiState.Confirm("Picked", trainingDays = 1, items = 1))
+
+        assertEquals(
+            0,
+            compose.onAllNodesWithText("This file was shared to this app by another app.").fetchSemanticsNodes().size,
+        )
+    }
+
+    @Test
+    fun raging_the_confirmation_does_not_take_a_tap_another_window_covers() {
+        show(ImportUiState.Confirm("Plan", trainingDays = 1, items = 1))
+        val import = hasText("Import") and hasClickAction()
+        val armed = import and isEnabled()
+        compose.waitUntil(ARMED_WAIT_MS) { compose.onAllNodes(armed).fetchSemanticsNodes().isNotEmpty() }
+        // The window the dialog's content is drawn in: the system marks a touch that another
+        // window covers there, and it enters the dialog at that window's root view.
+        val window = (compose.onNode(isDialog()).fetchSemanticsNode().root as View).rootView
+        val center =
+            compose
+                .onNode(import)
+                .fetchSemanticsNode()
+                .boundsInWindow.center
+
+        tap(window, center.x, center.y, MotionEvent.FLAG_WINDOW_IS_OBSCURED)
+        compose.waitForIdle()
+        assertEquals("a covered tap does not confirm", emptyList<String>(), calls)
+
+        tap(window, center.x, center.y, flags = 0)
+        compose.waitForIdle()
+        assertEquals("the same tap uncovered does", listOf("confirm"), calls)
+    }
+
+    /** A finger down and up at ([x], [y]) of [window], with the motion event [flags] the system sets. */
+    private fun tap(
+        window: View,
+        x: Float,
+        y: Float,
+        flags: Int,
+    ) {
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val properties = arrayOf(MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_FINGER })
+            val coords =
+                arrayOf(
+                    MotionEvent.PointerCoords().apply {
+                        this.x = x
+                        this.y = y
+                        pressure = 1f
+                        size = 1f
+                    },
+                )
+            val event =
+                MotionEvent.obtain(
+                    down,
+                    down + if (action == MotionEvent.ACTION_UP) TAP_MS else 0L,
+                    action,
+                    1,
+                    properties,
+                    coords,
+                    0,
+                    0,
+                    1f,
+                    1f,
+                    0,
+                    0,
+                    InputDevice.SOURCE_TOUCHSCREEN,
+                    flags,
+                )
+            compose.runOnIdle { window.dispatchTouchEvent(event) }
+            event.recycle()
+        }
     }
 
     @Test
@@ -86,7 +205,7 @@ class ImportDialogsTest {
         compose.onNodeWithText("This file was not imported").assertIsDisplayed()
         compose.onNodeWithText("3 problems found.").assertIsDisplayed()
         compose.onNodeWithText("First problem: A weekday names a day type that is not defined.").assertIsDisplayed()
-        compose.onNodeWithText("Where: ${Char(0x2068)}/week/monday${Char(0x2069)}").assertIsDisplayed()
+        compose.onNodeWithText("Where: ${iso("/week/monday")}").assertIsDisplayed()
         compose.onNodeWithText("The current plan is unchanged.").assertIsDisplayed()
         compose.onNodeWithText("OK").performClick()
         assertEquals(listOf("dismiss"), calls)
@@ -98,7 +217,7 @@ class ImportDialogsTest {
 
         compose.onNodeWithText("1 problem found.").assertIsDisplayed()
         compose.onNodeWithText("First problem: The file is empty or is not valid JSON.").assertIsDisplayed()
-        compose.onNodeWithText("Where: ${Char(0x2068)}the whole file${Char(0x2069)}").assertIsDisplayed()
+        compose.onNodeWithText("Where: ${iso("the whole file")}").assertIsDisplayed()
     }
 
     @Test
@@ -224,5 +343,11 @@ class ImportDialogsTest {
 
     private companion object {
         const val HOSTILE = 100_000
+
+        // A bound on waiting for the Import button to answer, which takes CONFIRM_ARM_MS.
+        const val ARMED_WAIT_MS = 5_000L
+
+        // How long the finger stays down: a tap, well under a long press.
+        const val TAP_MS = 50L
     }
 }

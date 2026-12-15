@@ -14,8 +14,11 @@ import java.io.OutputStream;
 
 /**
  * Serves the synthetic plan files in this test APK's {@code assets/e2e} as content URIs, so an
- * end-to-end test can share them to the app the way a file manager does. It lives in the test APK
- * only; the app has no provider and needs no permission to read a shared URI.
+ * end-to-end test can share them to the app. It is exported with no permission and the share
+ * carries no grant, which is not what a file manager does (it grants read access to the one file,
+ * and that grant is what makes its provider visible to the app); the grant path is checked
+ * by hand with the Files app. It lives in the test APK only; the app has no provider and needs
+ * no permission to read a shared URI.
  *
  * <p>It is Java on purpose: the provider runs in the test APK's own process, which has no Kotlin
  * runtime (the instrumented tests use the app's, since they run inside the app's process), so any

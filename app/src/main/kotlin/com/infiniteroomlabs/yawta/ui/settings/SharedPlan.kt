@@ -37,6 +37,11 @@ sealed interface SharedPlan {
  *   belongs to the app itself, or does not resolve at all, is refused, so a sender cannot point
  *   the import at the app's own providers. The text of the authority is compared as well (any
  *   case, the package name alone or followed by a dot), as a second line;
+ * - when the intent carries `ClipData`, `EXTRA_STREAM` must equal its first item's URI (the grant
+ *   the platform made is for the `ClipData`; a different `EXTRA_STREAM` would be read with the
+ *   app's own access instead of the sender's);
+ * - a cross-profile share (`<userId>@` before the authority) and a sender whose provider package
+ *   is hidden from the app by package visibility, because it granted nothing, are refused;
  * - the declared MIME type is not looked at, nor is the file's display name: only the content
  *   decides, by parsing;
  * - an extra that cannot be read as a URI (a malformed parcel) is an unusable share, not a crash.
@@ -63,7 +68,9 @@ fun sharedPlanOf(
         }
 
         else -> {
-            streamOf(intent)?.takeIf { acceptable(it, ownPackage, providerPackage) }?.let { SharedPlan.File(it) }
+            streamOf(intent)
+                ?.takeIf { agreesWithClip(intent, it) && isAcceptableSource(it, ownPackage, providerPackage) }
+                ?.let { SharedPlan.File(it) }
                 ?: SharedPlan.Unusable
         }
     }
@@ -76,10 +83,29 @@ private fun streamOf(intent: Intent): Uri? =
         null
     }
 
-private fun acceptable(
+/**
+ * Whether [stream] is the file the sender granted. The platform grants read access for the URIs
+ * in the intent's `ClipData` (a sender's own `startActivity` copies `EXTRA_STREAM` into it), so
+ * when the intent carries `ClipData`, `EXTRA_STREAM` must be its first item's URI; otherwise a
+ * sender could grant one URI and have the app read another with the app's own access.
+ */
+private fun agreesWithClip(
+    intent: Intent,
+    stream: Uri,
+): Boolean {
+    val clip = intent.clipData ?: return true
+    return clip.itemCount > 0 && clip.getItemAt(0).uri == stream
+}
+
+/**
+ * Whether the app may read [uri] as an import source, for both entry points: a share and the
+ * document picker's result go through this one check. It is a `content` URI whose authority has
+ * no user information and resolves to a provider that is not the app's own (see [sharedPlanOf]).
+ */
+fun isAcceptableSource(
     uri: Uri,
     ownPackage: String,
-    providerPackage: (String) -> String?,
+    providerPackage: (authority: String) -> String?,
 ): Boolean {
     val authority = uri.authority.orEmpty()
     val lower = authority.lowercase()

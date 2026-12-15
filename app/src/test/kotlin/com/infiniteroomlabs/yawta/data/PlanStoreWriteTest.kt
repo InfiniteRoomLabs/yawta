@@ -2,8 +2,6 @@ package com.infiniteroomlabs.yawta.data
 
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.PlanRules
-import com.infiniteroomlabs.yawta.domain.plan.edit
-import com.infiniteroomlabs.yawta.domain.plan.str
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,11 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -27,32 +22,15 @@ class PlanStoreWriteTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private val first = planBytes("first-plan", "First Plan")
-    private val second = planBytes("second-plan", "Second Plan")
+    private val first = PlanFixtures.bytesOf(PlanFixtures.renamed("first-plan", "First Plan"))
+    private val second = PlanFixtures.bytesOf(PlanFixtures.renamed("second-plan", "Second Plan"))
 
-    private fun planBytes(
-        id: String,
-        name: String,
-    ): ByteArray =
-        PlanFixtures
-            .sample()
-            .edit("/id", str(id))
-            .edit("/name", str(name))
-            .toString()
-            .encodeToByteArray()
+    /** A store with the app's own move. */
+    private fun store(): PlanStore = PlanStore(folder.root) { PlanFixtures.sampleBytes }
 
-    private fun candidate(bytes: ByteArray): PlanCandidate =
-        (PlanImporter.check { ByteArrayInputStream(bytes) } as ImportCheck.Accepted).candidate
-
-    private fun store(commit: (File, File) -> Unit = ::move): PlanStore =
+    /** A store whose move a test plants. */
+    private fun store(commit: (File, File) -> Unit): PlanStore =
         PlanStore(folder.root, commit = commit) { PlanFixtures.sampleBytes }
-
-    private fun move(
-        from: File,
-        to: File,
-    ) {
-        Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
-    }
 
     private fun PlanStore.directoryFiles(): List<String> =
         activeFile.parentFile
@@ -64,7 +42,7 @@ class PlanStoreWriteTest {
     fun happy_replace_makes_the_candidate_the_active_plan_byte_for_byte() {
         val store = store()
 
-        store.replace(candidate(first))
+        store.replace(candidateOf(first))
 
         assertArrayEquals(first, store.activeFile.readBytes())
         val active = store.read()
@@ -78,8 +56,8 @@ class PlanStoreWriteTest {
     fun happy_a_second_replace_wins_and_leaves_no_temporary_file() {
         val store = store()
 
-        store.replace(candidate(first))
-        store.replace(candidate(second))
+        store.replace(candidateOf(first))
+        store.replace(candidateOf(second))
 
         assertArrayEquals(second, store.activeFile.readBytes())
         assertEquals(listOf("active.json"), store.directoryFiles())
@@ -90,7 +68,7 @@ class PlanStoreWriteTest {
         val store = store()
         val start = store.revision.value
 
-        store.replace(candidate(first))
+        store.replace(candidateOf(first))
         val afterReplace = store.revision.value
         store.restoreSample()
 
@@ -101,7 +79,7 @@ class PlanStoreWriteTest {
     @Test
     fun happy_restore_sample_removes_only_the_active_file() {
         val store = store()
-        store.replace(candidate(first))
+        store.replace(candidateOf(first))
         store.badFile.writeText("kept for inspection")
 
         store.restoreSample()
@@ -117,7 +95,7 @@ class PlanStoreWriteTest {
         val store = store()
         val bytes = PlanFixtures.BOM + first
 
-        store.replace(candidate(bytes))
+        store.replace(candidateOf(bytes))
 
         assertArrayEquals(bytes, store.activeFile.readBytes())
         assertEquals("first-plan", store.read().plan.id)
@@ -128,7 +106,7 @@ class PlanStoreWriteTest {
         val store = store()
         assertFalse(store.activeFile.parentFile!!.exists())
 
-        store.replace(candidate(first))
+        store.replace(candidateOf(first))
 
         assertTrue(store.activeFile.isFile)
     }
@@ -149,7 +127,7 @@ class PlanStoreWriteTest {
         val padded = first + ByteArray(PlanRules.MAX_BYTES - first.size) { ' '.code.toByte() }
         val store = store()
 
-        store.replace(candidate(padded))
+        store.replace(candidateOf(padded))
 
         assertEquals(PlanRules.MAX_BYTES.toLong(), store.activeFile.length())
         assertEquals("first-plan", store.read().plan.id)
@@ -158,11 +136,11 @@ class PlanStoreWriteTest {
     @Test
     fun sad_a_failed_move_leaves_the_old_plan_intact_and_no_temporary_file() {
         val healthy = store()
-        healthy.replace(candidate(first))
+        healthy.replace(candidateOf(first))
         val revision = healthy.revision.value
         val failing = store { _, _ -> throw IOException("planted") }
 
-        val error = runCatching { failing.replace(candidate(second)) }.exceptionOrNull()
+        val error = runCatching { failing.replace(candidateOf(second)) }.exceptionOrNull()
 
         assertTrue("got $error", error is IOException)
         assertArrayEquals("the old plan is untouched", first, failing.activeFile.readBytes())
@@ -175,7 +153,7 @@ class PlanStoreWriteTest {
     fun sad_a_failed_move_without_an_old_plan_leaves_the_sample_active() {
         val failing = store { _, _ -> throw IOException("planted") }
 
-        assertThrows(IOException::class.java) { failing.replace(candidate(first)) }
+        assertThrows(IOException::class.java) { failing.replace(candidateOf(first)) }
 
         assertFalse(failing.activeFile.exists())
         assertEquals(emptyList<String>(), failing.directoryFiles())
@@ -186,7 +164,7 @@ class PlanStoreWriteTest {
     fun sad_an_unchecked_failure_while_moving_is_cleaned_up_and_rethrown() {
         val failing = store { _, _ -> throw IllegalStateException("planted") }
 
-        assertThrows(IllegalStateException::class.java) { failing.replace(candidate(first)) }
+        assertThrows(IllegalStateException::class.java) { failing.replace(candidateOf(first)) }
 
         assertEquals(emptyList<String>(), failing.directoryFiles())
     }
@@ -196,7 +174,7 @@ class PlanStoreWriteTest {
         val store = store()
         File(store.activeFile, "inside").mkdirs()
 
-        assertThrows(IOException::class.java) { store.replace(candidate(first)) }
+        assertThrows(IOException::class.java) { store.replace(candidateOf(first)) }
 
         assertTrue(store.activeFile.isDirectory)
         assertEquals(listOf("active.json"), store.directoryFiles())
@@ -224,7 +202,7 @@ class PlanStoreWriteTest {
     @Test
     fun raging_changing_the_bytes_after_validation_does_not_change_what_is_stored() {
         val bytes = first.copyOf()
-        val candidate = candidate(bytes)
+        val candidate = candidateOf(bytes)
         bytes.fill('x'.code.toByte())
         val store = store()
 
@@ -238,9 +216,9 @@ class PlanStoreWriteTest {
         val one = store()
         val two = store()
 
-        one.replace(candidate(first))
+        one.replace(candidateOf(first))
         assertEquals("first-plan", two.read().plan.id)
-        two.replace(candidate(second))
+        two.replace(candidateOf(second))
         assertEquals("second-plan", one.read().plan.id)
         one.restoreSample()
         assertTrue(two.read().isSample)
@@ -258,7 +236,7 @@ class PlanStoreWriteTest {
                     start.await()
                     repeat(WRITES) {
                         try {
-                            store.replace(candidate(bytes))
+                            store.replace(candidateOf(bytes))
                         } catch (ignored: IOException) {
                             // Some file systems refuse a rename that overlaps another one; the
                             // plan on disk must still be one whole file, which is checked below.
@@ -279,14 +257,14 @@ class PlanStoreWriteTest {
     @Test
     fun corner_an_old_temporary_file_is_swept_and_a_young_one_is_not() {
         val store = store()
-        store.replace(candidate(first))
+        store.replace(candidateOf(first))
         val directory = store.activeFile.parentFile!!
         val old = File(directory, "active-old.json.tmp").apply { writeText("x") }
         val young = File(directory, "active-young.json.tmp").apply { writeText("x") }
         val stale = System.currentTimeMillis() - 60 * 60 * 1000L
         assertTrue(old.setLastModified(stale))
 
-        store.replace(candidate(second))
+        store.replace(candidateOf(second))
 
         assertFalse(old.exists())
         assertTrue(young.exists())

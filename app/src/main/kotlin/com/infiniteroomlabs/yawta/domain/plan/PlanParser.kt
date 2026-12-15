@@ -38,13 +38,13 @@ object PlanParser {
         val decoded =
             if (bytes.size > PlanRules.MAX_BYTES) {
                 val limit = PlanRules.MAX_BYTES
-                sink.report(Pointer.ROOT, "V-08", "the file is ${bytes.size} bytes; the limit is $limit")
+                sink.report(Pointer.ROOT, PlanRule.V08, "the file is ${bytes.size} bytes; the limit is $limit")
                 null
             } else {
                 decodeUtf8(bytes, sink)
             }
         val text = decoded?.removePrefix(BYTE_ORDER_MARK)
-        if (text != null && text.isBlank()) sink.report(Pointer.ROOT, PlanRules.JSON, "the file is empty")
+        if (text != null && text.isBlank()) sink.report(Pointer.ROOT, PlanRule.JSON, "the file is empty")
         return text?.takeIf { it.isNotBlank() }
     }
 
@@ -55,7 +55,7 @@ object PlanParser {
         try {
             bytes.decodeToString(throwOnInvalidSequence = true)
         } catch (ignored: CharacterCodingException) {
-            sink.report(Pointer.ROOT, PlanRules.ENCODING, "the file is not UTF-8 text")
+            sink.report(Pointer.ROOT, PlanRule.ENCODING, "the file is not UTF-8 text")
             null
         }
 
@@ -74,7 +74,7 @@ object PlanParser {
                     .lineSequence()
                     .first()
                     .take(MAX_DETAIL_LENGTH)
-            sink.report(Pointer.ROOT, PlanRules.JSON, "the file is not valid JSON: $detail")
+            sink.report(Pointer.ROOT, PlanRule.JSON, "the file is not valid JSON: $detail")
             null
         }
 

@@ -160,21 +160,8 @@ class PlanStore(
         }
     }
 
-    /**
-     * The active file read and parsed, or null when that fails in any way. The parser reports every
-     * flaw of a file as an error and is not known to throw; this is the trust boundary's belt for
-     * a failure nobody planted a test for. An unchecked exception or a stack overflow leaves the
-     * process sound, so the file is set aside like an invalid one; any other error (out of memory,
-     * a linkage error) is not caught.
-     */
-    private fun parseStored(): PlanParseResult? =
-        try {
-            readActive()?.let(parseActive)
-        } catch (ignored: RuntimeException) {
-            null
-        } catch (ignored: StackOverflowError) {
-            null
-        }
+    /** The active file read and parsed, or null when that fails in any way; the file is then set aside. */
+    private fun parseStored(): PlanParseResult? = orNullWhenItFails { readActive()?.let(parseActive) }
 
     /**
      * The active file's bytes, at most one more than a plan may have (enough for the parser to
@@ -190,7 +177,7 @@ class PlanStore(
     /** Moves the active file to [badFile], replacing an earlier one, in one atomic move. */
     private fun setAside() {
         try {
-            Files.move(activeFile.toPath(), badFile.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            moveAtomically(activeFile, badFile)
         } catch (ignored: IOException) {
             // For example a directory named active.json that cannot replace a .bad directory:
             // the sample is still shown, and since the file is still there, the message shows

@@ -13,8 +13,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.domain.plan.Plan
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
-import com.infiniteroomlabs.yawta.domain.plan.edit
-import com.infiniteroomlabs.yawta.domain.plan.str
 import com.infiniteroomlabs.yawta.ui.ComponentActivityRegistration
 import com.infiniteroomlabs.yawta.ui.FontScale
 import com.infiniteroomlabs.yawta.ui.assertNoTextOverflows
@@ -40,15 +38,7 @@ class SettingsScreenTest {
 
     private val sample = PlanFixtures.samplePlan
     private val today = LocalDate.of(2026, 12, 16)
-    private val imported: Plan =
-        PlanFixtures.planOf(
-            PlanFixtures.parse(
-                PlanFixtures
-                    .sample()
-                    .edit("/id", str("my-plan"))
-                    .edit("/name", str("My Plan")),
-            ),
-        )
+    private val imported: Plan = PlanFixtures.planOf(PlanFixtures.parse(PlanFixtures.renamed("my-plan", "My Plan")))
 
     private val calls = mutableListOf<String>()
 

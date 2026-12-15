@@ -29,10 +29,10 @@ internal class JsonValues(
         required: List<String>,
         optional: List<String> = emptyList(),
     ) {
-        required.filter { it !in obj }.forEach { sink.report(at, "required", "missing property '$it'") }
+        required.filter { it !in obj }.forEach { sink.report(at, PlanRule.REQUIRED, "missing property '$it'") }
         obj.keys
             .filter { it !in required && it !in optional }
-            .forEach { sink.report(at.child(it), "additionalProperties", "unknown property '${excerpt(it)}'") }
+            .forEach { sink.report(at.child(it), PlanRule.ADDITIONAL_PROPERTIES, "unknown property '${excerpt(it)}'") }
     }
 
     /** Whether [name], a property name of a map such as `blocks`, is a slug; reports `propertyNames` if not. */
@@ -41,7 +41,7 @@ internal class JsonValues(
         at: Pointer,
     ): Boolean {
         val ok = SLUG.matches(name)
-        if (!ok) sink.report(at.child(name), "propertyNames", "the key must be a slug: $SLUG_RULE")
+        if (!ok) sink.report(at.child(name), PlanRule.PROPERTY_NAMES, "the key must be a slug: $SLUG_RULE")
         return ok
     }
 
@@ -54,9 +54,15 @@ internal class JsonValues(
     ): JsonArray? {
         val array = sink.typed(element, at, "an array") { it as? JsonArray }
         when {
-            array == null -> Unit
-            array.size < minItems -> sink.report(at, "minItems", "needs at least $minItems entries, has ${array.size}")
-            array.size > maxItems -> sink.report(at, "maxItems", "allows at most $maxItems entries, has ${array.size}")
+            array == null -> {}
+
+            array.size < minItems -> {
+                sink.report(at, PlanRule.MIN_ITEMS, "needs at least $minItems entries, has ${array.size}")
+            }
+
+            array.size > maxItems -> {
+                sink.report(at, PlanRule.MAX_ITEMS, "allows at most $maxItems entries, has ${array.size}")
+            }
         }
         return array
     }
@@ -78,10 +84,19 @@ internal class JsonValues(
         val length = text?.let { it.codePointCount(0, it.length) }
         val bad = text?.let { firstBadCharacter(it, multiline) }
         when {
-            length == null -> Unit
-            length < minLength -> sink.report(at, "minLength", "needs at least $minLength characters, has $length")
-            length > maxLength -> sink.report(at, "maxLength", "allows at most $maxLength characters, has $length")
-            bad != null -> sink.report(at, PlanRules.CHARACTERS, "holds a control character or lone surrogate at $bad")
+            length == null -> {}
+
+            length < minLength -> {
+                sink.report(at, PlanRule.MIN_LENGTH, "needs at least $minLength characters, has $length")
+            }
+
+            length > maxLength -> {
+                sink.report(at, PlanRule.MAX_LENGTH, "allows at most $maxLength characters, has $length")
+            }
+
+            bad != null -> {
+                sink.report(at, PlanRule.CHARACTERS, "holds a control character or lone surrogate at $bad")
+            }
         }
         return text
     }
@@ -92,7 +107,7 @@ internal class JsonValues(
         at: Pointer,
     ): String? {
         val text = text(element, at)
-        if (text != null && !SLUG.matches(text)) sink.report(at, "pattern", "must be a slug: $SLUG_RULE")
+        if (text != null && !SLUG.matches(text)) sink.report(at, PlanRule.PATTERN, "must be a slug: $SLUG_RULE")
         return text?.takeIf { SLUG.matches(it) }
     }
 
@@ -103,7 +118,7 @@ internal class JsonValues(
     ): ClockTime? {
         val text = text(element, at)
         val match = text?.let { TIME.matchEntire(it) }
-        if (text != null && match == null) sink.report(at, "pattern", "must be a 24-hour time such as 18:00")
+        if (text != null && match == null) sink.report(at, PlanRule.PATTERN, "must be a 24-hour time such as 18:00")
         return match?.let { ClockTime(it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
     }
 
@@ -121,7 +136,7 @@ internal class JsonValues(
         element: JsonElement?,
         at: Pointer,
         allowed: List<String>,
-        rule: String = "enum",
+        rule: PlanRule = PlanRule.ENUM,
     ): String? {
         val text = text(element, at)
         if (text != null && text !in allowed) sink.report(at, rule, "must be one of ${allowed.joinToString()}")
@@ -155,7 +170,7 @@ internal fun <T : Any> ErrorSink.typed(
     read: (JsonElement) -> T?,
 ): T? {
     val value = element?.let(read)
-    if (element != null && value == null) report(at, "type", "expected $expected, found ${describe(element)}")
+    if (element != null && value == null) report(at, PlanRule.TYPE, "expected $expected, found ${describe(element)}")
     return value
 }
 
@@ -171,8 +186,10 @@ private fun describe(element: JsonElement): String =
     }
 
 /**
- * The index of the first control character (Unicode category Cc) or lone surrogate in [text], or
- * null. With [multiline], U+000A and U+0009 are not control characters here; U+000D still is.
+ * The index of the first control character (Unicode category Cc), line or paragraph separator
+ * (Zl, Zp: U+2028, U+2029, which a text layout may break a line at, so a name could hold a second
+ * line) or lone surrogate in [text], or null. With [multiline], U+000A and U+0009 are not control
+ * characters here; U+000D, U+2028, and U+2029 still are, since the line feed is the one break.
  */
 private fun firstBadCharacter(
     text: String,
@@ -184,7 +201,9 @@ private fun firstBadCharacter(
         val c = text[index]
         val pair = c.isHighSurrogate() && text.getOrNull(index + 1)?.isLowSurrogate() == true
         val control = c.isISOControl() && !(multiline && (c == '\n' || c == '\t'))
-        if (control || (c.isSurrogate() && !pair)) bad = index
+        val separator = c.category == CharCategory.LINE_SEPARATOR || c.category == CharCategory.PARAGRAPH_SEPARATOR
+        val lone = c.isSurrogate() && !pair
+        if (control || separator || lone) bad = index
         index += if (pair) 2 else 1
     }
     return bad

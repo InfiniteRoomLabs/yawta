@@ -67,6 +67,10 @@ class YawtaAppTest {
                             },
                             onCancel = { calls += "cancel" },
                             onRestoreSample = { calls += "restore" },
+                            onMessageShown = {
+                                calls += "shown $it"
+                                imports = ImportUiState.Idle
+                            },
                         ),
                 )
             }
@@ -151,7 +155,7 @@ class YawtaAppTest {
 
         compose.onNodeWithText("Import this plan?").assertIsDisplayed()
         compose.onNodeWithText("Shared Plan").assertIsDisplayed()
-        compose.onNodeWithText("Import").performClick()
+        compose.confirmImport()
         assertEquals(listOf("confirm"), calls)
     }
 
@@ -162,10 +166,10 @@ class YawtaAppTest {
         imports = ImportUiState.Imported("Shared Plan")
         compose.waitForIdle()
 
-        compose.onNodeWithText("Imported ${Char(0x2068)}Shared Plan${Char(0x2069)}").assertIsDisplayed()
+        compose.onNodeWithText("Imported ${iso("Shared Plan")}").assertIsDisplayed()
         compose.mainClock.advanceTimeBy(SNACKBAR_SHORT_MS)
         compose.waitForIdle()
-        assertEquals(listOf("dismiss"), calls)
+        assertEquals(listOf("shown ${ImportUiState.Imported("Shared Plan")}"), calls)
         assertEquals(ImportUiState.Idle, imports)
     }
 

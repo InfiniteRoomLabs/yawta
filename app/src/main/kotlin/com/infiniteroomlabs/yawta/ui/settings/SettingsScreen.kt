@@ -29,8 +29,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
-import com.infiniteroomlabs.yawta.ui.plan.cardFrame
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
+import com.infiniteroomlabs.yawta.ui.theme.cardFrame
 
 /** Test tag of the Settings screen's scrolling list. */
 const val SETTINGS_LIST_TAG = "settings-list"
@@ -43,6 +43,7 @@ const val SETTINGS_LIST_TAG = "settings-list"
  * @property onDismiss the user closed a message, a refusal, or the confirmation.
  * @property onCancel the user cancelled a read that is under way.
  * @property onRestoreSample make the bundled sample the active plan.
+ * @property onMessageShown the message of this state was shown; it is cleared if still current.
  */
 data class ImportActions(
     val onPick: () -> Unit = {},
@@ -50,6 +51,7 @@ data class ImportActions(
     val onDismiss: () -> Unit = {},
     val onCancel: () -> Unit = {},
     val onRestoreSample: () -> Unit = {},
+    val onMessageShown: (ImportUiState) -> Unit = {},
 )
 
 /**

@@ -34,7 +34,7 @@ internal class BlockReader(
     ): Map<String, Block>? {
         val obj = values.obj(element, at) ?: return null
         if (obj.size > MAX_BLOCKS) {
-            sink.report(at, "maxProperties", "allows at most $MAX_BLOCKS blocks, has ${obj.size}")
+            sink.report(at, PlanRule.MAX_PROPERTIES, "allows at most $MAX_BLOCKS blocks, has ${obj.size}")
         }
         val blocks =
             obj.entries.mapNotNull { (id, value) ->
@@ -42,7 +42,7 @@ internal class BlockReader(
                 block(id, value, at.child(id))?.takeIf { named }
             }
         if (itemCount > PlanRules.MAX_ITEMS) {
-            sink.report(at, "V-07", "a plan holds at most ${PlanRules.MAX_ITEMS} items, this one has $itemCount")
+            sink.report(at, PlanRule.V07, "a plan holds at most ${PlanRules.MAX_ITEMS} items, this one has $itemCount")
         }
         return blocks.associateBy { it.id }
     }
@@ -95,7 +95,7 @@ internal class BlockReader(
         at: Pointer,
     ) {
         val first = itemIds.putIfAbsent(id, at)
-        if (first != null) sink.report(at, "V-03", "the item id '$id' is already used at $first")
+        if (first != null) sink.report(at, PlanRule.V03, "the item id '$id' is already used at $first")
     }
 
     private fun timers(
@@ -121,7 +121,7 @@ internal class BlockReader(
             trackField(field, at.child(index))?.also { field ->
                 if (!keys.add(field.key)) {
                     val message = "the tracked field key '${field.key}' is already used in this item"
-                    sink.report(at.child(index).child("key"), "V-09", message)
+                    sink.report(at.child(index).child("key"), PlanRule.V09, message)
                 }
             }
         }

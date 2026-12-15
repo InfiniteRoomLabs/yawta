@@ -4,6 +4,7 @@ import com.infiniteroomlabs.yawta.domain.plan.Plan
 import com.infiniteroomlabs.yawta.domain.plan.PlanError
 import com.infiniteroomlabs.yawta.domain.plan.PlanParseResult
 import com.infiniteroomlabs.yawta.domain.plan.PlanParser
+import com.infiniteroomlabs.yawta.domain.plan.PlanRule
 import com.infiniteroomlabs.yawta.domain.plan.PlanRules
 import java.io.IOException
 import java.io.InputStream
@@ -131,26 +132,16 @@ object PlanImporter {
         }
     }
 
-    /**
-     * The parser reports every flaw of a file as an error and is not known to throw; as in the
-     * plan store, an unchecked exception or a stack overflow from it is a refusal too.
-     */
+    /** The parser's verdict; as in the plan store, a parser that fails ([orNullWhenItFails]) is a refusal. */
     private fun parse(
         bytes: ByteArray,
         parser: (ByteArray) -> PlanParseResult,
     ): ImportCheck {
-        val result =
-            try {
-                parser(bytes)
-            } catch (ignored: RuntimeException) {
-                null
-            } catch (ignored: StackOverflowError) {
-                null
-            }
+        val result = orNullWhenItFails { parser(bytes) }
         return when (result) {
             is PlanParseResult.Valid -> ImportCheck.Accepted(PlanCandidate(result.plan, bytes))
             is PlanParseResult.Invalid -> ImportCheck.Refused(result.errors)
-            null -> ImportCheck.Refused(listOf(PlanError("", PlanRules.JSON, "the file could not be checked")))
+            null -> ImportCheck.Refused(listOf(PlanError("", PlanRule.JSON.id, "the file could not be checked")))
         }
     }
 }

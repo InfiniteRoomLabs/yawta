@@ -5,7 +5,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import org.junit.Assert.assertEquals
@@ -39,9 +44,31 @@ fun ComposeTestRule.assertNoTextOverflows() {
     assertEquals("texts that overflow their bounds", emptyList<String>(), clipped)
 }
 
+/**
+ * [text] as the app writes plan text into one of its own sentences, in a first-strong isolate.
+ * Built from code points, so no direction control is written into a source file (ktlint rewrites
+ * an escape into the raw character), and independent of the production `isolate`.
+ */
+internal fun iso(text: String): String = "${Char(FIRST_STRONG_ISOLATE)}$text${Char(POP_DIRECTIONAL_ISOLATE)}"
+
+private const val FIRST_STRONG_ISOLATE = 0x2068
+private const val POP_DIRECTIONAL_ISOLATE = 0x2069
+
 private fun TextLayoutResult.isClipped(): Boolean {
     val tolerance = 1f
     val wider = (0 until lineCount).any { getLineRight(it) > size.width + tolerance || getLineLeft(it) < -tolerance }
     val taller = multiParagraph.height > size.height + tolerance
     return wider || taller || multiParagraph.didExceedMaxLines
 }
+
+/**
+ * Presses the confirmation's Import button once it answers: it stays disabled for a moment after a
+ * question appears (spec F-14), so a tap meant for a question that was replaced cannot confirm it.
+ */
+fun ComposeTestRule.confirmImport() {
+    val import = hasText("Import") and hasClickAction()
+    waitUntil(CONFIRM_WAIT_MS) { onAllNodes(import and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithText("Import").performClick()
+}
+
+private const val CONFIRM_WAIT_MS = 5_000L

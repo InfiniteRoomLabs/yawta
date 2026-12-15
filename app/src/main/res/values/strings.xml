@@ -87,6 +87,7 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <string name="import_confirm_from_share">This file was shared to this app by another app.</string>
     <string name="import_confirm_replaces">It replaces the current plan.</string>
     <string name="import_confirm_action">Import</string>
     <!-- %1$s: the plan's name. -->

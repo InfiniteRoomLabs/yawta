@@ -15,9 +15,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The plan store's write path: `PlanStore.replace` and `restoreSample`, and a `revision` that the Plan and Notes screens follow, so an import or a restore shows at once
 - `yawta.ui` talks to the new external element `android` (the document picker and the share sheet) in the architecture model
 - End-to-end tests E2E-08 (a plan shared to the app is checked, confirmed, and becomes the active plan, with the bundled sample file and with a small plan) and E2E-09 (a plan the app does not read shows the first error and leaves the active plan alone), which share synthetic files from the test APK's own provider; `NotesLoadTest` measures the most crowded valid Notes screen on the device; MT-005 (the system picker) is written for a person to run
+- The import confirmation answers Import only after 700 milliseconds on screen (again for each new question, so a share that replaces the question cannot be answered by a tap meant for the one before), ignores touches that another window covers, and says when the file was shared by another app
 
 ### Changed
 
+- The chosen file is read for at most 30 seconds: then, or when a newer share or Cancel comes, its stream is closed and the app says the file could not be read; the read runs on a view of four background threads, so a provider that never answers cannot starve the rest of the app
+- The document picker's result goes through the same checks as a share (a `content` URI of another app's provider), and a share's `EXTRA_STREAM` must be the `ClipData` URI when there is one; a share that grants no read access, or comes from another user profile, is refused
+- A message that ends ("Imported ...", "The sample plan is active again") clears only itself, so one that ends in a task in the background no longer closes a newer import question in another task
+- Plan text placed in the app's own sentences stays inside its direction isolate whatever it holds, so a direction control in it can no longer reorder the app's own words; a line separator (U+2028) or a paragraph separator (U+2029) is refused in every string of a plan
 - Free-text fields a plan author writes by hand (an item's `cue`, the plan's and a day type's `summary`, and the `text` of a note paragraph, list entry, definition, or footnote) allow a line feed and a tab; every other control character is still refused everywhere, and names, labels, ids, units, `tagline`, `meta`, and `lead` stay on one line (lead decision of 2026-12-14; the owner may reverse it)
 - Every note block is a lazy item of the Notes screen: a section of 50 bulleted blocks of 30 entries took 5.3 seconds to open on the managed device and now opens in 0.7 seconds
 - The plan store sets a refused file aside with one atomic move (`ATOMIC_MOVE`), as the spec said it did

@@ -26,7 +26,12 @@ class AppContainer(
      * share that starts a second activity asks about the same file in both.
      */
     val importFlow: ImportFlow =
-        ImportFlow(planStore, scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+        ImportFlow(
+            planStore,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            // Opens that never return cannot be closed; at most this many threads wait on them.
+            readIo = Dispatchers.IO.limitedParallelism(IMPORT_READ_THREADS),
+        )
 
     /**
      * The current time (spec K-05). A new system clock on each call, so it carries the device's
@@ -37,5 +42,8 @@ class AppContainer(
     private companion object {
         /** The bundled sample plan, byte for byte `docs/reference/sample.plan.json`. */
         const val SAMPLE_PLAN_ASSET = "sample.plan.json"
+
+        /** Threads that may wait on a provider whose open never returns (security finding 2). */
+        const val IMPORT_READ_THREADS = 4
     }
 }

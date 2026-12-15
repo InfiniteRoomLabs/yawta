@@ -10,6 +10,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
+import com.infiniteroomlabs.yawta.ui.theme.cardFrame
 
 /** While the bundled sample is the active plan, say so and where to import one (spec F-14). */
 @Composable

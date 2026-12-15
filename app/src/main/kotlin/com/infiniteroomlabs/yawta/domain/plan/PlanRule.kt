@@ -1,9 +1,10 @@
 package com.infiniteroomlabs.yawta.domain.plan
 
 /**
- * Every rule id a [PlanError] can carry, in one form: the user interface switches over this
- * enum, so the compiler checks that each rule has a text (spec section 5). The parser itself
- * reports [PlanError.rule] as the string [id].
+ * Every rule id a [PlanError] can carry, in one form: the parser reports each error through this
+ * enum (`ErrorSink.report` takes one), so it cannot emit an id outside it, and [PlanError.rule] is
+ * the entry's [id]. The user interface maps each entry to a text of its own; a unit test fails
+ * when one has none (spec section 5).
  *
  * @property id the id as it appears in [PlanError.rule].
  */

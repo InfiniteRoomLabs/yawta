@@ -6,10 +6,9 @@ import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.AppContainer
-import com.infiniteroomlabs.yawta.data.ImportCheck
 import com.infiniteroomlabs.yawta.data.PlanCandidate
-import com.infiniteroomlabs.yawta.data.PlanImporter
 import com.infiniteroomlabs.yawta.data.PlanStore
+import com.infiniteroomlabs.yawta.data.candidateOf
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.edit
 import com.infiniteroomlabs.yawta.domain.plan.str
@@ -22,7 +21,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
-import java.io.ByteArrayInputStream
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -166,21 +164,8 @@ class PlanViewModelTest {
         assertFalse(viewModel().ready().showRecoveredMessage)
     }
 
-    private fun candidate(name: String): PlanCandidate {
-        val bytes =
-            PlanFixtures
-                .sample()
-                .edit("/id", str("imported-plan"))
-                .edit("/name", str(name))
-                .toString()
-        return (
-            PlanImporter.check {
-                ByteArrayInputStream(
-                    bytes.encodeToByteArray(),
-                )
-            } as ImportCheck.Accepted
-        ).candidate
-    }
+    private fun candidate(name: String): PlanCandidate =
+        candidateOf(PlanFixtures.bytesOf(PlanFixtures.renamed("imported-plan", name)))
 
     @Test
     fun happy_an_import_replaces_the_shown_plan_and_keeps_the_selected_day() {

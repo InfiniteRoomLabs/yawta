@@ -37,6 +37,7 @@ import com.infiniteroomlabs.yawta.domain.plan.str
 import com.infiniteroomlabs.yawta.ui.ComponentActivityRegistration
 import com.infiniteroomlabs.yawta.ui.FontScale
 import com.infiniteroomlabs.yawta.ui.assertNoTextOverflows
+import com.infiniteroomlabs.yawta.ui.iso
 import com.infiniteroomlabs.yawta.ui.theme.DarkTokens
 import com.infiniteroomlabs.yawta.ui.theme.LightTokens
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
@@ -89,9 +90,6 @@ class PlanScreenTest {
     }
 
     private fun scrollTo(text: String) = compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToNode(hasText(text))
-
-    /** [text] as the screen places plan text in its own sentences: between U+2068 and U+2069. */
-    private fun iso(text: String) = "${Char(FIRST_STRONG_ISOLATE)}$text${Char(POP_DIRECTIONAL_ISOLATE)}"
 
     @Test
     fun happy_the_plan_screen_shows_the_header_the_today_card_and_the_day_plan() {
@@ -386,9 +384,7 @@ class PlanScreenTest {
         const val MAX_ITEMS_PER_BLOCK = 50
         const val TOLERANCE_PX = 1f
 
-        // Code points, so no direction control is written into this source, raw or escaped.
-        const val FIRST_STRONG_ISOLATE = 0x2068
-        const val POP_DIRECTIONAL_ISOLATE = 0x2069
+        // A code point, so no direction control is written into this source, raw or escaped.
         const val RIGHT_TO_LEFT_OVERRIDE = 0x202E
     }
 }

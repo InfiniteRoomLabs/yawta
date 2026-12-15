@@ -11,14 +11,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
 import com.infiniteroomlabs.yawta.R
-import com.infiniteroomlabs.yawta.ui.plan.isolate
+import com.infiniteroomlabs.yawta.ui.isolate
+import kotlinx.coroutines.delay
 
 /**
  * The dialogs of the import flow (spec F-14) for [state]: reading, the confirmation, a refusal,
@@ -94,25 +103,51 @@ private fun ConfirmDialog(
     state: ImportUiState.Confirm,
     actions: ImportActions,
 ) {
+    // Import answers only once this question has been on screen for a moment, and the moment
+    // starts again for each question: a share that replaces the question (the same layout, the
+    // button in the same place) cannot be answered by a tap that was meant for the one before.
+    var armed by remember(state) { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        delay(CONFIRM_ARM_MS)
+        armed = true
+    }
     AlertDialog(
         onDismissRequest = actions.onDismiss,
         title = { Text(stringResource(R.string.import_confirm_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                IgnoreObscuredTouches()
                 // The plan's name is the file's own text, shown as written inside its own line.
                 Text(state.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(pluralStringResource(R.plurals.import_training_days, state.trainingDays, state.trainingDays))
                 Text(pluralStringResource(R.plurals.import_item_count, state.items, state.items))
+                if (state.fromShare) Text(stringResource(R.string.import_confirm_from_share))
                 Text(stringResource(R.string.import_confirm_replaces), modifier = Modifier.padding(top = 6.dp))
             }
         },
         confirmButton = {
             TextButton(
                 onClick = actions.onConfirm,
+                enabled = armed,
             ) { Text(stringResource(R.string.import_confirm_action)) }
         },
         dismissButton = { TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.import_cancel)) } },
     )
+}
+
+/**
+ * A touch that another window covers does not reach the dialog this is placed in. It must be
+ * called inside the dialog's own content, where the current view's parent knows the dialog's
+ * window. The flag goes on that window's root view: Compose's own view handles touches without
+ * the platform's obscured-touch check, so the flag on it would do nothing (Phase 5 fix round).
+ */
+@Composable
+private fun IgnoreObscuredTouches() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    DisposableEffect(window) {
+        window?.decorView?.filterTouchesWhenObscured = true
+        onDispose { }
+    }
 }
 
 @Composable
@@ -167,3 +202,6 @@ private fun Notice(
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.import_ok)) } },
     )
 }
+
+/** How long a confirmation is on screen before its Import button answers (spec F-14). */
+internal const val CONFIRM_ARM_MS = 700L

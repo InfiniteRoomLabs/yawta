@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -29,10 +30,11 @@ import java.io.File
 
 /**
  * E2E-08 and E2E-09 (spec section 11), on a device or an emulator, never on Robolectric: a plan
- * file shared to the installed app, the way a file manager shares one, is checked, confirmed, and
- * becomes the active plan, or is refused and leaves the active plan alone. The files are the
- * synthetic plans in the test APK, served by its own provider; nothing of them ships in the app.
- * The share intent starts the app in a fresh task, like [ColdStartTest]'s launcher intent.
+ * file shared to the installed app is checked, confirmed, and becomes the active plan, or is
+ * refused and leaves the active plan exactly as it was. The files are the synthetic plans in the
+ * test APK, served by its own provider; nothing of them ships in the app. The share names the
+ * provider's URI with no grant, so it is not what a file manager sends (the grant path is checked
+ * by hand). The intent starts the app in a fresh task, like [ColdStartTest]'s launcher intent.
  */
 @RunWith(AndroidJUnit4::class)
 class PlanImportTest {
@@ -83,7 +85,7 @@ class PlanImportTest {
         waitForText("Import this plan?")
         compose.onNodeWithText("5 training days").assertIsDisplayed()
         assertFalse("nothing is stored before the user confirms", activeFile.exists())
-        compose.onNodeWithText("Import").performClick()
+        confirmImport()
 
         waitUntilGone("Import this plan?")
         compose.waitUntil(TIMEOUT_MS) { activeFile.isFile }
@@ -102,7 +104,7 @@ class PlanImportTest {
         waitForText("Import this plan?")
         compose.onNodeWithText("E2E Small Plan").assertIsDisplayed()
         compose.onNodeWithText("2 items").assertIsDisplayed()
-        compose.onNodeWithText("Import").performClick()
+        confirmImport()
 
         waitForText("E2E Small Plan")
         waitUntilGone("Import this plan?")
@@ -118,7 +120,12 @@ class PlanImportTest {
     }
 
     @Test
-    fun sad_a_plan_the_app_does_not_read_shows_the_first_error_and_leaves_the_active_plan_alone() {
+    fun sad_a_plan_the_app_does_not_read_shows_the_first_error_and_leaves_an_imported_plan_exactly_as_it_was() {
+        // Start from an imported plan, not the sample: a refusal that removed the active plan
+        // would otherwise leave the app on the sample and look the same.
+        val imported = testApkBytes("e2e/small.plan.json")
+        activeFile.parentFile?.mkdirs()
+        activeFile.writeBytes(imported)
         share(TestPlanFiles.INVALID)
 
         waitForText("This file was not imported")
@@ -127,12 +134,25 @@ class PlanImportTest {
         compose.onNodeWithText("The current plan is unchanged.").assertIsDisplayed()
         compose.onNodeWithText("OK").performClick()
 
-        waitForText("Sample Week")
+        waitForText("E2E Small Plan")
         waitUntilGone("This file was not imported")
-        assertFalse(activeFile.exists())
-        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToNode(hasText(BANNER))
-        compose.onNodeWithText(BANNER).assertIsDisplayed()
+        assertEquals("the imported plan is stored as it was", imported.toList(), activeFile.readBytes().toList())
+        assertEquals(0, compose.onAllNodesWithText(BANNER).fetchSemanticsNodes().size)
     }
+
+    /** Presses Import once it answers: the button is disabled for a moment after a question appears. */
+    private fun confirmImport() {
+        val import = hasText("Import") and hasClickAction()
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(import and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Import").performClick()
+    }
+
+    private fun testApkBytes(path: String): ByteArray =
+        InstrumentationRegistry
+            .getInstrumentation()
+            .context.assets
+            .open(path)
+            .use { it.readBytes() }
 
     private fun sampleBytes(): ByteArray =
         InstrumentationRegistry

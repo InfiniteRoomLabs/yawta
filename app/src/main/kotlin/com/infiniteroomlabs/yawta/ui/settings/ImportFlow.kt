@@ -9,15 +9,20 @@ import com.infiniteroomlabs.yawta.domain.plan.PlanError
 import com.infiniteroomlabs.yawta.domain.plan.PlanRules
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** What the import flow shows (spec F-14); the Settings screen's plan section starts it. */
 sealed interface ImportUiState {
@@ -56,11 +61,13 @@ sealed interface ImportUiState {
      * @property name the plan's name.
      * @property trainingDays the weekdays with at least one item.
      * @property items the items in the plan.
+     * @property fromShare whether the file arrived through another app's share rather than the picker.
      */
     data class Confirm(
         val name: String,
         val trainingDays: Int,
         val items: Int,
+        val fromShare: Boolean = false,
     ) : ImportUiState
 
     /** The plan or the sample is being written. */
@@ -102,13 +109,18 @@ sealed interface ImportUiState {
  * It must be used on the main thread.
  *
  * @param store the plan store that is written.
- * @param io where files are read and written.
+ * @param io where files are written.
  * @param scope the main-thread scope its work runs in; the process lives as long as the flow does.
+ * @param readIo where a file is opened and read. A small view of the background threads in the
+ *   app: an open that never returns cannot be ended, and parks its thread for good.
+ * @param readTimeoutMs how long a read may take (see [READ_TIMEOUT_MS]).
  */
 class ImportFlow(
     private val store: PlanStore,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val scope: CoroutineScope,
+    private val readIo: CoroutineDispatcher = io,
+    private val readTimeoutMs: Long = READ_TIMEOUT_MS,
 ) {
     private val mutableState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
 
@@ -119,19 +131,68 @@ class ImportFlow(
     private var candidate: PlanCandidate? = null
     private var generation = 0
     private var reading: Job? = null
+    private var open: OpenSource? = null
+
+    /**
+     * The stream a read has opened, so that the read can be ended from outside: closing a stream
+     * wakes a thread blocked in reading it, which then fails with an IOException (an outcome).
+     */
+    private class OpenSource {
+        private val stream = AtomicReference<InputStream?>()
+        private val ended = AtomicBoolean(false)
+
+        fun opened(value: InputStream) {
+            stream.set(value)
+            if (ended.get()) end()
+        }
+
+        fun end() {
+            ended.set(true)
+            stream.getAndSet(null)?.let { closing ->
+                try {
+                    closing.close()
+                } catch (ignored: IOException) {
+                    // Already failing; the read ends either way.
+                }
+            }
+        }
+    }
 
     /**
      * Starts importing from [source], which returns the file's stream, or null for none. It is
-     * opened and read off the main thread, at most one byte more than a plan may have.
+     * opened and read off the main thread, at most one byte more than a plan may have. A read
+     * that has not ended after [readTimeoutMs], or that a newer request supersedes, is ended by
+     * closing its stream, so a source that never answers does not keep a thread.
      */
-    fun import(source: () -> InputStream?) {
+    fun import(
+        source: () -> InputStream?,
+        fromShare: Boolean = false,
+    ) {
         val mine = supersede()
         mutableState.value = ImportUiState.Reading
+        val handle = OpenSource()
+        open = handle
         reading =
             scope.launch {
-                val check = withContext(io) { PlanImporter.check(source) }
-                if (mine == generation) show(check)
+                val work = async(readIo) { PlanImporter.check { source()?.also(handle::opened) } }
+                val check = withTimeoutOrNull(readTimeoutMs) { work.await() } ?: endedByDeadline(work, handle)
+                if (mine == generation) show(check, fromShare)
             }
+    }
+
+    /**
+     * The read has not ended in time: close its stream, which wakes a thread blocked in reading it,
+     * and give it [CLOSE_GRACE_MS] to say so. A source whose open never returns has no stream to
+     * close; the read is given up on and its thread, in the small view [readIo], waits for ever.
+     */
+    private suspend fun endedByDeadline(
+        work: Deferred<ImportCheck>,
+        handle: OpenSource,
+    ): ImportCheck {
+        handle.end()
+        val late = withTimeoutOrNull(CLOSE_GRACE_MS) { work.await() }
+        work.cancel()
+        return late ?: ImportCheck.Unreadable(UnreadableReason.READ_FAILED)
     }
 
     /** The user confirmed the plan that waits; it becomes the active plan. */
@@ -176,20 +237,34 @@ class ImportFlow(
         }
     }
 
+    /**
+     * The message [shown] ([ImportUiState.Imported] or [ImportUiState.Restored]) has been shown; it
+     * is cleared only if it is still the current state, so a message that ends in an activity in
+     * the background never closes a newer question another activity shows.
+     */
+    fun messageShown(shown: ImportUiState) {
+        if (mutableState.value === shown) mutableState.value = ImportUiState.Idle
+    }
+
     /** Ends what came before: a read stops mattering, a waiting candidate is dropped. Returns the new generation. */
     private fun supersede(): Int {
         reading?.cancel()
+        open?.end()
+        open = null
         candidate = null
         return ++generation
     }
 
-    private fun show(check: ImportCheck) {
+    private fun show(
+        check: ImportCheck,
+        fromShare: Boolean,
+    ) {
         mutableState.value =
             when (check) {
                 is ImportCheck.Accepted -> {
                     candidate = check.candidate
                     val plan = check.candidate.plan
-                    ImportUiState.Confirm(plan.name, plan.trainingDays, plan.itemCount)
+                    ImportUiState.Confirm(plan.name, plan.trainingDays, plan.itemCount, fromShare)
                 }
 
                 is ImportCheck.Refused -> {
@@ -214,4 +289,17 @@ class ImportFlow(
                 false
             }
         }
+
+    /** The time bounds of a read. */
+    companion object {
+        /**
+         * How long a read may take before its stream is closed. A plan is at most 256 KiB, so a
+         * read that takes this long is a provider that is waiting on something (a cloud file that
+         * has to be fetched, a sender that never answers); the user can cancel earlier.
+         */
+        const val READ_TIMEOUT_MS = 30_000L
+
+        /** How long a read whose stream was closed may take to say so, before it is given up on. */
+        const val CLOSE_GRACE_MS = 2_000L
+    }
 }

@@ -11,7 +11,7 @@ The app shows a weekly plan read-only: today, the week, each day's blocks and it
 A plan is one JSON file of at most 256 KB. The file format is described in [docs/reference/](docs/reference/): `plan.schema.json` is the schema, `sample.plan.json` a complete example, and the design spec (section 5) lists the rules the schema cannot say. Real plans stay on your device: nothing is uploaded, and the app has no network permission.
 
 - From the app: Settings, then Import plan, then choose the file in the system document picker.
-- From another app: share the file to yawta (the file manager's Share action; any app that shares a `.json` file works). The app reads the file's content and ignores its declared type, so a file that arrives as plain text or as a generic binary file is fine.
+- From another app: share the file to yawta (the file manager's Share action; the file must be shared with read permission, which is what file managers do, and a share that grants none is refused). The app reads the file's content and ignores its declared type, so a file that arrives as plain text or as a generic binary file is fine.
 
 The app checks the file and, when it is valid, shows the plan's name, its number of training days, and its number of items, and replaces the current plan only when you confirm. A file with a mistake is not imported: the app shows how many problems it found, the first one, and where it is, and keeps the current plan. Settings, then Restore sample plan, goes back to the bundled sample (it asks first).
 
