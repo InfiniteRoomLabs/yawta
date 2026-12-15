@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `domain.timer` (spec F-09, F-10, section 7): the one timer (a label, a duration of 1 to 3600 seconds, its end on the elapsed time since boot, and the boot count it started under), the remaining time as `m:ss` rounded up with 0:00 at the end, the duration of a Start button as whole minutes and the seconds left over, and what happens to a stored timer when the app starts: one from an earlier boot is discarded (also when the boot count cannot be read, since its start would then lie after now), one whose end has passed is cleared, a running one resumes. Time enters only through injected providers of the elapsed time and the boot count
+
 ## [0.5.0] - 2026-12-15
 
 You can now log numbers with your sessions. If your plan tracks a weight, a speed, or a heart rate on an item, the app shows an input for it, remembers what you used last time, and lists every day you trained on the new Log screen. Timers and reminders come with later releases.
