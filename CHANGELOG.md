@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- The instrumented tests run under the Android Test Orchestrator 1.6.1, one `am instrument` invocation and one app process for each test, with the app's data kept between tests; it installs its two APKs (the orchestrator and test-services 1.6.0) on the test device next to the test APK
+- Jetpack DataStore 1.3.0 (`datastore-core` only) is a dependency of the app, for the progress and settings stores; its native library, which only its multi-process store loads, is left out of the APK
+
 ## [0.3.0] - 2026-12-15
 
 You can now use your own plan. Import a plan file from Settings or share one to the app from a file manager; the app checks the file, tells you what is wrong with it if it cannot be read, and asks before it replaces the plan you have. Nothing can be ticked off yet: tracking comes with the next release.

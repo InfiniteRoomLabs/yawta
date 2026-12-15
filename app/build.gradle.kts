@@ -128,6 +128,13 @@ android {
             // so the plugin warns and packages it as shipped; this line packages
             // it as shipped without the warning. It names one library only.
             keepDebugSymbols += "**/libandroidx.graphics.path.so"
+            // DataStore's native library is the shared counter of its
+            // multi-process coordinator, loaded only by MultiProcessDataStore,
+            // which this app never creates (one process, DataStoreFactory with
+            // a single-process file store). Left out, the APK carries no
+            // native code it never runs, and the plugin has nothing to strip
+            // (it would warn that it cannot, as for the library above).
+            excludes += "**/libdatastore_shared_counter.so"
         }
     }
 
@@ -143,6 +150,13 @@ android {
         // End-to-end tests run with window, transition, and animator
         // animations off (spec section 11).
         animationsDisabled = true
+        // The Android Test Orchestrator starts each instrumented test with an
+        // `am instrument` of its own, so every test runs in a new process of
+        // the app and the one before it was killed (E2E-03, spec section 11).
+        // Package data is not cleared between tests (no `clearPackageData`
+        // runner argument): E2E-03 reads in its second test what its first
+        // wrote. It installs two APKs (androidTestUtil below) on the device.
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
         managedDevices {
             localDevices {
                 // The device the `e2e` gate step starts when adb lists none
@@ -204,6 +218,7 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.datastore.core)
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(platform(libs.androidx.compose.bom))
@@ -219,6 +234,9 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    // The orchestrator and, through it, test-services: installed on the test
+    // device by the instrumented test tasks, never part of an app APK.
+    androidTestUtil(libs.androidx.test.orchestrator)
 }
 
 // Robolectric runs the JVM tests against an instrumented Android framework
