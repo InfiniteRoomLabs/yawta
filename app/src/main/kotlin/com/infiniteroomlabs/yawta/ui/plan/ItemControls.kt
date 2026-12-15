@@ -47,6 +47,7 @@ import com.infiniteroomlabs.yawta.domain.plan.ItemKind
 import com.infiniteroomlabs.yawta.domain.plan.SetsOption
 import com.infiniteroomlabs.yawta.domain.progress.DayProgress
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
+import java.time.LocalDate
 
 /**
  * The plan's sets option (spec F-11): its label, then one button for each choice with the plan's
@@ -98,13 +99,14 @@ internal fun SetsOptionControl(
 
 /**
  * One item (spec F-06): number, name and dose on one wrapping row, cue, then what it asks for: the
- * set circles of a sets item (F-07) or the done toggle of a check item (F-08). A done item's name
- * is struck through and announced as done.
+ * set circles of a sets item (F-07) or the done toggle of a check item (F-08), then its tracked
+ * fields on [date] (F-20). A done item's name is struck through and announced as done.
  */
 @Composable
 internal fun ItemRow(
     number: Int,
     item: Item,
+    date: LocalDate,
     progress: DayProgress,
     actions: PlanActions,
 ) {
@@ -150,6 +152,10 @@ internal fun ItemRow(
                 ItemKind.CHECK -> {
                     CheckToggle(done) { actions.onToggleCheck(item) }
                 }
+            }
+            val tracked = progress.trackedOf(item)
+            if (tracked.isNotEmpty()) {
+                TrackedFields(item, tracked, date) { field, value -> actions.onSetValue(item, field, value) }
             }
         }
     }
@@ -227,7 +233,7 @@ private fun CheckToggle(
 }
 
 /** The smallest touch target (spec F-18). */
-private val MIN_TARGET = 48.dp
+internal val MIN_TARGET = 48.dp
 
 /** The sets option buttons' shape. */
-private val PillShape = RoundedCornerShape(percent = 50)
+internal val PillShape = RoundedCornerShape(percent = 50)

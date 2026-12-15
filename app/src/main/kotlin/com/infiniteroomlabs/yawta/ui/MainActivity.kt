@@ -70,9 +70,12 @@ class MainActivity : ComponentActivity() {
                     onTapSet = viewModel::tapSet,
                     onToggleCheck = viewModel::toggleCheck,
                     onChooseSets = viewModel::chooseSets,
+                    onSetValue = viewModel::setValue,
+                    onRecoveredMessageShown = viewModel::recoveredMessageShown,
                 )
+            val log by viewModel.log.collectAsStateWithLifecycle()
             YawtaTheme {
-                YawtaApp(state, planActions, viewModel::recoveredMessageShown, imports, actions)
+                YawtaApp(state, planActions, imports, actions, log)
             }
         }
     }

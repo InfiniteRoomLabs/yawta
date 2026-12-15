@@ -247,10 +247,8 @@ class ProgressValuesStoreTest {
         assertFalse(resets.pending.value)
         // A write of a count by this version leaves the shape the same.
         store.count(WEDNESDAY, plan.item("plank"), 1)
-        assertEquals(
-            """{"version":1,"plans":{"sample-week":{"2026-12-16":{"items":{"goblet-squat":2,"walk-10":1,"plank":1}}}}}""",
-            file.readText(),
-        )
+        val day = """{"items":{"goblet-squat":2,"walk-10":1,"plank":1}}"""
+        assertEquals("""{"version":1,"plans":{"sample-week":{"2026-12-16":$day}}}""", file.readText())
     }
 
     @Test

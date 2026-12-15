@@ -35,14 +35,17 @@ object TrackingFiles {
         listOf(activePlan, progress, settings).forEach { it.delete() }
     }
 
-    /** Clears everything, then makes the tracking plan the active plan, as an import would have. */
-    fun installPlan() {
+    /**
+     * Clears everything, then makes the test APK's plan [asset] (the tracking plan unless another
+     * is named) the active plan, as an import would have.
+     */
+    fun installPlan(asset: String = PLAN) {
         clear()
         val bytes =
             InstrumentationRegistry
                 .getInstrumentation()
                 .context.assets
-                .open(PLAN)
+                .open(asset)
                 .use { it.readBytes() }
         activePlan.parentFile?.mkdirs()
         activePlan.writeBytes(bytes)

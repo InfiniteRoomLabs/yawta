@@ -140,8 +140,7 @@ class PlanScreenTest {
         sample,
         isSample = true,
         today = today,
-        counts = { counts[it].orEmpty() },
-        storedSets = sets,
+        stored = StoredPlan(counts = { counts[it].orEmpty() }, sets = sets),
     )
 
     private fun showState(
@@ -295,7 +294,12 @@ class PlanScreenTest {
                 ),
             )
         val state =
-            PlanUiState.Ready.of(plan, isSample = true, today = WEDNESDAY, counts = { mapOf("goblet-squat" to 10) })
+            PlanUiState.Ready.of(
+                plan,
+                isSample = true,
+                today = WEDNESDAY,
+                stored = StoredPlan(counts = { mapOf("goblet-squat" to 10) }),
+            )
         showState(state) { content -> FontScale(2f) { YawtaTheme(darkTheme = false, content = content) } }
 
         compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(5)

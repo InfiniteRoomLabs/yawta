@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.data.UnreadableReason
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
+import com.infiniteroomlabs.yawta.ui.log.LogUiState
 import com.infiniteroomlabs.yawta.ui.plan.PlanActions
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
@@ -52,12 +53,15 @@ class YawtaAppTest {
             YawtaTheme(darkTheme = false) {
                 YawtaApp(
                     state = state,
-                    planActions = PlanActions(),
-                    onRecoveredMessageShown = {
-                        shown++
-                        state = (state as PlanUiState.Ready).copy(showRecoveredMessage = false)
-                    },
+                    planActions =
+                        PlanActions(
+                            onRecoveredMessageShown = {
+                                shown++
+                                state = (state as PlanUiState.Ready).copy(showRecoveredMessage = false)
+                            },
+                        ),
                     imports = imports,
+                    log = LogUiState.Ready(sample, sets = 3, records = emptyMap()),
                     actions =
                         ImportActions(
                             onPick = { calls += "pick" },
@@ -97,7 +101,10 @@ class YawtaAppTest {
         compose.onNodeWithText("Notes").performClick()
         compose.onNodeWithText("Rules").assertIsDisplayed()
         compose.onNodeWithText("Log").performClick()
-        compose.onNodeWithText("The log of past sessions arrives in a later version of the app.").assertIsDisplayed()
+        compose
+            .onNodeWithText(
+                "Nothing is logged yet. The sets you mark done and the values you enter appear here, newest first.",
+            ).assertIsDisplayed()
         nav("Settings").performClick()
         compose.onNodeWithText("Import plan").assertIsDisplayed()
         nav("Plan").performClick()

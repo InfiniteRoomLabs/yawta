@@ -31,6 +31,7 @@ import com.infiniteroomlabs.yawta.domain.plan.Block
 import com.infiniteroomlabs.yawta.domain.plan.DayType
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.Plan
+import com.infiniteroomlabs.yawta.domain.plan.TrackField
 import com.infiniteroomlabs.yawta.domain.progress.DayProgress
 import com.infiniteroomlabs.yawta.domain.schedule.TodayLine
 import com.infiniteroomlabs.yawta.ui.isolate
@@ -50,12 +51,17 @@ const val PLAN_LIST_TAG = "plan-list"
  * @property onTapSet tap a circle, numbered from 1, of a sets item (spec F-07).
  * @property onToggleCheck toggle a check item (spec F-08).
  * @property onChooseSets choose a sets value of the plan's sets option (spec F-11).
+ * @property onSetValue set the value of a tracked field of an item, or remove it when null (spec F-20).
+ * @property onRecoveredMessageShown the one-shot message about unreadable saved data was shown
+ *   (spec section 6).
  */
 data class PlanActions(
     val onSelectDay: (LocalDate) -> Unit = {},
     val onTapSet: (Item, Int) -> Unit = { _, _ -> },
     val onToggleCheck: (Item) -> Unit = {},
     val onChooseSets: (Int) -> Unit = {},
+    val onSetValue: (Item, TrackField, Double?) -> Unit = { _, _, _ -> },
+    val onRecoveredMessageShown: () -> Unit = {},
 )
 
 /**
@@ -244,7 +250,7 @@ private fun BlockCard(
         }
         block.items.forEachIndexed { index, item ->
             HorizontalDivider(color = colors.line)
-            ItemRow(number = index + 1, item = item, progress = progress, actions = actions)
+            ItemRow(number = index + 1, item = item, date = state.selected, progress = progress, actions = actions)
         }
     }
 }

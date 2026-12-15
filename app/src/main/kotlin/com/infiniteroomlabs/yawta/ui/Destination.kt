@@ -17,7 +17,7 @@ enum class Destination(
     /** Today and the week (the start destination). */
     PLAN(R.string.nav_plan, R.drawable.ic_nav_plan),
 
-    /** Past sessions; a placeholder in this version. */
+    /** Every date with progress or tracked values, newest first (spec F-21). */
     LOG(R.string.nav_log, R.drawable.ic_nav_log),
 
     /** The plan's notes. */

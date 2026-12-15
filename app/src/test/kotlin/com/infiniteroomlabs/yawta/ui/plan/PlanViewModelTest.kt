@@ -11,9 +11,11 @@ import com.infiniteroomlabs.yawta.data.DataStoreProgressStore
 import com.infiniteroomlabs.yawta.data.DataStoreSettingsStore
 import com.infiniteroomlabs.yawta.data.PlanCandidate
 import com.infiniteroomlabs.yawta.data.PlanStore
+import com.infiniteroomlabs.yawta.data.ProgressStore
 import com.infiniteroomlabs.yawta.data.StoreFiles
 import com.infiniteroomlabs.yawta.data.StoreResets
 import com.infiniteroomlabs.yawta.data.StoreScopes
+import com.infiniteroomlabs.yawta.data.StoredProgress
 import com.infiniteroomlabs.yawta.data.candidateOf
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.ItemKind
@@ -21,12 +23,17 @@ import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.edit
 import com.infiniteroomlabs.yawta.domain.plan.item
 import com.infiniteroomlabs.yawta.domain.plan.str
+import com.infiniteroomlabs.yawta.domain.progress.DatedValue
+import com.infiniteroomlabs.yawta.domain.progress.LoggedProgress
 import com.infiniteroomlabs.yawta.domain.schedule.TodayLine
+import com.infiniteroomlabs.yawta.ui.log.LogUiState
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -46,6 +53,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
 
@@ -540,14 +548,245 @@ class PlanViewModelTest {
         model.ready()
         model.tapSet(item("goblet-squat"), circle = 3)
         model.await("sample progress") { it.countOn(WEDNESDAY, "goblet-squat") == 3 }
+        val stored = awaitFile(progressFile, "the sets and the weight they wrote") { it.contains("\"weight\":20.0") }
 
         store.replace(candidate("Imported Plan"))
         val imported = model.await("the import") { it.plan.id == "imported-plan" }
         assertEquals("the imported plan has its own progress", 0, imported.selectedProgress.done)
+        assertEquals("the import leaves the progress file as it was", stored, progressFile.readText())
         store.restoreSample()
 
         val restored = model.await("the sample again") { it.isSample }
         assertEquals(3, restored.countOn(WEDNESDAY, "goblet-squat"))
+        assertEquals("the restore leaves it too", stored, progressFile.readText())
+    }
+
+    private val squat get() = item("goblet-squat")
+    private val weight get() = squat.track.single()
+
+    /** The tracked state of [item]'s field [key] on [date]. */
+    private fun PlanUiState.Ready.tracked(
+        date: LocalDate,
+        item: Item,
+        key: String,
+    ) = progressOf(date).trackedOf(item).single { it.field.key == key }
+
+    @Test
+    fun happy_a_weight_typed_on_one_day_shows_as_last_time_on_a_later_day() {
+        val model = viewModel()
+        model.ready()
+        model.selectDay(MONDAY)
+        model.await("Monday selected") { it.selected == MONDAY }
+
+        model.setValue(squat, weight, 27.5)
+
+        model.await("the value") { it.tracked(MONDAY, squat, "weight").stored == 27.5 }
+        model.selectDay(WEDNESDAY)
+        val ready = model.await("Wednesday") { it.selected == WEDNESDAY }
+        val state = ready.tracked(WEDNESDAY, squat, "weight")
+        assertEquals(DatedValue(MONDAY, 27.5), state.last)
+        assertEquals("nothing is stored for Wednesday yet", null, state.stored)
+        assertEquals("the input shows the last value", 27.5, state.shown)
+        awaitFile(progressFile, "the value") {
+            it.contains("\"2026-12-14\":{\"items\":{},\"values\":{\"goblet-squat\":{\"weight\":27.5}}}")
+        }
+    }
+
+    @Test
+    fun happy_completing_a_set_writes_the_shown_weight_into_the_day_and_the_log_lists_both_days() {
+        val model = viewModel()
+        model.ready()
+        model.selectDay(MONDAY)
+        model.await("Monday selected") { it.selected == MONDAY }
+        model.setValue(squat, weight, 27.5)
+        model.await("the value") { it.tracked(MONDAY, squat, "weight").stored == 27.5 }
+        model.selectDay(WEDNESDAY)
+        model.await("Wednesday") { it.selected == WEDNESDAY }
+
+        model.tapSet(squat, circle = 1)
+
+        val ready = model.await("the weight written") { it.tracked(WEDNESDAY, squat, "weight").stored == 27.5 }
+        assertEquals(1, ready.countOn(WEDNESDAY, "goblet-squat"))
+        val log = model.awaitLog { it.dates == listOf(WEDNESDAY, MONDAY) }
+        assertEquals(listOf(WEDNESDAY, MONDAY), log.dates)
+        assertEquals(
+            LoggedProgress.SetsDone(1, 3),
+            log
+                .day(WEDNESDAY)
+                .entries
+                .single()
+                .progress,
+        )
+        assertEquals(
+            LoggedProgress.NotMarkedDone,
+            log
+                .day(MONDAY)
+                .entries
+                .single()
+                .progress,
+        )
+    }
+
+    @Test
+    fun edge_a_field_with_carry_false_is_written_only_by_an_edit() {
+        val model = viewModel()
+        model.ready()
+        val walk = item("walk-10")
+        val heartRate = walk.track.single { it.key == "heart-rate" }
+        model.selectDay(MONDAY)
+        model.await("Monday selected") { it.selected == MONDAY }
+        model.setValue(walk, heartRate, 118.0)
+        model.await("the heart rate") { it.tracked(MONDAY, walk, "heart-rate").stored == 118.0 }
+        model.selectDay(WEDNESDAY)
+        model.await("Wednesday") { it.selected == WEDNESDAY }
+
+        model.toggleCheck(walk)
+
+        val ready = model.await("walk done") { it.tracked(WEDNESDAY, walk, "speed").stored != null }
+        assertEquals("a field that carries is written", 2.5, ready.tracked(WEDNESDAY, walk, "speed").stored)
+        val heart = ready.tracked(WEDNESDAY, walk, "heart-rate")
+        assertEquals("never written without an edit", null, heart.stored)
+        assertEquals("never pre-filled", null, heart.shown)
+        assertEquals("the log still knows the last one", 118.0, heart.last?.value)
+    }
+
+    @Test
+    fun happy_clearing_an_input_removes_the_stored_value_and_the_earlier_value_shows_again() {
+        val model = viewModel()
+        model.ready()
+        model.selectDay(MONDAY)
+        model.await("Monday selected") { it.selected == MONDAY }
+        model.setValue(squat, weight, 27.5)
+        model.selectDay(WEDNESDAY)
+        model.await("Wednesday") { it.selected == WEDNESDAY && it.tracked(MONDAY, squat, "weight").stored == 27.5 }
+        model.setValue(squat, weight, 30.0)
+        model.await("the edit") { it.tracked(WEDNESDAY, squat, "weight").shown == 30.0 }
+
+        model.setValue(squat, weight, null)
+
+        val state =
+            model
+                .await("cleared") {
+                    it.tracked(WEDNESDAY, squat, "weight").stored == null
+                }.tracked(WEDNESDAY, squat, "weight")
+        assertEquals(27.5, state.shown)
+    }
+
+    @Test
+    fun raging_a_value_that_is_not_a_number_from_zero_to_the_limit_is_never_sent_to_the_store() {
+        val recording = RecordingStore()
+        val model = PlanViewModel(store, recording, stateStores().second, resets, { clock }, Dispatchers.Unconfined)
+        model.ready()
+
+        for (value in listOf(-5.0, -0.01, 100000.01, 1e9, Double.NaN, Double.POSITIVE_INFINITY, Double.MAX_VALUE)) {
+            model.setValue(squat, weight, value)
+        }
+        // An item the day does not show, and a field the item does not have.
+        model.setValue(item("walk-30"), item("walk-30").track.first(), 3.0)
+        model.setValue(squat, item("walk-10").track.first(), 3.0)
+        model.setValue(squat, weight, 22.456)
+        model.setValue(squat, weight, null)
+        shadowOf(Looper.getMainLooper()).idle()
+        recording.awaitCalls(2)
+
+        assertEquals(listOf(22.46, null), recording.values)
+        assertEquals(listOf("goblet-squat"), recording.itemIds.distinct())
+    }
+
+    @Test
+    fun sad_a_value_for_a_day_the_screen_does_not_show_is_not_stored() {
+        val model = viewModel()
+        model.ready()
+
+        // Only the selected day of the shown week is ever written.
+        model.setValue(item("walk-30"), item("walk-30").track.first(), 3.0)
+        model.setValue(squat, weight, 20.0)
+
+        val ready = model.await("the one valid value") { it.tracked(WEDNESDAY, squat, "weight").stored == 20.0 }
+        assertEquals(
+            null,
+            ready
+                .progressOf(LocalDate.of(2026, 12, 15))
+                .trackedOf(item("walk-30"))
+                .first()
+                .stored,
+        )
+        val stored = awaitFile(progressFile, "the value") { it.contains("\"goblet-squat\":{\"weight\":20.0}") }
+        assertFalse(stored, stored.contains("walk-30"))
+    }
+
+    @Test
+    fun happy_the_log_follows_the_store_and_is_empty_for_a_plan_without_progress() {
+        val model = viewModel()
+        model.ready()
+        assertEquals(emptyList<LocalDate>(), model.awaitLog { true }.dates)
+
+        model.toggleCheck(item("plank"))
+
+        assertEquals(listOf(WEDNESDAY), model.awaitLog { it.dates.isNotEmpty() }.dates)
+    }
+
+    @Test
+    fun edge_the_log_of_an_imported_plan_lists_only_its_own_dates() {
+        val model = viewModel()
+        model.ready()
+        model.toggleCheck(item("plank"))
+        model.awaitLog { it.dates.isNotEmpty() }
+
+        store.replace(candidate("Imported Plan"))
+
+        model.await("the import") { it.plan.id == "imported-plan" }
+        assertEquals(emptyList<LocalDate>(), model.awaitLog { it.plan.id == "imported-plan" }.dates)
+    }
+
+    /** Waits until the log is ready and [condition] holds, running the main looper meanwhile. */
+    private fun PlanViewModel.awaitLog(condition: (LogUiState.Ready) -> Boolean): LogUiState.Ready {
+        val deadline = System.nanoTime() + TIMEOUT_NS
+        while (true) {
+            shadowOf(Looper.getMainLooper()).idle()
+            val ready = log.value as? LogUiState.Ready
+            if (ready != null && condition(ready)) return ready
+            check(System.nanoTime() < deadline) { "timed out waiting for the log; it is ${log.value}" }
+            Thread.sleep(POLL_MS)
+        }
+    }
+
+    /** A progress store that records what the view model sends and stores nothing. */
+    private class RecordingStore : ProgressStore {
+        val values = CopyOnWriteArrayList<Double?>()
+        val itemIds = CopyOnWriteArrayList<String>()
+
+        override val progress: Flow<StoredProgress> = flowOf(StoredProgress())
+
+        override suspend fun updateCount(
+            planId: String,
+            date: LocalDate,
+            itemId: String,
+            change: (Int) -> Int,
+        ): Int = 0
+
+        override suspend fun updateItem(
+            planId: String,
+            date: LocalDate,
+            item: Item,
+            change: (Int) -> Int,
+        ): Int = 0
+
+        override suspend fun setValue(
+            planId: String,
+            date: LocalDate,
+            itemId: String,
+            key: String,
+            value: Double?,
+        ) {
+            itemIds += itemId
+            values += value
+        }
+
+        fun awaitCalls(count: Int) {
+            val deadline = System.nanoTime() + TIMEOUT_NS
+            while (values.size < count && System.nanoTime() < deadline) Thread.sleep(POLL_MS)
+        }
     }
 
     @Test
@@ -638,6 +877,7 @@ class PlanViewModelTest {
     }
 
     private companion object {
+        val MONDAY: LocalDate = LocalDate.of(2026, 12, 14)
         val WEDNESDAY: LocalDate = LocalDate.of(2026, 12, 16)
         val THURSDAY: LocalDate = LocalDate.of(2026, 12, 17)
         const val TIMEOUT_NS = 10_000_000_000L

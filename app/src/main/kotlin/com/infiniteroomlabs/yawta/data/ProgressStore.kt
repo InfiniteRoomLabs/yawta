@@ -317,7 +317,7 @@ internal object ProgressSerializer : Serializer<StoredProgress> {
                 StoreFiles
                     .byId(fields)
                     .mapNotNull { (key, number) ->
-                        StoreFiles.trackedNumber(number)?.let { key to it }
+                        TrackedNumbers.read(number)?.let { key to it }
                     }.toMap()
             }.filterValues { it.isNotEmpty() }
 

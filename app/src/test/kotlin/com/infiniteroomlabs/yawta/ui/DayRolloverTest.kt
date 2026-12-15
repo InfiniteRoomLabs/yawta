@@ -22,6 +22,10 @@ import java.util.TimeZone
  * time zone moves from Pago Pago (UTC-11) to Kiritimati (UTC+14), 25 hours apart, so the local
  * date is always another one, and the system's broadcast reaches the screen while it is visible,
  * or the screen catches up when it is visible again.
+ *
+ * This is the one place in the unit tests that reads the real clock: `todayIn` asks the system for
+ * the current date in a zone, since the activity's container makes its own system clock, and the
+ * zones are 25 hours apart so that date is never the same in both whenever the test runs.
  */
 @RunWith(AndroidJUnit4::class)
 class DayRolloverTest {
