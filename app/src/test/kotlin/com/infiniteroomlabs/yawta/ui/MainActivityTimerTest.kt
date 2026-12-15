@@ -168,6 +168,21 @@ class MainActivityTimerTest {
     }
 
     @Test
+    fun edge_a_rotation_keeps_the_timer_and_shows_no_countdown_notification() {
+        shadowOf(compose.activity.application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        startThePlank()
+        val running = container.timers.status.value
+
+        compose.activityRule.scenario.recreate()
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.waitForIdle()
+
+        assertEquals(running, container.timers.status.value)
+        compose.onNodeWithTag(TIMER_BAR_TAG).assertIsDisplayed()
+        assertEquals("a rotation is not leaving the app", 0, notifications.size())
+    }
+
+    @Test
     fun corner_a_plan_import_while_a_timer_runs_leaves_the_timer_running() {
         startThePlank()
         val running = container.timers.status.value
