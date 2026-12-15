@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `domain.timer` (spec F-09, F-10, section 7): the one timer (a label, a duration of 1 to 3600 seconds, its end on the elapsed time since boot, and the boot count it started under), the remaining time as `m:ss` rounded up with 0:00 at the end, the duration of a Start button as whole minutes and the seconds left over, and what happens to a stored timer when the app starts: one from an earlier boot is discarded (also when the boot count cannot be read, since its start would then lie after now), one whose end has passed is cleared, a running one resumes. Time enters only through injected providers of the elapsed time and the boot count
+- The timer store (spec section 6), `files/datastore/timer.json` on Jetpack DataStore, made once by the app container, with the rules of the other state stores: a file this version cannot read is reset with the one-shot message, and writes start on the caller's thread so they reach the file in the order they were asked for. A timer the app could not have started is dropped without a reset: a label a plan could not hold, a duration outside 1 to 3600 seconds, an end before boot, a boot count that is not one, or any of these numbers written other than as plain integer digits (the plan parser reads a huge exponent as 1e7, which would have been a plausible end). An end far in the future is read and then discarded by the start rules
+- The settings store keeps the timer sound setting (spec F-13), off by default, as `"timerSound": true` inside the existing settings file only when it is on, so a file of the last release reads as it is and stays the same until the sound is turned on
 
 ## [0.5.0] - 2026-12-15
 

@@ -3,10 +3,12 @@ package com.infiniteroomlabs.yawta
 import android.content.Context
 import com.infiniteroomlabs.yawta.data.DataStoreProgressStore
 import com.infiniteroomlabs.yawta.data.DataStoreSettingsStore
+import com.infiniteroomlabs.yawta.data.DataStoreTimerStore
 import com.infiniteroomlabs.yawta.data.PlanStore
 import com.infiniteroomlabs.yawta.data.ProgressStore
 import com.infiniteroomlabs.yawta.data.SettingsStore
 import com.infiniteroomlabs.yawta.data.StoreResets
+import com.infiniteroomlabs.yawta.data.TimerStore
 import com.infiniteroomlabs.yawta.ui.settings.ImportFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +69,11 @@ class AppContainer(
         DataStoreSettingsStore.create(File(filesDir, SETTINGS_FILE), storeScope, storeResets)
     }
 
+    /** The timer store (spec section 6, F-10), `files/datastore/timer.json`, made on first use. */
+    val timerStore: TimerStore by lazy {
+        DataStoreTimerStore.create(File(filesDir, TIMER_FILE), storeScope, storeResets)
+    }
+
     private companion object {
         /** The bundled sample plan, byte for byte `docs/reference/sample.plan.json`. */
         const val SAMPLE_PLAN_ASSET = "sample.plan.json"
@@ -77,5 +84,6 @@ class AppContainer(
         /** Where the state stores live, as DataStore's own `dataStoreFile` names them. */
         const val PROGRESS_FILE = "datastore/progress.json"
         const val SETTINGS_FILE = "datastore/settings.json"
+        const val TIMER_FILE = "datastore/timer.json"
     }
 }
