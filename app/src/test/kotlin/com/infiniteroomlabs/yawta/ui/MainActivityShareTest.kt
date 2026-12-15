@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.ProviderInfo
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -64,7 +66,18 @@ class MainActivityShareTest {
     private fun serve(
         uri: Uri,
         bytes: ByteArray,
-    ) = shadowOf(context.contentResolver).registerInputStream(uri, ByteArrayInputStream(bytes))
+    ) {
+        // The app asks the package manager who serves the authority before it reads a share.
+        val provider =
+            ProviderInfo().apply {
+                authority = uri.authority
+                name = "com.example.FilesProvider"
+                packageName = "com.example"
+                applicationInfo = ApplicationInfo().apply { packageName = "com.example" }
+            }
+        shadowOf(context.packageManager).addOrUpdateProvider(provider)
+        shadowOf(context.contentResolver).registerInputStream(uri, ByteArrayInputStream(bytes))
+    }
 
     private fun shareIntent(
         uri: Uri?,

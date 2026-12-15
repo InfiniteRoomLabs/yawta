@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
 
     /** Starts the import flow for a plan shared to the app; anything else is not ours to handle. */
     private fun handle(intent: Intent?) {
-        when (val shared = sharedPlanOf(intent, packageName)) {
+        when (val shared = sharedPlanOf(intent, packageName, ::providerPackageOf)) {
             SharedPlan.None -> Unit
             SharedPlan.Unusable -> importFlow.import { null }
             is SharedPlan.File -> importFrom(shared.uri)
@@ -87,6 +87,14 @@ class MainActivity : ComponentActivity() {
         val resolver = applicationContext.contentResolver
         importFlow.import { resolver.openInputStream(uri) }
     }
+
+    /** The package whose provider answers [authority], or null when none does (or it is not visible). */
+    private fun providerPackageOf(authority: String): String? =
+        try {
+            packageManager.resolveContentProvider(authority, 0)?.packageName
+        } catch (ignored: RuntimeException) {
+            null
+        }
 
     private companion object {
         // The picker lists every file; whether it is a plan is decided by parsing it, not by the

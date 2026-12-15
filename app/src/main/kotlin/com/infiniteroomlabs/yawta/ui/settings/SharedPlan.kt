@@ -31,8 +31,12 @@ sealed interface SharedPlan {
  *   so a plan is never imported twice from one share;
  * - the file is the `EXTRA_STREAM` URI, and only a `content` URI is accepted: not `file`, which
  *   would name a path, and not `android.resource` or anything else;
- * - a `content` URI whose authority is the app's own is refused, so a sender cannot point the
- *   import at the app's own providers;
+ * - an authority with user information (`user@host`) is refused: Android finds the provider
+ *   without that prefix, so a text check of the authority would be checked against another string;
+ * - the provider is decided by resolving the authority, not by its text: a URI whose provider
+ *   belongs to the app itself, or does not resolve at all, is refused, so a sender cannot point
+ *   the import at the app's own providers. The text of the authority is compared as well (any
+ *   case, the package name alone or followed by a dot), as a second line;
  * - the declared MIME type is not looked at, nor is the file's display name: only the content
  *   decides, by parsing;
  * - an extra that cannot be read as a URI (a malformed parcel) is an unusable share, not a crash.
@@ -41,10 +45,13 @@ sealed interface SharedPlan {
  * at most one byte more than a plan may have, and a source that cannot be opened is an outcome.
  *
  * @param ownPackage the app's package name, which its provider authorities begin with.
+ * @param providerPackage the package of the provider an authority resolves to, or null when it
+ *   resolves to none (the platform's `PackageManager.resolveContentProvider`).
  */
 fun sharedPlanOf(
     intent: Intent?,
     ownPackage: String,
+    providerPackage: (authority: String) -> String?,
 ): SharedPlan =
     when {
         intent == null || intent.action != Intent.ACTION_SEND -> {
@@ -56,7 +63,7 @@ fun sharedPlanOf(
         }
 
         else -> {
-            streamOf(intent)?.takeIf { acceptable(it, ownPackage) }?.let { SharedPlan.File(it) }
+            streamOf(intent)?.takeIf { acceptable(it, ownPackage, providerPackage) }?.let { SharedPlan.File(it) }
                 ?: SharedPlan.Unusable
         }
     }
@@ -72,11 +79,13 @@ private fun streamOf(intent: Intent): Uri? =
 private fun acceptable(
     uri: Uri,
     ownPackage: String,
+    providerPackage: (String) -> String?,
 ): Boolean {
-    val authority = uri.authority.orEmpty().lowercase()
+    val authority = uri.authority.orEmpty()
+    val lower = authority.lowercase()
     val own = ownPackage.lowercase()
-    return uri.scheme == ContentResolver.SCHEME_CONTENT &&
-        authority.isNotEmpty() &&
-        authority != own &&
-        !authority.startsWith("$own.")
+    val textOk = lower.isNotEmpty() && '@' !in authority && lower != own && !lower.startsWith("$own.")
+    val provider = if (textOk) providerPackage(authority) else null
+    return uri.scheme == ContentResolver.SCHEME_CONTENT && provider != null &&
+        !provider.equals(ownPackage, ignoreCase = true)
 }

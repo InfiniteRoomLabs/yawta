@@ -23,7 +23,17 @@ class SharedPlanTest {
             if (stream != null) putExtra(Intent.EXTRA_STREAM, stream)
         }
 
-    private fun shared(intent: Intent?): SharedPlan = sharedPlanOf(intent, OWN)
+    // What the package manager would answer for an authority: the providers that exist.
+    private val providers =
+        mapOf(
+            "com.example.files" to "com.example",
+            "${OWN}x.files" to "${OWN}x",
+            "${OWN}other" to "${OWN}other",
+            "alias.of.own.provider" to OWN,
+            "$OWN.androidx-startup" to OWN,
+        )
+
+    private fun shared(intent: Intent?): SharedPlan = sharedPlanOf(intent, OWN) { providers[it] }
 
     @Test
     fun happy_a_share_of_a_content_uri_is_a_file_to_import() {
@@ -90,6 +100,46 @@ class SharedPlanTest {
         for (text in own) {
             assertEquals(text, SharedPlan.Unusable, shared(share(Uri.parse(text))))
         }
+    }
+
+    @Test
+    fun raging_an_authority_with_user_information_is_unusable_whatever_it_names() {
+        val hostile =
+            listOf(
+                "content://x@$OWN.something/doc",
+                "content://com.example.files@$OWN.provider/doc",
+                "content://user:secret@com.example.files/doc",
+                "content://com.example.files@com.example.files/doc",
+                "content://$OWN@com.example.files/doc",
+                "content://@com.example.files/doc",
+            )
+        for (text in hostile) {
+            assertEquals(text, SharedPlan.Unusable, shared(share(Uri.parse(text))))
+        }
+    }
+
+    @Test
+    fun raging_an_authority_that_resolves_to_no_provider_is_unusable() {
+        assertEquals(SharedPlan.Unusable, shared(share(Uri.parse("content://nobody.serves.this/doc"))))
+    }
+
+    @Test
+    fun raging_a_provider_of_the_app_under_an_authority_that_does_not_look_like_it_is_unusable() {
+        assertEquals(SharedPlan.Unusable, shared(share(Uri.parse("content://alias.of.own.provider/doc"))))
+    }
+
+    @Test
+    fun edge_an_authority_in_another_case_still_resolves_by_its_own_text() {
+        // Authorities are matched as written; a different case names no provider.
+        assertEquals(SharedPlan.Unusable, shared(share(Uri.parse("content://COM.EXAMPLE.FILES/doc"))))
+        assertEquals(SharedPlan.Unusable, shared(share(Uri.parse("content://${OWN.uppercase()}/doc"))))
+    }
+
+    @Test
+    fun edge_the_name_of_another_app_that_only_starts_like_this_one_is_another_app() {
+        val uri = Uri.parse("content://${OWN}other/doc")
+
+        assertEquals(SharedPlan.File(uri), shared(share(uri)))
     }
 
     @Test
