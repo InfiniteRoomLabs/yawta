@@ -18,12 +18,33 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Yawta">
 
+        <!--
+        singleTop: a share that starts with FLAG_ACTIVITY_NEW_TASK (and not
+        NEW_DOCUMENT or MULTIPLE_TASK) while MainActivity is the top of the app's
+        own task arrives in its onNewIntent instead of starting a second one. A
+        sender without NEW_TASK gets a new instance in its own task, and the Files
+        app always starts a new task (spec F-14, section 7).
+        The ACTION_SEND filter takes any of the four types file managers
+        declare for a .json file (spec section 7, fact X-12). The file itself
+        is the content URI in EXTRA_STREAM, which a filter cannot match on, so
+        the app checks its scheme; the import decides by parsing, never by the
+        declared type. Reading a shared content URI needs no permission.
+        -->
         <activity
             android:name=".ui.MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="text/json" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 

@@ -35,7 +35,7 @@ internal class JsonNumbers(
     ): Int? {
         val number = read(element, at, "an integer") { wholeNumberOf(it) }
         val value = number?.let { n -> allowed.firstOrNull { n.compareTo(BigDecimal(it)) == 0 } }
-        if (number != null && value == null) sink.report(at, "enum", "must be one of ${allowed.joinToString()}")
+        if (number != null && value == null) sink.report(at, PlanRule.ENUM, "must be one of ${allowed.joinToString()}")
         return value
     }
 
@@ -63,7 +63,7 @@ internal class JsonNumbers(
         convert: (JsonElement) -> T?,
     ): T? =
         if (element != null && (literalOf(element)?.length ?: 0) > PlanRules.MAX_NUMBER_LENGTH) {
-            sink.report(at, PlanRules.NUMBER, "is written with more than ${PlanRules.MAX_NUMBER_LENGTH} characters")
+            sink.report(at, PlanRule.NUMBER, "is written with more than ${PlanRules.MAX_NUMBER_LENGTH} characters")
             null
         } else {
             sink.typed(element, at, expected, convert)
@@ -77,7 +77,7 @@ internal class JsonNumbers(
         exclusiveMinimum: Boolean,
     ): Boolean {
         val ok = !exclusiveMinimum || value > minimum.toDouble()
-        if (!ok) sink.report(at, "exclusiveMinimum", "must be above ${minimum.toPlainString()}")
+        if (!ok) sink.report(at, PlanRule.EXCLUSIVE_MINIMUM, "must be above ${minimum.toPlainString()}")
         return ok
     }
 
@@ -91,9 +91,17 @@ internal class JsonNumbers(
     ): Boolean {
         val low = if (exclusiveMinimum) number <= minimum else number < minimum
         when {
-            low && exclusiveMinimum -> sink.report(at, "exclusiveMinimum", "must be above ${minimum.toPlainString()}")
-            low -> sink.report(at, "minimum", "must be at least ${minimum.toPlainString()}")
-            number > maximum -> sink.report(at, "maximum", "must be at most ${maximum.toPlainString()}")
+            low && exclusiveMinimum -> {
+                sink.report(at, PlanRule.EXCLUSIVE_MINIMUM, "must be above ${minimum.toPlainString()}")
+            }
+
+            low -> {
+                sink.report(at, PlanRule.MINIMUM, "must be at least ${minimum.toPlainString()}")
+            }
+
+            number > maximum -> {
+                sink.report(at, PlanRule.MAXIMUM, "must be at most ${maximum.toPlainString()}")
+            }
         }
         return !low && number <= maximum
     }

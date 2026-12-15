@@ -55,7 +55,7 @@ internal class JsonShapeScan(
         if (ok) {
             frames += Frame(isObject)
         } else {
-            sink.report(here(), PlanRules.DEPTH, "nested deeper than ${PlanRules.MAX_DEPTH} levels")
+            sink.report(here(), PlanRule.DEPTH, "nested deeper than ${PlanRules.MAX_DEPTH} levels")
         }
         return ok
     }
@@ -67,7 +67,7 @@ internal class JsonShapeScan(
             frame.name = value
             if (!frame.names.add(value)) {
                 val message = "the property '${excerpt(value)}' appears twice in one object"
-                sink.report(here(), PlanRules.DUPLICATE_KEY, message)
+                sink.report(here(), PlanRule.DUPLICATE_KEY, message)
             }
         }
     }

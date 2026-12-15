@@ -2,7 +2,6 @@ package com.infiniteroomlabs.yawta.ui.plan
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -14,14 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -38,7 +35,10 @@ import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.ItemKind
 import com.infiniteroomlabs.yawta.domain.plan.Plan
 import com.infiniteroomlabs.yawta.domain.schedule.TodayLine
+import com.infiniteroomlabs.yawta.ui.isolate
+import com.infiniteroomlabs.yawta.ui.theme.CardShape
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
+import com.infiniteroomlabs.yawta.ui.theme.cardFrame
 import java.time.LocalDate
 import java.util.Locale
 
@@ -64,6 +64,7 @@ fun PlanScreen(
         item(key = "header") { PlanHeader(state.plan) }
         item(key = "today") { TodayCard(state) }
         item(key = "week") { WeekStrip(state, onSelectDay) }
+        if (state.isSample) item(key = "sample-banner") { SampleBanner() }
         item(key = "title") { DayTitle(state) }
         if (day.blocks.isEmpty()) {
             item(key = "no-blocks") { DayTypeCard(day.dayType) }
@@ -285,12 +286,3 @@ private fun timePattern(locale: Locale): String {
     val skeleton = if (DateFormat.is24HourFormat(LocalContext.current)) "Hm" else "hm"
     return DateFormat.getBestDateTimePattern(locale, skeleton)
 }
-
-/** The frame of a card: full width, [background], and a thin [outline] (spec section 8: surface and line). */
-internal fun Modifier.cardFrame(
-    background: Color,
-    outline: Color,
-): Modifier = fillMaxWidth().background(background, CardShape).border(1.dp, outline, CardShape)
-
-/** Cards and the today card. */
-internal val CardShape = RoundedCornerShape(size = 14.dp)

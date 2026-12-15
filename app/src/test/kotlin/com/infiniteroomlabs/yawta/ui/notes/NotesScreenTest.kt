@@ -25,6 +25,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -56,6 +57,12 @@ class NotesScreenTest {
 
     private fun scrollTo(text: String) = compose.onNodeWithTag(NOTES_LIST_TAG).performScrollToNode(hasText(text))
 
+    /** Scrolls to [text], which is in a lazy item of its own, and asserts that it is composed there. */
+    private fun shown(text: String) {
+        scrollTo(text)
+        compose.onNodeWithText(text).assertExists()
+    }
+
     @Test
     fun happy_every_block_type_of_every_section_is_shown_in_order() {
         show()
@@ -64,18 +71,18 @@ class NotesScreenTest {
         compose
             .onNodeWithText("First week: do 2 sets, not 3. Sore muscles for a day or two afterward are normal.")
             .assertIsDisplayed()
-        compose.onNodeWithText("Repeat this same week for 8 weeks. Only the weights change.").assertExists()
+        shown("Repeat this same week for 8 weeks. Only the weights change.")
         scrollTo("Leave these out")
-        compose.onNodeWithText("Training through sharp pain.").assertExists()
+        shown("Training through sharp pain.")
         scrollTo("When you miss a session")
-        compose.onNodeWithText("Reasons that count").assertExists()
-        compose.onNodeWithText("Travel makes the session impossible.").assertExists()
-        compose.onNodeWithText("Anything else means you go, even if you only do half the session.").assertExists()
-        compose.onNodeWithText("Short version for those days").assertExists()
+        shown("Reasons that count")
+        shown("Travel makes the session impossible.")
+        shown("Anything else means you go, even if you only do half the session.")
+        shown("Short version for those days")
         scrollTo("Timing")
-        compose.onNodeWithText("Backup").assertExists()
-        compose.onNodeWithText("7:00 AM, before the day gets busy.").assertExists()
-        compose.onNodeWithText("These times are made up for the sample plan.").assertExists()
+        shown("Backup")
+        shown("7:00 AM, before the day gets busy.")
+        shown("These times are made up for the sample plan.")
         scrollTo("Later, from week 5")
         compose.onNodeWithText("Add 5 minutes to each walk.").assertIsDisplayed()
     }
@@ -126,10 +133,12 @@ class NotesScreenTest {
     fun edge_at_font_scale_two_on_a_narrow_screen_no_text_is_clipped() {
         show(fontScale = 2f)
 
-        for (index in sample.notes.indices) {
+        // Every block is an item of its own, after the item of its section's title.
+        for (index in 0 until sample.notes.sumOf { 1 + it.blocks.size }) {
             compose.onNodeWithTag(NOTES_LIST_TAG).performScrollToIndex(index)
             compose.assertNoTextOverflows()
         }
+        scrollTo("Add a side plank to the daily mobility block.")
         compose.onNodeWithText("Add a side plank to the daily mobility block.").assertIsDisplayed()
     }
 
@@ -143,13 +152,45 @@ class NotesScreenTest {
                 PlanFixtures.parse(PlanFixtures.sample().edit("/notes/0/blocks/0/entries", entries)),
             )
         show(plan, fontScale = 2f)
-        compose.onNodeWithTag(NOTES_LIST_TAG).performScrollToIndex(0)
+        // Item 0 is the section's title; the numbered list is the item after it.
+        compose.onNodeWithTag(NOTES_LIST_TAG).performScrollToIndex(1)
 
         val lines =
             (1..MAX_ENTRIES).associateWith { number ->
                 compose.onAllNodesWithText(number.toString()).fetchSemanticsNodes().map { lineCountOf(it) }
             }
         assertEquals(emptyMap<Int, List<Int>>(), lines.filterValues { it.isEmpty() || it.any { count -> count != 1 } })
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h800dp")
+    fun raging_a_section_of_fifteen_hundred_entries_composes_only_the_blocks_in_view() {
+        // The Phase 4 security lane's input: 50 bulleted blocks of 30 entries in one section took
+        // 5 seconds to compose at once on the managed device, when the section was the lazy item.
+        val entry = buildJsonObject { put("text", "crowded") }
+        val block =
+            buildJsonObject {
+                put("type", "bulleted")
+                put("entries", JsonArray(List(MAX_ENTRIES) { entry }))
+            }
+        val blocks = JsonArray(List(MAX_BLOCKS) { block })
+        val section =
+            buildJsonObject {
+                put("title", "Crowded")
+                put("blocks", blocks)
+            }
+        val plan =
+            PlanFixtures.planOf(
+                PlanFixtures.parse(PlanFixtures.sample().edit("/notes", JsonArray(listOf(section)))),
+            )
+        show(plan)
+
+        compose.onNodeWithText("Crowded").assertIsDisplayed()
+        val composed = compose.onAllNodesWithText("crowded").fetchSemanticsNodes().size
+        assertTrue(
+            "$composed of ${MAX_BLOCKS * MAX_ENTRIES} entries were composed",
+            composed in 1 until MAX_ENTRIES * 4,
+        )
     }
 
     /** How many lines the text of [node] is laid out on. */
@@ -162,5 +203,6 @@ class NotesScreenTest {
 
     private companion object {
         const val MAX_ENTRIES = 30
+        const val MAX_BLOCKS = 50
     }
 }

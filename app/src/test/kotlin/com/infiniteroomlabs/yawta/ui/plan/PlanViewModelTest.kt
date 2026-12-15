@@ -6,7 +6,9 @@ import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.AppContainer
+import com.infiniteroomlabs.yawta.data.PlanCandidate
 import com.infiniteroomlabs.yawta.data.PlanStore
+import com.infiniteroomlabs.yawta.data.candidateOf
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.edit
 import com.infiniteroomlabs.yawta.domain.plan.str
@@ -160,6 +162,55 @@ class PlanViewModelTest {
         assertFalse(model.ready().showRecoveredMessage)
         assertTrue(store.badFile.isFile)
         assertFalse(viewModel().ready().showRecoveredMessage)
+    }
+
+    private fun candidate(name: String): PlanCandidate =
+        candidateOf(PlanFixtures.bytesOf(PlanFixtures.renamed("imported-plan", name)))
+
+    @Test
+    fun happy_an_import_replaces_the_shown_plan_and_keeps_the_selected_day() {
+        val model = viewModel()
+        model.selectDay(LocalDate.of(2026, 12, 18))
+
+        store.replace(candidate("Imported Plan"))
+
+        val ready = model.ready()
+        assertEquals("Imported Plan", ready.plan.name)
+        assertFalse(ready.isSample)
+        assertEquals(LocalDate.of(2026, 12, 18), ready.selected)
+    }
+
+    @Test
+    fun happy_restoring_the_sample_shows_the_sample_again() {
+        store.replace(candidate("Imported Plan"))
+        val model = viewModel()
+        assertEquals("Imported Plan", model.ready().plan.name)
+
+        store.restoreSample()
+
+        assertTrue(model.ready().isSample)
+        assertEquals("sample-week", model.ready().plan.id)
+    }
+
+    @Test
+    fun corner_an_import_keeps_a_recovered_message_that_has_not_been_shown_yet() {
+        store.activeFile.parentFile?.mkdirs()
+        store.activeFile.writeText("{ not json")
+        val model = viewModel()
+        assertTrue(model.ready().showRecoveredMessage)
+
+        store.replace(candidate("Imported Plan"))
+
+        assertTrue("the user is still told once", model.ready().showRecoveredMessage)
+        assertEquals("Imported Plan", model.ready().plan.name)
+    }
+
+    @Test
+    fun corner_a_change_of_the_plan_before_the_first_read_ends_is_not_lost() {
+        // The read and the change both happen before the model looked: it shows the newest plan.
+        store.replace(candidate("Imported Plan"))
+
+        assertEquals("Imported Plan", viewModel().ready().plan.name)
     }
 
     @Test

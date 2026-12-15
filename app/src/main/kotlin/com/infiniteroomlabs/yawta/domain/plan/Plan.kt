@@ -41,6 +41,10 @@ data class Plan(
 
     /** The number of items in the whole plan (V-07 caps it). */
     val itemCount: Int get() = blocks.values.sumOf { it.items.size }
+
+    /** The number of weekdays whose day type has at least one item: the days the plan trains on. */
+    val trainingDays: Int
+        get() = Weekday.entries.count { weekday -> blocksOf(dayTypeOn(weekday)).any { it.items.isNotEmpty() } }
 }
 
 /** The seven keys of the plan's `week` object, Monday first (spec F-02). */

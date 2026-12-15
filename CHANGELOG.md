@@ -6,6 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
+You can now use your own plan. Import a plan file from Settings or share one to the app from a file manager; the app checks the file, tells you what is wrong with it if it cannot be read, and asks before it replaces the plan you have. Nothing can be ticked off yet: tracking comes with the next release.
+
+### Added
+
+- Plan import (spec F-14), one flow for two entry points: Settings, then Import plan, opens the system document picker, and the share sheet (`ACTION_SEND`, accepted for `application/json`, `text/json`, `application/octet-stream`, and `text/plain`) hands the app a file; the file's content decides, never its declared type or its name. The app reads at most 262144 bytes plus one off the main thread, checks the file with the plan reader, and shows either the plan's name, number of training days, and number of items, to confirm, or the first problem, the number of problems ("at least 20" at the limit), and where it is, with the note that the current plan is unchanged. Only a confirmation replaces the active plan: the validated bytes are written to a temporary file next to `active.json` and renamed over it in one atomic move, so a failed write leaves the old plan as it was. A share that arrives while a confirmation is open, a second share, and the same file twice each replace what is on screen with the newest request; a write that has started always finishes; a configuration change, a process recreation, or the system re-delivering the intent from the recents list does not import again. The share intent is treated as untrusted: only a `content` URI whose authority has no user information and resolves to a provider of another package is read, nothing is read from an intent extra but the stream, and no permission is needed or added
+- Settings, plan section (spec F-13): the plan's name, id, number of items, and whether it is the bundled sample or an imported plan, Import plan, and Restore sample plan, which asks first and removes only `active.json` (the set-aside copy and every other store stay); a line says that Reminders, Timers, and About arrive in a later version
+- The sample banner on the Plan screen while the bundled sample is active: "Sample plan. Import your own in Settings." (E2E-01 expects it)
+- Problem texts for every rule of the plan format, in the app's own resources: `domain.plan.PlanRule` is the one form of all rule ids (a test fails when the parser reports an id that is not in it, or when a rule has no text); the file's own words never reach the screen, and the JSON pointer is cut to 60 characters with control and direction characters written out as `\uXXXX`
+- The plan store's write path: `PlanStore.replace` and `restoreSample`, and a `revision` that the Plan and Notes screens follow, so an import or a restore shows at once
+- `yawta.ui` talks to the new external element `android` (the document picker and the share sheet) in the architecture model
+- End-to-end tests E2E-08 (a plan shared to the app is checked, confirmed, and becomes the active plan, with the bundled sample file and with a small plan) and E2E-09 (a plan the app does not read shows the first error and leaves the active plan alone), which share synthetic files from the test APK's own provider; `NotesLoadTest` measures the most crowded valid Notes screen on the device; MT-005 (the system picker) is written for a person to run
+- The import confirmation answers Import only after 700 milliseconds on screen (again for each new question, so a share that replaces the question cannot be answered by a tap meant for the one before), ignores touches that another window covers, and says when the file was shared by another app
+
+### Changed
+
+- The chosen file is read for at most 30 seconds: then, or when a newer share or Cancel comes, its stream is closed and the app says the file could not be read; the read runs on a view of four background threads, so a provider that never answers cannot starve the rest of the app
+- The document picker's result goes through the same checks as a share (a `content` URI of another app's provider), and a share's `EXTRA_STREAM` must be the `ClipData` URI when there is one; a share that grants no read access, or comes from another user profile, is refused
+- A message that ends ("Imported ...", "The sample plan is active again") clears only itself, so one that ends in a task in the background no longer closes a newer import question in another task
+- Plan text placed in the app's own sentences stays inside its direction isolate whatever it holds, so a direction control in it can no longer reorder the app's own words; a line separator (U+2028) or a paragraph separator (U+2029) is refused in every string of a plan
+- Free-text fields a plan author writes by hand (an item's `cue`, the plan's and a day type's `summary`, and the `text` of a note paragraph, list entry, definition, or footnote) allow a line feed and a tab; every other control character is still refused everywhere, and names, labels, ids, units, `tagline`, `meta`, and `lead` stay on one line (lead decision of 2026-12-14; the owner may reverse it)
+- Every note block is a lazy item of the Notes screen: a section of 50 bulleted blocks of 30 entries took 5.3 seconds to open on the managed device and now opens in 0.7 seconds
+- The plan store sets a refused file aside with one atomic move (`ATOMIC_MOVE`), as the spec said it did
+- `MainActivity` is `singleTop`, and the manifest gains the `ACTION_SEND` filter; the merged manifest still requests no platform permission and exports only `MainActivity`
+- E2E-01 also expects the sample banner; the Settings destination is the plan section, no longer a placeholder
+
 ## [0.2.0] - 2026-12-14
 
 The app now shows a plan. It opens on the bundled sample plan with today's session, the week, and the plan's notes, all read-only: nothing can be ticked off yet, and your own plan cannot be imported until the next release.

@@ -13,7 +13,10 @@ data class PlanError(
     val path: String,
     val rule: String,
     val message: String,
-)
+) {
+    /** [rule] as a [PlanRule], or null for an id this app does not know. */
+    val known: PlanRule? get() = PlanRule.of(rule)
+}
 
 /** The outcome of [PlanParser.parse]. */
 sealed interface PlanParseResult {
@@ -130,12 +133,12 @@ internal class ErrorSink {
     /** Whether the limit is reached; later reports are dropped. */
     val isFull: Boolean get() = collected.size >= PlanRules.MAX_ERRORS
 
-    /** Reports an error at [at] unless the limit is reached. */
+    /** Reports an error at [at] unless the limit is reached; [PlanError.rule] is the rule's [PlanRule.id]. */
     fun report(
         at: Pointer,
-        rule: String,
+        rule: PlanRule,
         message: String,
     ) {
-        if (!isFull) collected += PlanError(at.toString(), rule, message)
+        if (!isFull) collected += PlanError(at.toString(), rule.id, message)
     }
 }

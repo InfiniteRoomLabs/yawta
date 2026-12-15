@@ -1,5 +1,6 @@
 package com.infiniteroomlabs.yawta.ui.plan
 
+import com.infiniteroomlabs.yawta.ui.isolate
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalTime
@@ -35,6 +36,20 @@ class PlanTextTest {
 
         assertEquals(listOf(0x2068, 0x202E, 'y'.code, 0x2069), isolate("${override}y").map { it.code })
         assertEquals(listOf(0x2068, 0x2069), isolate("").map { it.code })
+    }
+
+    @Test
+    fun raging_plan_text_cannot_close_or_leave_open_the_isolate_around_it() {
+        val override = Char(RIGHT_TO_LEFT_OVERRIDE)
+        val pop = Char(0x2069)
+        val ltr = Char(0x2066)
+
+        // A stray pop directional isolate is dropped, so the override stays inside the isolate.
+        assertEquals(listOf(0x2068, 'A'.code, 0x202E, 'B'.code, 0x2069), isolate("A$pop${override}B").map { it.code })
+        // An isolate the text opens is closed before the app's own words.
+        assertEquals(listOf(0x2068, 'x'.code, 0x2066, 0x2069, 0x2069), isolate("x$ltr").map { it.code })
+        // A balanced pair is kept as written.
+        assertEquals(listOf(0x2068, 0x2066, 'x'.code, 0x2069, 0x2069), isolate("${ltr}x$pop").map { it.code })
     }
 
     private companion object {

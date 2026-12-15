@@ -3,13 +3,17 @@ package com.infiniteroomlabs.yawta.ui
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.textAsString
 import androidx.test.uiautomator.uiAutomator
+import com.infiniteroomlabs.yawta.ui.plan.PLAN_LIST_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -26,8 +30,8 @@ import java.util.Locale
  * instrument` starts the app in a fresh process with no imported plan, so this is the first
  * activity of that process: the coldest start an instrumented test can make. UiAutomator reads
  * the screen as the system shows it; the Compose rule reads the app's own node tree. Animations
- * are off (`testOptions.animationsDisabled`) and nothing retries. The sample plan banner of
- * E2E-01 arrives with import (Phase 5).
+ * are off (`testOptions.animationsDisabled`) and nothing retries. The sample plan banner (spec
+ * F-14) is part of the case since Phase 5.
  */
 @RunWith(AndroidJUnit4::class)
 class ColdStartTest {
@@ -70,6 +74,9 @@ class ColdStartTest {
             compose.onNodeWithText(SAMPLE_PLAN).assertIsDisplayed()
             compose.onNodeWithText("Today is $today").assertIsDisplayed()
             compose.onNodeWithContentDescription(", today", substring = true).assertIsSelected()
+            // The bundled sample is active, and the screen says where to import a plan (spec F-14).
+            compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToNode(hasText(BANNER))
+            compose.onNodeWithText(BANNER).assertIsDisplayed()
         }
 
     /** Today's weekday as the app names it. */
@@ -80,6 +87,7 @@ class ColdStartTest {
 
         // The name of the bundled sample plan (docs/reference/sample.plan.json).
         const val SAMPLE_PLAN = "Sample Week"
+        const val BANNER = "Sample plan. Import your own in Settings."
 
         // A wait returns as soon as its condition holds; this only bounds a slow emulator
         // (software rendering on a CI runner).

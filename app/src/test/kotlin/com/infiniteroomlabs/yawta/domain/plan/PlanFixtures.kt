@@ -25,6 +25,15 @@ internal object PlanFixtures {
     /** The sample plan as a JSON tree. */
     fun sample(): JsonObject = Json.parseToJsonElement(sampleBytes.decodeToString()).jsonObject
 
+    /** The sample plan with another [id] and [name]. */
+    fun renamed(
+        id: String,
+        name: String,
+    ): JsonElement = sample().edit("/id", str(id)).edit("/name", str(name))
+
+    /** [json] as the bytes of a plan file. */
+    fun bytesOf(json: JsonElement): ByteArray = json.toString().encodeToByteArray()
+
     /** The smallest valid plan: only the required properties, one day type, one check item. */
     fun minimal(): JsonObject =
         buildJsonObject {

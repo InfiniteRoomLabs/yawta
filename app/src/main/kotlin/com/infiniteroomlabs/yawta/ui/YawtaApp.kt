@@ -33,19 +33,30 @@ import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.ui.notes.NotesScreen
 import com.infiniteroomlabs.yawta.ui.plan.PlanScreen
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
+import com.infiniteroomlabs.yawta.ui.settings.ImportActions
+import com.infiniteroomlabs.yawta.ui.settings.ImportDialogs
+import com.infiniteroomlabs.yawta.ui.settings.ImportUiState
+import com.infiniteroomlabs.yawta.ui.settings.SettingsScreen
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
 import java.time.LocalDate
 
 /**
  * The app shell (spec F-01): the current destination above the bottom navigation, edge to edge.
  * Back from any other destination returns to Plan. The one-shot message of spec section 6 shows
- * as a snackbar.
+ * as a snackbar, and so does the end of an import or of restoring the sample. The import flow's
+ * dialogs (spec F-14) sit above every destination, because a plan can be shared to the app while
+ * any of them shows.
+ *
+ * @param imports what the import flow shows.
+ * @param actions what the import flow and the Settings screen can ask for.
  */
 @Composable
 fun YawtaApp(
     state: PlanUiState,
     onSelectDay: (LocalDate) -> Unit,
     onRecoveredMessageShown: () -> Unit,
+    imports: ImportUiState = ImportUiState.Idle,
+    actions: ImportActions = ImportActions(),
 ) {
     var destination by rememberSaveable { mutableStateOf(Destination.PLAN) }
     val snackbar = remember { SnackbarHostState() }
@@ -57,6 +68,8 @@ fun YawtaApp(
             onRecoveredMessageShown()
         }
     }
+    ImportMessage(imports, snackbar, actions.onMessageShown)
+    ImportDialogs(imports, actions)
     BackHandler(enabled = destination != Destination.PLAN) { destination = Destination.PLAN }
     Scaffold(
         containerColor = LocalYawtaColors.current.bg,
@@ -82,9 +95,31 @@ fun YawtaApp(
                     Destination.PLAN -> PlanScreen(state, onSelectDay)
                     Destination.NOTES -> NotesScreen(state.plan)
                     Destination.LOG -> Placeholder(R.string.log_placeholder)
-                    Destination.SETTINGS -> Placeholder(R.string.settings_placeholder)
+                    Destination.SETTINGS -> SettingsScreen(state, actions)
                 }
             }
+        }
+    }
+}
+
+/** Shows the end of an import or of restoring the sample as a snackbar, then clears it. */
+@Composable
+private fun ImportMessage(
+    imports: ImportUiState,
+    snackbar: SnackbarHostState,
+    onShown: (ImportUiState) -> Unit,
+) {
+    val text =
+        when (imports) {
+            is ImportUiState.Imported -> stringResource(R.string.import_done, isolate(imports.name))
+            ImportUiState.Restored -> stringResource(R.string.restored)
+            else -> null
+        }
+    LaunchedEffect(imports) {
+        if (text != null) {
+            snackbar.showSnackbar(text)
+            // Clears this message only: a newer state, perhaps shown by another activity, stays.
+            onShown(imports)
         }
     }
 }

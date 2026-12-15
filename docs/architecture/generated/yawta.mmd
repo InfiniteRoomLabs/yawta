@@ -3,13 +3,19 @@ title: "Inside yawta"
 ---
 graph TB
   User@{ icon: "fa:user", shape: rounded, label: "User" }
+  Android@{ shape: rectangle, label: "Android OS" }
   subgraph Yawta["`yawta`"]
     Yawta.Ui@{ shape: rectangle, label: "UI" }
     Yawta.PlanStore@{ shape: disk, label: "Plan store" }
     Yawta.Domain@{ shape: rectangle, label: "Domain" }
   end
   User -. "`uses`" .-> Yawta.Ui
+  Android -. "`delivers a plan file shared from another 
+app (ACTION_SEND)`" .-> Yawta.Ui
   Yawta.Ui -. "`reads the plan model, resolves the week`" .-> Yawta.Domain
   Yawta.Ui -. "`reads the active plan, sets an 
-unreadable one aside`" .-> Yawta.PlanStore
+unreadable one aside, replaces it on 
+import, removes it to restore the sample`" .-> Yawta.PlanStore
   Yawta.PlanStore -. "`parses and validates the plan file`" .-> Yawta.Domain
+  Yawta.Ui -. "`opens the system document picker to 
+choose a plan file`" .-> Android
