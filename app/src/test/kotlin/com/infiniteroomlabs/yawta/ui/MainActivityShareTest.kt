@@ -7,11 +7,14 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.ProviderInfo
 import android.net.Uri
+import android.os.Bundle
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -33,6 +36,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -244,6 +248,34 @@ class MainActivityShareTest {
     }
 
     @Test
+    fun corner_after_process_death_the_share_that_started_the_activity_is_not_read_again() {
+        // A new process: a fresh application and flow, and the activity recreated from its saved
+        // state with the intent that was already handled before the process died.
+        var reads = 0
+        val counted =
+            object : ByteArrayInputStream(planBytes("Shared Plan")) {
+                override fun read(
+                    buffer: ByteArray,
+                    offset: Int,
+                    length: Int,
+                ): Int {
+                    reads++
+                    return super.read(buffer, offset, length)
+                }
+            }
+        serve(shared, ByteArray(0))
+        shadowOf(context.contentResolver).registerInputStream(shared, counted)
+        val flow = (context as YawtaApplication).container.importFlow
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java, shareIntent(shared)).setup(Bundle())
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(ImportUiState.Idle, flow.state.value)
+        assertEquals(0, reads)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun corner_an_intent_the_system_delivers_again_from_the_recents_list_imports_nothing() {
         val launched = launch()
         waitFor("Sample Week")
@@ -332,7 +364,10 @@ class MainActivityShareTest {
         waitFor("Restore the sample plan?")
         assertTrue(activeFile().isFile)
 
-        compose.onNodeWithText("Restore").performClick()
+        // Restore answers once the question has been on screen for a moment, like Import.
+        val restore = hasText("Restore") and hasClickAction()
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(restore and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(restore).performClick()
 
         waitFor("The sample plan is active again")
         waitFor("Bundled sample plan")

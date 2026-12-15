@@ -56,12 +56,16 @@ sealed interface ImportCheck {
     /**
      * The file was refused.
      *
-     * @property errors one to [PlanRules.MAX_ERRORS] reasons; their `message` quotes the file and
-     *   is never shown (spec section 5).
+     * @property errors one to [PlanRules.MAX_ERRORS] reasons, never none; their `message` quotes
+     *   the file and is never shown (spec section 5).
      */
     data class Refused(
         val errors: List<PlanError>,
-    ) : ImportCheck
+    ) : ImportCheck {
+        init {
+            require(errors.isNotEmpty()) { "a refusal names at least one reason" }
+        }
+    }
 
     /**
      * No bytes could be read.
@@ -132,16 +136,20 @@ object PlanImporter {
         }
     }
 
-    /** The parser's verdict; as in the plan store, a parser that fails ([orNullWhenItFails]) is a refusal. */
+    /**
+     * The parser's verdict. As in the plan store, a parser that fails ([orNullWhenItFails]) is a
+     * refusal, and so is an invalid result that names no reason: the parser promises a plan only
+     * when nothing was reported, not a reason whenever there is no plan (Phase 5 code review).
+     */
     private fun parse(
         bytes: ByteArray,
         parser: (ByteArray) -> PlanParseResult,
     ): ImportCheck {
         val result = orNullWhenItFails { parser(bytes) }
-        return when (result) {
-            is PlanParseResult.Valid -> ImportCheck.Accepted(PlanCandidate(result.plan, bytes))
-            is PlanParseResult.Invalid -> ImportCheck.Refused(result.errors)
-            null -> ImportCheck.Refused(listOf(PlanError("", PlanRule.JSON.id, "the file could not be checked")))
+        return when {
+            result is PlanParseResult.Valid -> ImportCheck.Accepted(PlanCandidate(result.plan, bytes))
+            result is PlanParseResult.Invalid && result.errors.isNotEmpty() -> ImportCheck.Refused(result.errors)
+            else -> ImportCheck.Refused(listOf(PlanError("", PlanRule.JSON.id, "the file could not be checked")))
         }
     }
 }

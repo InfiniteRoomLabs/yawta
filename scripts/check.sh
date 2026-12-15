@@ -144,9 +144,13 @@ run_banned() {
   echo "banned: clean"
 }
 
+# --rerun: the build cache would otherwise restore the result files of an
+# earlier run with the same inputs, and the step would pass without running a
+# test (Phase 6 QA saw `FROM-CACHE`); the cache key covers only the inputs
+# Gradle knows of (the Lint gotcha in CLAUDE.md is one it did not).
 run_test() {
   echo "== test =="
-  gradle :app:testDebugUnitTest
+  gradle :app:testDebugUnitTest --rerun
 }
 
 # The deprecation messages Kover 0.9.11 prints on Gradle 9.9.3, exactly
@@ -214,6 +218,74 @@ e2e_ran_a_test() {
   printf 'e2e: tests ran, none skipped: %s\n' "$ran"
 }
 
+# The instrumented tests in the sources, one "<package>.<class> <name>" per line: every function
+# under an annotation named Test in app/src/androidTest (the same reading as the banned step's
+# taxonomy rule), with the class of its file. Each file holds one test class.
+e2e_expected_tests() {
+  find app/src/androidTest -type f -name '*.kt' | sort | while IFS= read -r f; do
+    awk '
+      /^[[:space:]]*(\/\/|\/?\*)/ { next }
+      /^package[[:space:]]/ { pkg = $2 }
+      /^(public[[:space:]]+|internal[[:space:]]+|open[[:space:]]+)*class[[:space:]]/ && cls == "" {
+        cls = $0
+        sub(/.*class[[:space:]]+/, "", cls)
+        sub(/[^[:alnum:]_].*/, "", cls)
+      }
+      /@([[:alnum:]_]+\.)*Test([[:space:](]|$)/ { pending = 1 }
+      pending && /fun[[:space:]]/ {
+        name = $0
+        sub(/.*fun[[:space:]]+/, "", name)
+        sub(/^`/, "", name)
+        sub(/[`(].*/, "", name)
+        print pkg "." cls " " name
+        pending = 0
+      }
+    ' "$f"
+  done
+}
+
+# Every instrumented test in the sources ran and passed on every device: a result file holds it
+# as one self-closing testcase (a failure, an error, or a skip has elements inside). A runner
+# filter that removes some tests but not all, or a run that ends early, leaves a test out and
+# fails this, as does a skipped or failed one. It matters most for E2E-03, two tests that the
+# orchestrator runs as two instrumentation invocations with the app's process killed between
+# them: the second means something only after the first, and each must have run. It fails by
+# itself when there is no result file, and when a test is written in Java, which the reading of
+# the sources above does not see.
+e2e_every_test_ran() {
+  local expected results java file cls name missing=""
+  java=$(grep -rlE --include='*.java' '@([[:alnum:]_]+\.)*Test([[:space:](]|$)' app/src/androidTest 2>/dev/null || true)
+  if [ -n "$java" ]; then
+    echo "e2e: device tests are Kotlin: this rule reads only Kotlin sources, so a test in Java could be left out unseen. Move the test to app/src/androidTest/kotlin:"
+    printf '%s\n' "$java" | sed 's/^/  /'
+    return 1
+  fi
+  expected=$(e2e_expected_tests)
+  if [ -z "$expected" ]; then
+    echo "e2e: found no test in app/src/androidTest"
+    return 1
+  fi
+  results=$(find "$e2e_results" -type f -name 'TEST-*.xml' 2>/dev/null || true)
+  if [ -z "$results" ]; then
+    echo "e2e: no result file under $e2e_results, so no instrumented test ran (this step fails rather than skips)."
+    return 1
+  fi
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    while read -r cls name; do
+      if ! grep -F "<testcase name=\"$name\" classname=\"$cls\"" "$file" | grep -q '/>[[:space:]]*$'; then
+        missing="${missing}  ${file##*/}: $cls#$name"$'\n'
+      fi
+    done <<<"$expected"
+  done <<<"$results"
+  if [ -n "$missing" ]; then
+    echo "e2e: these instrumented tests did not run and pass on every device (this step fails rather than skips):"
+    printf '%s' "$missing"
+    return 1
+  fi
+  echo "e2e: every instrumented test in app/src/androidTest ran and passed ($(printf '%s\n' "$expected" | wc -l | tr -d ' ') tests)"
+}
+
 # The test task prints only "There were failing tests"; the reason is in the
 # result files. Prints each failed test, its failure message, and the stack
 # frames in this app's own code (the line that failed).
@@ -249,7 +321,8 @@ e2e_print_failures() {
 }
 
 # e2e_test <task>: one instrumented test task on an empty result directory.
-# Fails when the task fails (after printing what failed) or when no test ran.
+# Fails when the task fails (after printing what failed), when no test ran, or
+# when a test of the sources did not run and pass on every device.
 e2e_test() {
   local status=0
   rm -rf "$e2e_results"
@@ -258,7 +331,7 @@ e2e_test() {
     e2e_print_failures
     return "$status"
   fi
-  e2e_ran_a_test
+  e2e_ran_a_test && e2e_every_test_ran
 }
 
 # The application id (app/build.gradle.kts): debug and release share it.
@@ -313,7 +386,7 @@ run_e2e() {
     elif [[ ",$wanted," == *",$serial,"* ]]; then
       serials="${serials:+$serials,}$serial"
     elif [ "$("$adb" -s "$serial" shell getprop ro.kernel.qemu </dev/null | tr -d '\r' || true)" != 1 ]; then
-      echo "e2e: not using $serial: it is not an emulator. Name it in E2E_DEVICE_SERIAL to run on it; the run installs the debug build and removes the app, data included, when it ends."
+      echo "e2e: not using $serial: it is not an emulator. Name it in E2E_DEVICE_SERIAL to run on it; the run installs the debug build and removes the app, data included, when it ends, and it sets verifier_verify_adb_installs to 0 there (the line printed before a run on a named device says more)."
     elif [ -n "$("$adb" -s "$serial" shell pm path "$e2e_app_id" </dev/null | tr -d '\r' || true)" ]; then
       echo "e2e: not using $serial: $e2e_app_id is installed there. Name it in E2E_DEVICE_SERIAL to run on it; the run replaces the app and removes it, data included, when it ends."
     else
@@ -335,7 +408,10 @@ run_e2e() {
     return 1
   fi
   if [ -n "$serials" ]; then
-    echo "e2e: on the device(s) $serials (passed to Gradle as ANDROID_SERIAL)"
+    # What the run does to such a device, observed in Phase 6 QA (spec section 11, callout of
+    # 2026-12-15): the plugin installs the app, the test APK, and the orchestrator's two APKs and
+    # removes all four at the end; the verifier setting it changes, it was not seen restoring.
+    echo "e2e: on the device(s) $serials (passed to Gradle as ANDROID_SERIAL). The run installs the debug build, the test APK, and the test orchestrator's two APKs, and removes all four, the app's data included, when it ends; while it lasts, androidx.test.services holds storage, network, and package-query permissions there, and the Android Gradle plugin sets the global setting verifier_verify_adb_installs to 0, which it was not seen setting back."
     ANDROID_SERIAL="$serials" e2e_test :app:connectedDebugAndroidTest
     return
   fi

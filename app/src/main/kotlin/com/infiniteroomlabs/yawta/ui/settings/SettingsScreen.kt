@@ -10,17 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -42,7 +36,8 @@ const val SETTINGS_LIST_TAG = "settings-list"
  * @property onConfirm the user confirmed the plan that waits.
  * @property onDismiss the user closed a message, a refusal, or the confirmation.
  * @property onCancel the user cancelled a read that is under way.
- * @property onRestoreSample make the bundled sample the active plan.
+ * @property onRestoreSample the user asked to make the bundled sample the active plan; the flow asks first.
+ * @property onConfirmRestore the user confirmed the restore question.
  * @property onMessageShown the message of this state was shown; it is cleared if still current.
  */
 data class ImportActions(
@@ -51,13 +46,15 @@ data class ImportActions(
     val onDismiss: () -> Unit = {},
     val onCancel: () -> Unit = {},
     val onRestoreSample: () -> Unit = {},
+    val onConfirmRestore: () -> Unit = {},
     val onMessageShown: (ImportUiState) -> Unit = {},
 )
 
 /**
  * The Settings screen (spec F-13). In this version it holds the plan section only: the plan's
  * name, id, and item count, the buttons that import a plan and restore the sample, and one line
- * that says the other groups arrive later.
+ * that says the other groups arrive later. Restoring the sample asks first; the question is the
+ * import flow's ([ImportUiState.ConfirmRestore]), shown by [ImportDialogs].
  */
 @Composable
 fun SettingsScreen(
@@ -65,7 +62,6 @@ fun SettingsScreen(
     actions: ImportActions,
     modifier: Modifier = Modifier,
 ) {
-    var confirmRestore by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag(SETTINGS_LIST_TAG),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
@@ -79,7 +75,7 @@ fun SettingsScreen(
                 modifier = Modifier.semantics { heading() },
             )
         }
-        item(key = "plan") { PlanSection(state, actions.onPick) { confirmRestore = true } }
+        item(key = "plan") { PlanSection(state, actions.onPick, actions.onRestoreSample) }
         item(key = "later") {
             Text(
                 stringResource(R.string.settings_later),
@@ -87,15 +83,6 @@ fun SettingsScreen(
                 color = LocalYawtaColors.current.muted,
             )
         }
-    }
-    if (confirmRestore) {
-        RestoreDialog(
-            onConfirm = {
-                confirmRestore = false
-                actions.onRestoreSample()
-            },
-            onDismiss = { confirmRestore = false },
-        )
     }
 }
 
@@ -155,20 +142,6 @@ private fun LabelledValue(
         Text(stringResource(label), style = MaterialTheme.typography.bodyMedium, color = colors.muted)
         Text(value, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
     }
-}
-
-@Composable
-private fun RestoreDialog(
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.restore_title)) },
-        text = { Text(stringResource(R.string.restore_text)) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.restore_action)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.import_cancel)) } },
-    )
 }
 
 private val MIN_TARGET = 48.dp

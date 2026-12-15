@@ -18,10 +18,13 @@ graph LR
   Android@{ shape: rectangle, label: "Android OS" }
   User -. "`uses`" .-> Yawta
   User -. "`downloads the APK`" .-> Releases
-  Yawta -. "`opens the system document picker to 
-choose a plan file`" .-> Android
+  Yawta -. "`opens the system document picker, reads 
+the chosen or shared file through the 
+content resolver`" .-> Android
   Android -. "`delivers a plan file shared from another 
-app (ACTION_SEND)`" .-> Yawta
+app (ACTION_SEND), and the date, time, 
+and time zone broadcasts to the visible 
+screen`" .-> Yawta
 ```
 <!-- arch:index:end -->
 

@@ -149,12 +149,19 @@ internal class JsonValues(
         at: Pointer,
     ): String? = sink.typed(element, at, "a string") { stringOf(it) }
 
-    private companion object {
-        const val SLUG_RULE = "1 to 40 lowercase letters, digits, or hyphens, not starting with a hyphen"
+    /** The patterns of the schema's strings. */
+    companion object {
+        /**
+         * A slug ([SLUG_RULE]): a plan's id, an item's id, and every key of a map. The state stores
+         * take their keys by this pattern too (spec section 6), so the two cannot drift apart.
+         */
         val SLUG = Regex("[a-z0-9][a-z0-9-]{0,39}")
-        val TIME = Regex("([01][0-9]|2[0-3]):([0-5][0-9])")
 
-        fun stringOf(element: JsonElement): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
+        private const val SLUG_RULE = "1 to 40 lowercase letters, digits, or hyphens, not starting with a hyphen"
+        private val TIME = Regex("([01][0-9]|2[0-3]):([0-5][0-9])")
+
+        private fun stringOf(element: JsonElement): String? =
+            (element as? JsonPrimitive)?.takeIf { it.isString }?.content
     }
 }
 

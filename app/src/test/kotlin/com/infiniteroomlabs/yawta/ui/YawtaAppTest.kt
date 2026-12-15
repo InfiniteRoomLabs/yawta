@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.data.UnreadableReason
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
+import com.infiniteroomlabs.yawta.ui.plan.PlanActions
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
 import com.infiniteroomlabs.yawta.ui.settings.ImportUiState
@@ -39,7 +40,7 @@ class YawtaAppTest {
     private val today = LocalDate.of(2026, 12, 16)
 
     private fun ready(recovered: Boolean = false) =
-        PlanUiState.Ready.of(sample, isSample = true, today = today, showRecoveredMessage = recovered)
+        PlanUiState.Ready.of(sample, isSample = true, today = today).copy(showRecoveredMessage = recovered)
 
     private var shown = 0
     private var imports: ImportUiState by mutableStateOf(ImportUiState.Idle)
@@ -51,7 +52,7 @@ class YawtaAppTest {
             YawtaTheme(darkTheme = false) {
                 YawtaApp(
                     state = state,
-                    onSelectDay = {},
+                    planActions = PlanActions(),
                     onRecoveredMessageShown = {
                         shown++
                         state = (state as PlanUiState.Ready).copy(showRecoveredMessage = false)

@@ -53,6 +53,7 @@ class ImportDialogsTest {
             onConfirm = { calls += "confirm" },
             onDismiss = { calls += "dismiss" },
             onCancel = { calls += "cancel" },
+            onConfirmRestore = { calls += "restore" },
         )
 
     private fun show(
@@ -128,25 +129,64 @@ class ImportDialogsTest {
     @Test
     fun raging_the_confirmation_does_not_take_a_tap_another_window_covers() {
         show(ImportUiState.Confirm("Plan", trainingDays = 1, items = 1))
-        val import = hasText("Import") and hasClickAction()
-        val armed = import and isEnabled()
-        compose.waitUntil(ARMED_WAIT_MS) { compose.onAllNodes(armed).fetchSemanticsNodes().isNotEmpty() }
+
+        coveredThenUncoveredTap(button = "Import")
+
+        assertEquals("only the uncovered tap confirms", listOf("confirm"), calls)
+    }
+
+    @Test
+    fun raging_the_restore_question_does_not_take_a_tap_another_window_covers() {
+        show(ImportUiState.ConfirmRestore)
+
+        coveredThenUncoveredTap(button = "Restore")
+
+        assertEquals("only the uncovered tap restores", listOf("restore"), calls)
+    }
+
+    /**
+     * Waits until [button] answers, then taps it once with the flag the system sets on a touch
+     * that another window covers, asserts that nothing was asked for, and taps it once more
+     * without the flag.
+     */
+    private fun coveredThenUncoveredTap(button: String) {
+        val node = hasText(button) and hasClickAction()
+        compose.waitUntil(ARMED_WAIT_MS) { compose.onAllNodes(node and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         // The window the dialog's content is drawn in: the system marks a touch that another
         // window covers there, and it enters the dialog at that window's root view.
         val window = (compose.onNode(isDialog()).fetchSemanticsNode().root as View).rootView
         val center =
             compose
-                .onNode(import)
+                .onNode(node)
                 .fetchSemanticsNode()
                 .boundsInWindow.center
 
         tap(window, center.x, center.y, MotionEvent.FLAG_WINDOW_IS_OBSCURED)
         compose.waitForIdle()
-        assertEquals("a covered tap does not confirm", emptyList<String>(), calls)
+        assertEquals("a covered tap asks for nothing", emptyList<String>(), calls)
 
         tap(window, center.x, center.y, flags = 0)
         compose.waitForIdle()
-        assertEquals("the same tap uncovered does", listOf("confirm"), calls)
+    }
+
+    @Test
+    fun happy_the_restore_question_says_what_happens_and_answers_after_a_moment() {
+        show(ImportUiState.ConfirmRestore)
+        compose.mainClock.autoAdvance = false
+        val restore = hasText("Restore") and hasClickAction()
+
+        compose.onNodeWithText("Restore the sample plan?").assertIsDisplayed()
+        compose
+            .onNodeWithText(
+                "The bundled sample plan becomes the active plan again and the imported plan is removed " +
+                    "from this app. Progress you saved is kept.",
+            ).assertIsDisplayed()
+        compose.onNode(restore).assertIsNotEnabled()
+        compose.mainClock.advanceTimeBy(CONFIRM_ARM_MS + 100)
+        compose.onNode(restore).assertIsEnabled().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+
+        assertEquals(listOf("restore", "dismiss"), calls)
     }
 
     /** A finger down and up at ([x], [y]) of [window], with the motion event [flags] the system sets. */

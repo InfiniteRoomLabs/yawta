@@ -71,14 +71,16 @@ data class NextSession(
 /** The third line of the today card (spec F-03). */
 sealed interface TodayLine {
     /**
-     * Today has items: the first one not done. No item can be done before tracking exists
-     * (Phase 6), so this is the first item of the day.
+     * Today has items and one is not done: the first such item, in plan order.
      *
      * @property item the item.
      */
     data class NextUp(
         val item: Item,
     ) : TodayLine
+
+    /** Today has items and every one is done. */
+    data object AllDone : TodayLine
 
     /**
      * Today has no items: the first of the next seven days whose day type has a session.
@@ -126,15 +128,22 @@ object Schedule {
                 dayType.session?.let { NextSession(date, dayType, LocalTime.of(it.start.hour, it.start.minute)) }
             }.firstOrNull()
 
-    /** The today card's third line for [today]. */
+    /**
+     * The today card's third line for [today]: the first of today's items for which [isDone] is
+     * false, everything done, or, when today has no items, the next session. [isDone] comes from
+     * the day's progress (`domain.progress.DayProgress`); by default nothing is done.
+     */
     fun todayLine(
         plan: Plan,
         today: LocalDate,
+        isDone: (Item) -> Boolean = { false },
     ): TodayLine {
-        val first = day(plan, today).items.firstOrNull()
-        val upcoming = if (first == null) nextSession(plan, today) else null
+        val items = day(plan, today).items
+        val next = items.firstOrNull { !isDone(it) }
+        val upcoming = if (items.isEmpty()) nextSession(plan, today) else null
         return when {
-            first != null -> TodayLine.NextUp(first)
+            next != null -> TodayLine.NextUp(next)
+            items.isNotEmpty() -> TodayLine.AllDone
             upcoming != null -> TodayLine.Upcoming(upcoming)
             else -> TodayLine.Nothing
         }

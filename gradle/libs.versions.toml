@@ -21,6 +21,12 @@ activityCompose = "1.13.0"
 # security advisory. Only the JSON runtime is used (the plan parser reads a
 # JsonElement tree), so the serialization compiler plugin is not applied.
 kotlinxSerialization = "1.13.0"
+# Jetpack DataStore (spec K-04): the newest stable release (2026-10-21); no
+# published advisory (GitHub advisory database and OSV, read 2026-12-15).
+# Only datastore-core: the stores have their own kotlinx.serialization JSON
+# serializers and use DataStoreFactory with a file, so neither the Context
+# delegate of `datastore` nor its okio storage is needed.
+datastore = "1.3.0"
 junit = "4.13.2"
 robolectric = "4.18.1"
 # The instrumented Android framework jar Robolectric 4.18.1 runs API 37
@@ -28,6 +34,13 @@ robolectric = "4.18.1"
 robolectricAndroidAll = "17-robolectric-16653203-i7"
 androidxTestExtJunit = "1.3.0"
 androidxTestRunner = "1.7.0"
+# The Android Test Orchestrator runs each instrumented test in its own
+# `am instrument` invocation, so the app's process is killed between two tests
+# (E2E-03, spec section 11). The newest stable releases (1.7.0 is in alpha);
+# orchestrator 1.6.1 depends on test-services 1.6.0. No published advisory
+# (GitHub advisory database and OSV, read 2026-12-15). Both are APKs installed
+# on the test device next to the test APK; they never ship.
+androidxTestOrchestrator = "1.6.1"
 uiautomator = "2.4.1"
 ktlint = "1.8.0"
 # The last stable detekt, run as its CLI rather than its Gradle plugin (the
@@ -39,6 +52,8 @@ androidx-activity-compose = { module = "androidx.activity:activity-compose", ver
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
+androidx-datastore-core = { module = "androidx.datastore:datastore-core", version.ref = "datastore" }
+androidx-test-orchestrator = { module = "androidx.test:orchestrator", version.ref = "androidxTestOrchestrator" }
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExtJunit" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }

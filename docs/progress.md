@@ -4,6 +4,7 @@ Living status doc. Read first, update at every phase boundary. Last updated: 202
 
 ## Current state
 
+- Phase 6 is done (v0.4.0): sets and checks are tracked. `domain.progress` holds the tap, toggle, done, day progress, and next-up rules; a progress store and a settings store (Jetpack DataStore 1.3.0, JSON) keep counts by plan id, date, and item id and the sets choice per plan; the Plan screen is interactive and follows a date, time, or time zone change. A store file is at most 2 MiB and 250000 JSON values (lead decision of 2026-12-15, spec section 6, the owner may reverse it); a file the store cannot read resets with one message and never crash-loops the app; a write that would pass a limit is refused. The device tests run under the Android Test Orchestrator, so the app's process is killed between tests (E2E-03). 420 unit tests and 8 device tests; line coverage is 99 percent.
 - Phase 5 is done (v0.3.0): a plan file is imported through the system document picker from Settings or through the share sheet, one flow for both. The flow reads a bounded file off the main thread, checks it with the Phase 4 reader, shows the first problem and the count in the app's own words, asks before it replaces the active plan, and writes it atomically; Settings has its plan section with Restore sample plan, and the Plan screen shows the sample banner. 310 unit tests and 5 device tests (E2E-01, E2E-08 twice, E2E-09, the Notes load measurement); line coverage is 98 percent.
 - The Phase 5 fix round changed hands: the session that led Phases 3 to 5 stopped with the fix round uncommitted, and the session that led Phases 0 to 2 finished it (one agent checked the uncommitted work against the QA report, proved each blocking fix with a test that fails without it, and corrected an obscured-touch filter that did nothing). The lead's gate re-run on the fix commit was green.
 - Phase 4 is done (v0.2.0): the app reads plan file format v1 (`domain.plan`: model, parser, validator that never throws on what a file holds), resolves the week (`domain.schedule`), and shows the bundled sample plan on a read-only Plan screen and a Notes screen, in light and dark, with Bricolage Grotesque and Atkinson Hyperlegible bundled. The plan store reads `files/plan/active.json` and falls back to the sample; nothing writes that file yet (import is Phase 5). 143 unit tests and one device test (E2E-01); `domain` coverage is 98 percent of lines and 96 percent of branches.
@@ -35,7 +36,7 @@ A shipped phase is identified by its pull request; the merge commit is the one `
 | 3 release-and-enforcement | SHIPPED 2026-12-14 | `phase-3/release-and-enforcement`, pull request #4 | Signing, dependency verification, release workflow, rulesets, v0.1.0. Reports in `docs/phases/3/reports/` |
 | 4 plan-view | SHIPPED 2026-12-14 | `phase-4/plan-view`, pull request #6 | Plan reader and validator, week calendar, read-only Plan and Notes screens, theme and fonts, v0.2.0. Reports in `docs/phases/4/reports/` |
 | 5 plan-import | SHIPPED 2026-12-15 | `phase-5/plan-import`, pull request #7 | Settings plan section, picker and share import, sample banner, v0.3.0. Reports in `docs/phases/5/reports/` |
-| 6 tracking | not started | `phase-6/tracking` | v0.4.0 |
+| 6 tracking | SHIPPED 2026-12-15 | `phase-6/tracking`, pull request #8 | Reducers, progress and settings stores, interactive Plan screen, rollover, E2E-02 and E2E-03, v0.4.0. Reports in `docs/phases/6/reports/` |
 | 7 tracked-values-log | not started | `phase-7/tracked-values-log` | v0.5.0 |
 | 8 timers | not started | `phase-8/timers` | v0.6.0 |
 | 9 reminders | not started | `phase-9/reminders` | v0.7.0 |
@@ -75,14 +76,23 @@ Findings of the review gates that were triaged as "not in this phase". Each belo
 | Phase 9.2 | With the Files app automation: share a plan from the Files app, so the grant path a file manager takes (read access granted to the one file, which also makes its provider visible to the app) is tested; E2E-08 and E2E-09 name the test APK's exported provider with no grant, and Phase 5 checked the grant path by hand only | Phase 5 CR advisory 5 (b); QA finding 11 |
 | Phase 6 | Left from the Phase 5 code review, none blocking: an `Invalid` import result can carry no error (make that state unrepresentable or handle it); `PlanStore` reads the wall clock instead of an injected provider (spec section 9: time enters only through injected providers); one test that cannot fail and one view model test whose name does not say what it checks; the labels of `ui -> android` and `ui -> domain` in the architecture model; `active.json.bad` is not overwritten by the next import although spec section 6 says it is; the Restore sample plan question lives outside the import flow's state | Phase 5 CR advisories 4, 7, 8, 9, 10, 11 |
 | Phase 6 | The import confirmation's obscured-touch filter sits on the dialog window's decor view because Compose's own view never applies the platform check; any new dialog that confirms a destructive or trust-crossing action does the same and gets a test that sends a covered tap, not one that reads the flag back | Phase 5 fix round |
+| Phase 7 | The progress store keeps a day's `values` as any JSON object, unvalidated: when Phase 7 first reads them, keep only the spec's shape (item id -> field key -> a finite number from 0 up to 100000, read with the same number rule as counts) and drop the rest entry by entry, never the whole file; a hostile `values` object must not hold the start or reach the screen as text | Phase 6 SEC advisory 3 |
+| Phase 7 | `DayProgress` has no `equals`, so two equal states are never equal and every store emission recomposes the screen: make it a data class over its inputs when the Log screen reads the same state. The import-keeps-progress view model test proves the keying, not that the file is untouched: assert the progress file's bytes across `replace` and `restoreSample`. `DayRolloverTest` reads the real clock in one place; say so in its KDoc | Phase 6 CR advisory 7 |
+| Phase 7 | If a second store test class is added, one JUnit rule for the store scopes (three copies today); the smaller optional simplifications of the Phase 6 lane (5 to 12) as they are touched | Phase 6 simplification 5 to 12 |
+| Phase 7 | `ProgressStoreTest.corner_a_write_finishes_even_when_its_caller_is_cancelled` failed once in Phase 6 QA and never again (8 and more runs); if it fails again, record the exception and whether a Windows file lock is the cause before changing anything | Phase 6 QA finding 11 |
+| Phase 10 | Store read time and limits on a release build and a small-heap device: a hostile 2 MiB file holds the start for 16 to 32 seconds on the emulator in a debug build, with Settings not reachable meanwhile; the value bound (250000) would refuse a real file of very short item ids after roughly twenty years of daily use; decide whether the read needs a streaming form | Phase 6 QA findings 2 and 7; fix round |
+| Phase 10 | When the file being imported has the id of the active plan and another name, say in the confirmation that its progress will be shown for this one | Phase 6 SEC advisory 6 |
+| Phase 10 | The rollover receiver's path below API 33 (androidx.core's signature permission) never ran: run the device tests once on an API 26 to 32 image. Add the `datastore/*.tmp` files to the backup exclusions | Phase 6 SEC advisory 7 |
 
-The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 and Phase 5 rows are done or were re-carried in their gates.
+The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4, Phase 5, and Phase 6 rows are done or were re-carried in their gates.
 
 ## Waiting on the owner (not blocking any phase)
 
 - Repository security settings that only the settings pages offer: immutable releases, secret scanning and push protection, and turning off the `release` environment's admin bypass (Phase 3 SEC advisories 3 and 8).
 - The commits carry the owner's name and a no-reply address derived from a personal account name; with v0.1.0 tagged the history can no longer be rewritten (R-12). Recorded as accepted, since the owner chose that identity on 2026-12-10 (Phase 3 SEC advisory 4).
 - The Phase 3 QA lane ran a cleanup that removed `.worktrees/` in the development clone without first confirming it had created it. Git showed no linked worktree; if the owner kept anything there, it is gone (Phase 3 QA finding 12).
+- F-07 as written: with a stored count above the shown circles (stored 3, the sets option now 2), the first tap on circle 2 sets the count to 2 and nothing on screen changes; the second tap takes it to 1. Changing that is a spec change (Phase 6 CR advisory 8).
+- Lead decisions of 2026-12-15 the owner may reverse: the store file limit of 2 MiB and 250000 values (spec section 6).
 - Publishing the signing certificate's SHA-256 somewhere outside the repository, so a downloader has a second source for it (Phase 3 CR advisory 10).
 
 ## Discoveries
@@ -117,10 +127,14 @@ The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 and Ph
 - 2026-12-14 (Phase 5 premise): the gate is green on clean `main` at `93f5e54`. What the emulator's Files app declares for a shared `.json` file (fact X-12) is observed by the Phase 5 implementer on the managed device and recorded in the spec, since the end-to-end tests need the same setup.
 
 - 2026-12-15 (Phase 5): a touch filter set on the view inside a Compose dialog does nothing, because `AndroidComposeView` handles touches itself; the filter belongs on the dialog window's decor view (`CLAUDE.md` Gotchas). A provider that never answers is given up on after 30 seconds and its stream closed; four stuck opens make later imports wait until the process ends (spec callout of 2026-12-15).
+- 2026-12-15 (Phase 5 ship): v0.3.0 was published by the release workflow on its first run; the downloaded APK passed its checksum and `mise run release:verify`. The Phase 5 merge is `d93bf46`.
+- 2026-12-15 (Phase 6 premise): the gate is green on clean `main` at `d93bf46`. Jetpack DataStore 1.3.0 is the newest stable release; one instance per file per process, the replace-file corruption handler, and transactional updates are confirmed from its guide (spec section 6 callout).
+- 2026-12-15 (Phase 6): an 8 MiB store file of valid entries exhausts a 192 MB heap, and the crash comes on another thread than the read, so catching it there would not help; the limit is 2 MiB and 250000 values, counted before the tree is built (spec section 6). A number with a huge exponent overflowed `BigDecimal` outside the corruption handling and crashed every start; store numbers are now read with the plan parser's bounded rule.
+- 2026-12-15 (Phase 6): the Android Test Orchestrator runs each device test as its own instrumentation, which kills the app's process between tests and keeps its data; the plugin removes the orchestrator's two APKs after a run on a connected device (observed; spec section 11). The gate's `test` step was passing from the build cache without running a test; it now always runs them.
 
 ## Next action
 
-Run `/goal complete everything in @GOAL.md` to ship Phase 6 (tracking).
+Run `/goal complete everything in @GOAL.md` to ship Phase 7 (tracked-values-log).
 
 ## How to resume in a fresh session
 

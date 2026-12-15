@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+You can now track a session. Tap the circles to count your sets and mark the other items done; the app shows how far through the day you are and what is next, and it keeps your progress when you close it. Timers and reminders come with later releases.
+
+### Added
+
+- The progress store and the settings store (spec section 6), each one JSON file under `files/datastore/` on Jetpack DataStore, made once in the app container: progress is kept by plan id, date, and item id and never pruned; the settings hold the sets choice per plan id. A count read back is clamped to 0..10, an entry the store cannot use is dropped, and a file it cannot read at all (not JSON, another version, nested too deep, larger than 2 MiB, more than 250000 values) is reset to defaults with the message "Saved data was unreadable and has been reset". A change that would make a file larger than that fails and leaves what is stored as it was, so the store never writes a file it would reset. A file that cannot be read because of an I/O error shows as empty and is read again every second, so the screen follows the store once the error goes away
+- Tracking on the Plan screen (spec F-03 to F-08, F-11): a sets item shows "Sets done" and one circle per set; tapping circle n sets the count to n, or to n - 1 when it is n, and a check item toggles between "Mark done" and "Done" with a check. A done item is struck through and announced as done, the day shows "<done> of <total> done" and its bar, the today card names the first item not done or says "Everything is done for today.", and a day whose items are all done gets a check in the week strip and ", complete" in what it announces. The sets option is a choice of the plan's own labels, stored per plan, and changing it never rewrites a stored count; each choice, the circles, and the check toggle are at least 48 dp wide and high. Any day of the current week can be marked; nothing starts a rest timer yet
+- Day rollover (spec F-16): while the Plan screen is visible it follows a change of the local date at once (midnight, a time zone change, a clock change), through a receiver registered at run time, not exported, and listening only for the minute tick and the date, time, and time zone broadcasts; when the screen becomes visible again it reads the clock. Today, the week, and the selection move to the new date; progress stays on the date it was recorded for. No permission is added
+- `yawta.stateStore` in the architecture model, which `yawta.ui` reads and writes
+- End-to-end tests E2E-02 (tapping sets and a check updates the progress, next up, and the week strip, and all of it survives a recreation of the activity) and E2E-03 (a set marked in one instrumentation run is there in the next, after the app's process was killed), on a synthetic plan with the same day every day
+
+### Changed
+
+- The instrumented tests run under the Android Test Orchestrator 1.6.1, one `am instrument` invocation and one app process for each test, with the app's data kept between tests; it installs its two APKs (the orchestrator and test-services 1.6.0) on the test device next to the test APK
+- The `e2e` gate step also fails unless every test in `app/src/androidTest` ran and passed on every device, so a runner filter that removes one test, such as one half of E2E-03, fails the step instead of passing it; it also fails when a device test is written in Java, which that rule cannot read, and when no result file exists. Before it runs on a device named in `E2E_DEVICE_SERIAL` it says what the run installs, grants, changes, and removes there
+- The `test` gate step runs the unit tests every time (`--rerun`), so it can no longer pass on result files the build cache restored from an earlier run; a gate run takes about a minute longer
+- Jetpack DataStore 1.3.0 (`datastore-core` only) is a dependency of the app, for the progress and settings stores; its native library, which only its multi-process store loads, is left out of the APK
+- A successful import removes `active.json.bad`, the plan an earlier read set aside, as spec section 6 says; the plan store reads the time from the injected clock
+- The "Restore the sample plan?" question belongs to the import flow, so a share and the question follow one rule (the latest request wins, and a Restore that arrives after a share replaced the question does nothing); like the import confirmation, its Restore button answers only after 700 milliseconds on screen and the dialog takes no touch that another window covers
+- A parser result that is invalid but names no reason is refused with the general reason instead of failing the import flow
+
 ## [0.3.0] - 2026-12-15
 
 You can now use your own plan. Import a plan file from Settings or share one to the app from a file manager; the app checks the file, tells you what is wrong with it if it cannot be read, and asks before it replaces the plan you have. Nothing can be ticked off yet: tracking comes with the next release.

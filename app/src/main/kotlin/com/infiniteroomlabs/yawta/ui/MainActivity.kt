@@ -11,6 +11,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infiniteroomlabs.yawta.YawtaApplication
+import com.infiniteroomlabs.yawta.ui.plan.PlanActions
 import com.infiniteroomlabs.yawta.ui.plan.PlanViewModel
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
 import com.infiniteroomlabs.yawta.ui.settings.ImportFlow
@@ -46,6 +47,10 @@ class MainActivity : ComponentActivity() {
         // A share is consumed once: an activity that is recreated (rotation, process death) has a
         // saved state and its intent is the one that was already handled.
         if (savedInstanceState == null) handle(intent)
+        // Spec F-02, F-16: while the activity is visible the screen follows a change of the local
+        // date at once (midnight, a time zone change, a clock change); when it becomes visible
+        // again it reads the clock, so a change while it was away shows before it is resumed.
+        lifecycle.addObserver(DateChangeObserver(applicationContext, viewModel::refreshToday))
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val imports by importFlow.state.collectAsStateWithLifecycle()
@@ -55,11 +60,19 @@ class MainActivity : ComponentActivity() {
                     onConfirm = importFlow::confirm,
                     onDismiss = importFlow::dismiss,
                     onCancel = importFlow::cancel,
-                    onRestoreSample = importFlow::restoreSample,
+                    onRestoreSample = importFlow::askRestore,
+                    onConfirmRestore = importFlow::restoreSample,
                     onMessageShown = importFlow::messageShown,
                 )
+            val planActions =
+                PlanActions(
+                    onSelectDay = viewModel::selectDay,
+                    onTapSet = viewModel::tapSet,
+                    onToggleCheck = viewModel::toggleCheck,
+                    onChooseSets = viewModel::chooseSets,
+                )
             YawtaTheme {
-                YawtaApp(state, viewModel::selectDay, viewModel::recoveredMessageShown, imports, actions)
+                YawtaApp(state, planActions, viewModel::recoveredMessageShown, imports, actions)
             }
         }
     }
@@ -67,13 +80,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        // Spec F-02: after the local date changed while the app was away, the week and the
-        // selection follow today.
-        viewModel.refreshToday()
     }
 
     /** Starts the import flow for a plan shared to the app; anything else is not ours to handle. */
