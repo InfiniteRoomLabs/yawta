@@ -24,8 +24,9 @@ import, removes it to restore the sample`" .-> Yawta.PlanStore
   Yawta.Ui -. "`reads and writes the progress of each 
 day and the sets choice`" .-> Yawta.StateStore
   Yawta.PlanStore -. "`parses and validates the plan file`" .-> Yawta.Domain
-  Yawta.StateStore -. "`checks the shape of a store file, clamps 
-stored counts`" .-> Yawta.Domain
+  Yawta.StateStore -. "`checks the shape of a store file, reads 
+its ids and numbers by the plan rules, 
+clamps stored counts`" .-> Yawta.Domain
   Yawta.Ui -. "`opens the system document picker, reads 
 the chosen or shared file through the 
 content resolver`" .-> Android

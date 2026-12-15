@@ -134,8 +134,9 @@ class PlanStore(
                 // Whatever went wrong, the temporary file does not stay and the old plan does.
                 if (!committed) temporary.delete()
             }
-            // The plan that was set aside is no longer kept once a new one is in place; a
-            // directory in its place stays (the read path handles it).
+            // The plan that was set aside is no longer kept once a new one is in place; an empty
+            // directory in its place goes too, a directory that holds files stays (the read path
+            // handles it).
             badFile.delete()
             sweepStaleTemporaries()
             mutableRevision.update { it + 1 }

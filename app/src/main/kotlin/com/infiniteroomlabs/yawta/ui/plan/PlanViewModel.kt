@@ -170,15 +170,17 @@ class PlanViewModel(
     ): PlanUiState {
         val read = shown.active ?: return PlanUiState.Loading
         val plan = read.plan
-        val inWeek = shown.selection?.takeIf { Schedule.week(plan, shown.today).any { day -> day.date == it } }
-        return PlanUiState.Ready
-            .of(
+        val ready =
+            PlanUiState.Ready.of(
                 plan = plan,
                 isSample = read.isSample,
                 today = shown.today,
                 counts = { date -> stored.counts(plan.id, date) },
                 storedSets = settings.setsChoice[plan.id],
-            ).copy(selected = inWeek ?: shown.today, showRecoveredMessage = recovered)
+            )
+        // The selection must be a day of the week that is shown.
+        val selected = shown.selection?.takeIf { date -> ready.week.any { it.date == date } } ?: shown.today
+        return ready.copy(selected = selected, showRecoveredMessage = recovered)
     }
 
     /** Reads the active plan off the main thread and shows it on today's week. */
@@ -198,8 +200,9 @@ class PlanViewModel(
 
     /**
      * Reads the clock again. When the local date has changed, the week moves to the new date's
-     * week and the selection resets to today (spec F-02, F-16). The activity calls this on resume
-     * and whenever the system reports a change of the date, the time, or the time zone.
+     * week and the selection resets to today (spec F-02, F-16). The activity's `DateChangeObserver`
+     * calls this when the activity becomes visible (start) and, while it is visible, whenever the
+     * system reports a change of the date, the time, or the time zone.
      */
     fun refreshToday() {
         val now = Schedule.today(clock())

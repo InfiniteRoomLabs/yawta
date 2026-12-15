@@ -73,7 +73,8 @@ class DateChangeObserverTest {
     }
 
     @Test
-    fun sad_another_broadcast_reads_nothing() {
+    fun sad_the_intent_filter_lets_no_other_broadcast_reach_the_receiver() {
+        // What this proves is the filter: the receiver itself calls back for whatever reaches it.
         observe()
         owner.registry.currentState = Lifecycle.State.STARTED
 

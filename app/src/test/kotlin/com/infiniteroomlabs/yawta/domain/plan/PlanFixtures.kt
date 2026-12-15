@@ -147,3 +147,6 @@ internal fun num(value: Number): JsonPrimitive = JsonPrimitive(value)
 
 /** A JSON number written exactly as [literal], for numbers no Kotlin type can hold. */
 internal fun rawNumber(literal: String): JsonElement = Json.parseToJsonElement(literal)
+
+/** The item of this plan with [id], whichever block holds it. */
+internal fun Plan.item(id: String): Item = blocks.values.flatMap { it.items }.single { it.id == id }

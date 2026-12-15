@@ -2,14 +2,13 @@ package com.infiniteroomlabs.yawta.data
 
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
-import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import com.infiniteroomlabs.yawta.domain.progress.Tracking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
@@ -39,7 +38,8 @@ interface SettingsStore {
      * Stores [value] as the sets choice of [planId]. The caller checks that the plan offers it;
      * a value outside 1..10, which no plan offers, is not stored.
      *
-     * @throws IOException when the store cannot be written; the settings are unchanged.
+     * @throws IOException when the store cannot be written, or the file would grow past what the
+     *   store reads; the settings are unchanged.
      */
     suspend fun setSetsChoice(
         planId: String,
@@ -57,9 +57,17 @@ class DataStoreSettingsStore internal constructor(
     private val store: DataStore<Settings>,
     private val scope: CoroutineScope,
 ) : SettingsStore {
-    // A file that cannot be read at all (an I/O error, not corruption) shows as the defaults.
+    // A file that cannot be read at all (an I/O error, not corruption) shows as the defaults, and it
+    // is read again a second later, as the progress store does.
     override val settings: Flow<Settings> =
-        store.data.catch { failure -> if (failure is IOException) emit(Settings()) else throw failure }
+        store.data.retryWhen { failure, _ ->
+            (failure is IOException).also { unreadable ->
+                if (unreadable) {
+                    emit(Settings())
+                    delay(StoreFiles.READ_RETRY_MS)
+                }
+            }
+        }
 
     override suspend fun setSetsChoice(
         planId: String,
@@ -81,19 +89,7 @@ class DataStoreSettingsStore internal constructor(
             scope: CoroutineScope,
             resets: StoreResets,
         ): DataStoreSettingsStore =
-            DataStoreSettingsStore(
-                DataStoreFactory.create(
-                    serializer = SettingsSerializer,
-                    corruptionHandler =
-                        ReplaceFileCorruptionHandler {
-                            resets.raise()
-                            Settings()
-                        },
-                    scope = scope,
-                    produceFile = { file },
-                ),
-                scope,
-            )
+            DataStoreSettingsStore(stateDataStore(file, scope, resets, SettingsSerializer), scope)
     }
 }
 

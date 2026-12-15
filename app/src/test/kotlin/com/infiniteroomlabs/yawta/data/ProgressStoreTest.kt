@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -23,7 +24,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.time.LocalDate
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.random.Random
 
 /**
@@ -219,10 +222,38 @@ class ProgressStoreTest {
     }
 
     @Test
-    fun raging_a_file_larger_than_the_limit_is_reset_without_being_parsed() {
-        file.parentFile?.mkdirs()
-        val padding = " ".repeat(StoreFiles.MAX_BYTES)
-        file.writeText("""{"version":1,"plans":{}}$padding""")
+    fun raging_a_version_with_a_huge_exponent_resets_the_store_with_the_message() {
+        // 27 bytes that crashed every start: BigDecimal overflowed stripping the zeros of the version.
+        plant("""{"version":$HUGE}""")
+        assertEquals(27, file.length())
+
+        val store = store()
+
+        assertEquals(StoredProgress(), store.read())
+        assertTrue("the user is told", resets.pending.value)
+        assertEquals(1, store.set("sample-week", WEDNESDAY, "goblet-squat", 1))
+    }
+
+    @Test
+    fun raging_a_count_with_a_huge_exponent_is_clamped_or_dropped_alone_and_nothing_is_reset() {
+        plant(
+            """{"version":1,"plans":{"sample-week":{"2026-12-16":{"items":""" +
+                """{"goblet-squat":$HUGE,"walk-10":1,"plank":-$HUGE,"cat-cow":1000e-2147483647}}}}}""",
+        )
+
+        val counts = store().read().counts("sample-week", WEDNESDAY)
+
+        // Far above the range is 10; far below is 0, which is no entry; next to zero is no whole number.
+        assertEquals(mapOf("goblet-squat" to 10, "walk-10" to 1), counts)
+        assertFalse("nothing is reset", resets.pending.value)
+    }
+
+    @Test
+    fun raging_a_file_one_byte_larger_than_the_limit_is_reset_without_being_parsed() {
+        // The limit as the spec states it (section 6, callout of 2026-12-15), not as the code does.
+        val head = """{"version":1,"plans":{}}"""
+        plant(head + " ".repeat(TWO_MIB + 1 - head.length))
+        assertEquals(TWO_MIB + 1L, file.length())
 
         assertEquals(StoredProgress(), store().read())
         assertTrue(resets.pending.value)
@@ -231,10 +262,170 @@ class ProgressStoreTest {
     @Test
     fun edge_a_file_at_the_limit_is_read() {
         val head = """{"version":1,"plans":{"sample-week":{"2026-12-16":{"items":{"goblet-squat":2}}}}}"""
-        plant(head + " ".repeat(StoreFiles.MAX_BYTES - head.length))
+        plant(head + " ".repeat(TWO_MIB - head.length))
 
         assertEquals(mapOf("goblet-squat" to 2), store().read().counts("sample-week", WEDNESDAY))
         assertFalse(resets.pending.value)
+    }
+
+    /**
+     * A progress file with one count and an unknown member `x` that holds an array of zeros, sized
+     * so the file holds [values] values in all (seven besides the zeros).
+     */
+    private fun plantValues(values: Int) =
+        plant(
+            """{"version":1,"plans":{"sample-week":{"2026-12-16":{"items":{"goblet-squat":2}}}},"x":[""" +
+                List(values - 7) { "0" }.joinToString(",") + "]}",
+        )
+
+    @Test
+    fun edge_the_densest_file_of_valid_entries_at_the_limit_is_read() {
+        // One day of four-character item ids, each done once: 233010 entries in 2 MiB (Phase 6 QA's
+        // densest valid file, cut to the limit; on the emulator it read with the heap at 69 MB).
+        val head = """{"version":1,"plans":{"p":{"2026-12-16":{"items":{"""
+        val tail = "}}}}}"
+        val entries = (TWO_MIB - head.length - tail.length + 1) / ENTRY_BYTES
+        val text = head + (0 until entries).joinToString(",") { "\"${idOf(it)}\":1" } + tail
+        plant(text + " ".repeat(TWO_MIB - text.length))
+        assertEquals(233_010, entries)
+
+        val counts = store().read().counts("p", WEDNESDAY)
+
+        assertEquals(entries, counts.size)
+        assertFalse(resets.pending.value)
+    }
+
+    @Test
+    fun raging_a_dense_array_at_the_limit_is_reset_without_being_parsed() {
+        // About a million values in 2 MiB: as a tree it filled the emulator's heap at 8 MiB.
+        val head = """{"version":1,"x":["""
+        val text = head + List((TWO_MIB - head.length - 1) / 2) { "0" }.joinToString(",") + "]}"
+        plant(text + " ".repeat(TWO_MIB - text.length))
+
+        val store = store()
+
+        assertEquals(StoredProgress(), store.read())
+        assertTrue("the user is told", resets.pending.value)
+        assertEquals(1, store.set("sample-week", WEDNESDAY, "goblet-squat", 1))
+    }
+
+    /** A four-character id for [index], distinct for each index below 36 to the fourth. */
+    private fun idOf(index: Int): String {
+        var rest = index
+        return buildString {
+            repeat(ID_CHARS) {
+                append(ID_ALPHABET[rest % ID_ALPHABET.length])
+                rest /= ID_ALPHABET.length
+            }
+        }
+    }
+
+    @Test
+    fun edge_a_file_of_exactly_the_most_values_is_read() {
+        plantValues(StoreFiles.MAX_VALUES)
+
+        assertEquals(mapOf("goblet-squat" to 2), store().read().counts("sample-week", WEDNESDAY))
+        assertFalse(resets.pending.value)
+    }
+
+    @Test
+    fun raging_a_file_of_one_value_more_than_the_bound_is_reset_without_being_parsed() {
+        // A dense array of a few bytes per value fills the heap as a tree long before the size limit.
+        plantValues(StoreFiles.MAX_VALUES + 1)
+
+        val store = store()
+
+        assertEquals(StoredProgress(), store.read())
+        assertTrue("the user is told", resets.pending.value)
+        assertEquals(1, store.set("sample-week", WEDNESDAY, "goblet-squat", 1))
+    }
+
+    @Test
+    fun sad_a_write_that_would_take_the_file_past_the_size_limit_fails_and_keeps_the_stored_state() {
+        // A valid file five bytes under the limit; the store writes it back byte for byte.
+        val head =
+            """{"version":1,"plans":{"sample-week":{"2026-12-16":{"items":{"goblet-squat":1},""" +
+                """"values":{"goblet-squat":{"pad":""""
+        val tail = """"}}}}}}"""
+        val text = head + "a".repeat(StoreFiles.MAX_BYTES - 5 - head.length - tail.length) + tail
+        plant(text)
+        val store = store()
+        assertEquals(mapOf("goblet-squat" to 1), store.read().counts("sample-week", WEDNESDAY))
+
+        // A new entry adds twelve bytes.
+        val failure = runCatching { store.set("sample-week", WEDNESDAY, "walk-10", 1) }.exceptionOrNull()
+
+        assertTrue("$failure", failure is IOException)
+        assertEquals(mapOf("goblet-squat" to 1), store.read().counts("sample-week", WEDNESDAY))
+        assertEquals(text, file.readText())
+        assertFalse(resets.pending.value)
+        // A change that keeps the file under the limit is still written.
+        assertEquals(2, store.set("sample-week", WEDNESDAY, "goblet-squat", 2))
+        endScopes()
+        assertEquals(mapOf("goblet-squat" to 2), store().read().counts("sample-week", WEDNESDAY))
+    }
+
+    @Test
+    fun sad_a_write_that_would_take_the_file_past_the_value_bound_fails_and_keeps_the_stored_state() {
+        // Exactly the most values, eight besides the zeros, carried in the day's values.
+        plant(
+            """{"version":1,"plans":{"sample-week":{"2026-12-16":{"items":{"goblet-squat":1},""" +
+                """"values":{"x":[""" + List(StoreFiles.MAX_VALUES - 8) { "0" }.joinToString(",") + "]}}}}}",
+        )
+        val store = store()
+        assertEquals(mapOf("goblet-squat" to 1), store.read().counts("sample-week", WEDNESDAY))
+
+        val failure = runCatching { store.set("sample-week", WEDNESDAY, "walk-10", 1) }.exceptionOrNull()
+
+        assertTrue("$failure", failure is IOException)
+        assertEquals(mapOf("goblet-squat" to 1), store.read().counts("sample-week", WEDNESDAY))
+        assertFalse(resets.pending.value)
+    }
+
+    @Test
+    fun sad_a_directory_at_the_file_reads_as_no_progress_and_a_write_fails() {
+        // Every read and write is an I/O error, not corruption: no reset, no message.
+        file.mkdirs()
+        val store = store()
+
+        assertEquals(StoredProgress(), store.read())
+        val failure = runCatching { store.set("sample-week", WEDNESDAY, "goblet-squat", 1) }.exceptionOrNull()
+
+        assertFalse(resets.pending.value)
+        assertTrue("$failure", failure is IOException)
+        assertTrue("still a directory", file.isDirectory)
+    }
+
+    @Test
+    fun sad_after_a_read_error_that_goes_away_a_collector_follows_the_store_again() {
+        file.mkdirs()
+        val store = store()
+        val seen = CopyOnWriteArrayList<StoredProgress>()
+        val collector = scopes.first().launch { store.progress.collect { seen += it } }
+        blocking { while (seen.isEmpty()) delay(POLL_MS) }
+        assertTrue(file.delete())
+
+        assertEquals(1, store.set("sample-week", WEDNESDAY, "goblet-squat", 1))
+
+        // The store reads again after READ_RETRY_MS and the collector sees the write.
+        blocking { while (seen.last().counts("sample-week", WEDNESDAY).isEmpty()) delay(POLL_MS) }
+        assertTrue("still collecting", collector.isActive)
+        assertEquals(mapOf("goblet-squat" to 1), seen.last().counts("sample-week", WEDNESDAY))
+    }
+
+    @Test
+    fun edge_ids_of_forty_characters_and_ids_that_start_with_a_digit_are_kept() {
+        // The keys are read by the plan's own slug pattern, so every id a plan may have is kept.
+        val long = "a" + "-".repeat(38) + "z"
+        val first = store()
+        first.set("0-plan", WEDNESDAY, long, 1)
+        first.set(long, WEDNESDAY, "9-item", 2)
+        endScopes()
+
+        val stored = store().read()
+
+        assertEquals(mapOf(long to 1), stored.counts("0-plan", WEDNESDAY))
+        assertEquals(mapOf("9-item" to 2), stored.counts(long, WEDNESDAY))
     }
 
     @Test
@@ -299,5 +490,13 @@ class ProgressStoreTest {
         const val RANDOM_BYTES = 4096
         const val DEEP = 100_000
         const val PARALLEL_WRITES = 10
+        const val POLL_MS = 10L
+        const val TWO_MIB = 2 * 1024 * 1024
+        const val ENTRY_BYTES = 9
+        const val ID_CHARS = 4
+        const val ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+        // A number with a ten-digit exponent, 15 characters, well under the number length limit.
+        const val HUGE = "1000e2147483647"
     }
 }

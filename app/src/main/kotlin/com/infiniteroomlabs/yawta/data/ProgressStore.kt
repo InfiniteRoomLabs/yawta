@@ -2,14 +2,13 @@ package com.infiniteroomlabs.yawta.data
 
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
-import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import com.infiniteroomlabs.yawta.domain.progress.Tracking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -84,7 +83,8 @@ interface ProgressStore {
      * stored count (0 when there is none) and returns the new one, which is clamped to 0..10 and
      * stored. Returns the stored count. The write finishes even when the caller is cancelled.
      *
-     * @throws IOException when the store cannot be written; the stored progress is unchanged.
+     * @throws IOException when the store cannot be written, or the file would grow past what the
+     *   store reads ([StoreFiles.MAX_BYTES], [StoreFiles.MAX_VALUES]); the stored progress is unchanged.
      */
     suspend fun updateCount(
         planId: String,
@@ -105,9 +105,18 @@ class DataStoreProgressStore internal constructor(
     private val store: DataStore<StoredProgress>,
     private val scope: CoroutineScope,
 ) : ProgressStore {
-    // A file that cannot be read at all (an I/O error, not corruption) shows as no progress.
+    // A file that cannot be read at all (an I/O error, not corruption) shows as no progress, and it
+    // is read again a second later, so the screen follows the store once the error goes away; an
+    // error that stays is read once a second for as long as someone collects.
     override val progress: Flow<StoredProgress> =
-        store.data.catch { failure -> if (failure is IOException) emit(StoredProgress()) else throw failure }
+        store.data.retryWhen { failure, _ ->
+            (failure is IOException).also { unreadable ->
+                if (unreadable) {
+                    emit(StoredProgress())
+                    delay(StoreFiles.READ_RETRY_MS)
+                }
+            }
+        }
 
     override suspend fun updateCount(
         planId: String,
@@ -135,19 +144,7 @@ class DataStoreProgressStore internal constructor(
             scope: CoroutineScope,
             resets: StoreResets,
         ): DataStoreProgressStore =
-            DataStoreProgressStore(
-                DataStoreFactory.create(
-                    serializer = ProgressSerializer,
-                    corruptionHandler =
-                        ReplaceFileCorruptionHandler {
-                            resets.raise()
-                            StoredProgress()
-                        },
-                    scope = scope,
-                    produceFile = { file },
-                ),
-                scope,
-            )
+            DataStoreProgressStore(stateDataStore(file, scope, resets, ProgressSerializer), scope)
     }
 }
 

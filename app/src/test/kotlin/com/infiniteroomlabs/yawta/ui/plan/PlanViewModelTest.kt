@@ -11,12 +11,14 @@ import com.infiniteroomlabs.yawta.data.DataStoreProgressStore
 import com.infiniteroomlabs.yawta.data.DataStoreSettingsStore
 import com.infiniteroomlabs.yawta.data.PlanCandidate
 import com.infiniteroomlabs.yawta.data.PlanStore
+import com.infiniteroomlabs.yawta.data.StoreFiles
 import com.infiniteroomlabs.yawta.data.StoreResets
 import com.infiniteroomlabs.yawta.data.candidateOf
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.ItemKind
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.edit
+import com.infiniteroomlabs.yawta.domain.plan.item
 import com.infiniteroomlabs.yawta.domain.plan.str
 import com.infiniteroomlabs.yawta.domain.schedule.TodayLine
 import kotlinx.coroutines.CoroutineDispatcher
@@ -38,6 +40,7 @@ import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.io.IOException
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -139,10 +142,7 @@ class PlanViewModelTest {
         }
     }
 
-    private fun item(id: String): Item =
-        PlanFixtures.samplePlan.blocks.values
-            .flatMap { it.items }
-            .single { it.id == id }
+    private fun item(id: String): Item = PlanFixtures.samplePlan.item(id)
 
     private fun PlanUiState.Ready.countOn(
         date: LocalDate,
@@ -391,6 +391,54 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun edge_a_new_date_in_the_same_week_resets_a_selected_day_to_today() {
+        val model = viewModel()
+        model.ready()
+        model.selectDay(LocalDate.of(2026, 12, 18))
+        model.await("Friday") { it.selected == LocalDate.of(2026, 12, 18) }
+        // Thursday of the same week: Friday is still a day of the shown week.
+        clock = Clock.fixed(Instant.parse("2026-12-17T00:00:00Z"), ZoneId.of("UTC"))
+
+        model.refreshToday()
+
+        val ready = model.await("Thursday") { it.today == THURSDAY }
+        assertEquals("the selection resets to today (F-02)", THURSDAY, ready.selected)
+        assertEquals("walk", ready.selectedDay.dayType.key)
+    }
+
+    @Test
+    fun sad_a_progress_file_that_cannot_be_read_shows_the_plan_and_a_tap_changes_nothing() {
+        // A directory where the file belongs: every read and write is an I/O error, not corruption.
+        progressFile.mkdirs()
+        val model = viewModel()
+
+        val ready = model.ready()
+        assertEquals(0, ready.selectedProgress.done)
+        assertFalse(ready.showRecoveredMessage)
+        model.toggleCheck(item("plank"))
+        Thread.sleep(SETTLE_MS)
+
+        assertEquals(0, model.ready().countOn(WEDNESDAY, "plank"))
+        assertTrue(progressFile.isDirectory)
+    }
+
+    @Test
+    fun sad_after_a_read_error_that_goes_away_the_screen_follows_the_store_again() {
+        progressFile.mkdirs()
+        val model = viewModel()
+        model.ready()
+        assertTrue(progressFile.delete())
+        // The store reads again after a wait, which the view model's collector spends on the main
+        // looper; Robolectric's clock stands still unless it is moved (CLAUDE.md, Gotchas).
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2 * StoreFiles.READ_RETRY_MS))
+
+        model.toggleCheck(item("plank"))
+
+        val ready = model.await("the tap after the failure went away") { it.countOn(WEDNESDAY, "plank") == 1 }
+        assertEquals(1, ready.selectedProgress.done)
+    }
+
+    @Test
     fun edge_a_new_week_moves_the_week_and_resets_the_selection_to_today() {
         val model = viewModel()
         model.ready()
@@ -593,6 +641,7 @@ class PlanViewModelTest {
         val THURSDAY: LocalDate = LocalDate.of(2026, 12, 17)
         const val TIMEOUT_NS = 10_000_000_000L
         const val POLL_MS = 5L
+        const val SETTLE_MS = 500L
         const val SEED = 20261217
         const val RANDOM_BYTES = 4096
     }

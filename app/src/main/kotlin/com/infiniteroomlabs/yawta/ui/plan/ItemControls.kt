@@ -77,7 +77,7 @@ internal fun SetsOptionControl(
                 Box(
                     modifier =
                         Modifier
-                            .heightIn(min = MIN_TARGET)
+                            .defaultMinSize(minWidth = MIN_TARGET, minHeight = MIN_TARGET)
                             .background(if (selected) colors.ink else Color.Transparent, PillShape)
                             .border(2.dp, if (selected) colors.ink else colors.line, PillShape)
                             .selectable(selected = selected, role = Role.RadioButton) { onChoose(choice.value) }

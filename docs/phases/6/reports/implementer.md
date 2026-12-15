@@ -96,3 +96,39 @@ Files outside `app/src` and the docs that changed: `gradle/libs.versions.toml`, 
 ## State at hand-off
 
 `git status --porcelain`: empty after this report's commit. The pull request's `check` for the final commit is in the hand-off message.
+
+## Fix round
+
+One commit, `fix(tracking): apply the review-gate findings`, made from the lead's triage of the four lane reports, with `qa.md` as the authority and its patches under `build/qa6/patches/` as the starting point (applied one by one; `f2` and `e7` merged by hand into `StoreFiles.kt`, the two stores, and `PlanViewModelTest.kt`). Numbers are QA's findings unless a lane is named. Every "red" below is a run of the named test classes with the production change reverted by hand, then restored (byte-compared with a copy); the logs are under `build/fix6/` on the development machine (ignored, not committed).
+
+| Item | Done | Test that fails without it |
+|---|---|---|
+| 1 (security 1): a number's exponent is bounded before `BigDecimal` (`JsonNumbers.numberOf`), and the whole read check runs inside `decoding` | applied (patch `b`) | `ProgressStoreTest.raging_a_version_with_a_huge_exponent_resets_the_store_with_the_message`, `raging_a_count_with_a_huge_exponent_is_clamped_or_dropped_alone_and_nothing_is_reset`, and the two `SettingsStoreTest` twins: 4 red with patch `b` reverted (`ArithmeticException: Overflow` for both 27-byte files; `{}` instead of the kept counts and choice) |
+| 2 (security 2, 3; QA 6, 7): the store file limit is 2 MiB (lead decision, spec section 6 callout of 2026-12-15); at most 250000 JSON values, counted on the text before the shape scan and the parser (`jsonValuesAtMost`); a write past either limit fails with `IOException` and changes nothing | applied | with the limit at 8 MiB again: `raging_a_file_one_byte_larger_than_the_limit_is_reset_without_being_parsed` red (it plants 2 MiB plus one byte, written as a number in the test, not read from the constant); without the value bound: `raging_a_file_of_one_value_more_than_the_bound_is_reset_without_being_parsed` and `raging_a_dense_array_at_the_limit_is_reset_without_being_parsed` red; without the write check: `sad_a_write_that_would_take_the_file_past_the_size_limit_fails_and_keeps_the_stored_state` and `..._past_the_value_bound_...` red. Also `edge_the_densest_file_of_valid_entries_at_the_limit_is_read` (QA's 233010 items at 2 MiB), `edge_a_file_of_exactly_the_most_values_is_read`, and `StoreFilesTest` for the counter (strings, escapes, empty containers, text that is not JSON) |
+| 3 (code review 1): a sets choice is at least 48 dp wide | applied (patch `c1`) | `PlanScreenTest.happy_the_plan_screen_shows_the_header_the_today_card_and_the_day_plan`: red with `heightIn` back ("Actual width is 37.0.dp") |
+| 4 (code review 2): F-02 reset on a new date in the same week | applied (patch `c2`) | `PlanViewModelTest.edge_a_new_date_in_the_same_week_resets_a_selected_day_to_today`: red without `selection.value = null` |
+| 5 (security 4, code review 3): `retryWhen` in both stores, `READ_RETRY_MS` 1 s | applied (patch `e7`, with its two view model tests; the test moves the main looper past the wait, `CLAUDE.md` Gotchas) | with `catch` back in the progress store: `PlanViewModelTest.sad_after_a_read_error_that_goes_away_the_screen_follows_the_store_again` and `ProgressStoreTest.sad_after_a_read_error_that_goes_away_a_collector_follows_the_store_again` red; in the settings store: `SettingsStoreTest.sad_after_a_read_error_that_goes_away_a_collector_follows_the_settings_again` red. `sad_a_directory_at_the_file_reads_as_no_progress_and_a_write_fails` covers the I/O branches code review found untested |
+| 8 (code review 5, simplification 13): the `e2e` rule fails on a `@Test` in a `.java` file under `app/src/androidTest`, and by itself when there is no result file | applied | run through a harness that loads the rule's functions from `scripts/check.sh` (the step itself needs a device run): HEAD's rule passed both an empty result directory and a planted Java `@Test` class ("ran and passed (8 tests)"); the new rule fails both, and passes QA's 8-test result file. The plant was removed by exact path. The gate's `e2e` step on the commit is the evidence that the eight tests still pass it |
+| 9 (security 5): spec section 11 callout of 2026-12-15 corrects the earlier one (the plugin removes both orchestrator packages after a connected run; test-services' permissions last for the run; `verifier_verify_adb_installs` is set to 0 and was not seen restored); the line `scripts/check.sh` prints before a run on such a device says both. This answers the first open point above: the APKs do not stay | applied | -- (documentation and a message) |
+| 12: `--rerun` on the `test` step | applied | the step took 67 s for 420 tests on this machine, against 5 to 6 s `FROM-CACHE` in QA's gate runs: about a minute more per gate run |
+| 13 and code review 6: the receiver's action check, which could never be false, is removed; its test is renamed `sad_the_intent_filter_lets_no_other_broadcast_reach_the_receiver`; the "on resume" comments in `DateChangeObserver` and `PlanViewModel` (simplification 1), the `PlanStore` comment, and the forward-looking half sentence of `stateStore` in `docs/architecture/model.c4` corrected; the `stateStore -> domain` label names the ids and numbers it now reads by the plan rules; `mise run arch:gen` output staged | applied | -- |
+| Code review 4: `StoreFiles` matches keys with the plan parser's own `JsonValues.SLUG` (its companion is no longer private) | applied | `edge_ids_of_forty_characters_and_ids_that_start_with_a_digit_are_kept` (a round trip through a second store) |
+| Code review 8, second bullet: "dropped, and removed by the next write" | applied (spec section 6 callout of 2026-12-15) | -- |
+| Simplification 2, 3, 4 | applied (patches `f2`, `f3`, `f4`) | `stateDataStore` is the one place the corruption handler raises the message; the random-bytes and unreadable-shape tests of both stores and the view model still pass |
+
+Not done, as triaged: security 6 and 7, QA 10, code review 7 and 8 (first bullet), simplification 5 to 12. QA 11 did not recur: `corner_a_write_finishes_even_when_its_caller_is_cancelled` passed in each of the eight runs of `ProgressStoreTest` in this round (with and without the planted reverts), so whether the `retryWhen` change removes it is not established.
+
+Measured on the emulator (the managed device's definition booted read-only from the repository's SDK, API 37, `dalvik.vm.heapgrowthlimit` 192m; debug build of this fix; launch to the plan's name polled with `uiautomator dump`, good to about 4 seconds), with QA's files from `build/qa6/files/` and two of this round's (`build/fix6/`):
+
+| Progress file | Result | Launch to the plan's name | Largest heap in the GC lines |
+|---|---|---|---|
+| none | -- | 7.3 s, 7.7 s | -- |
+| QA's densest valid file at 2 MiB (233010 items, count 1) | read, kept, no message | 15.8 s, 16.4 s | 56 MB of 73 MB (the largest) |
+| the sample plan at 2 MiB (13796 days, every item done) | read, kept | 13.0 s, 13.4 s | 33 MB of 57 MB |
+| QA's array of zeros at 2 MiB | reset, message once; next start no message | 7.7 s; 9.0 s | 23 MB of 43 MB |
+| QA's valid 8 MiB file (55187 days) | reset, message once | 8.8 s; 7.1 s | -- |
+| QA's two 8 MiB files that crashed every start (932061 valid items; four million zeros) | reset, message | 7.5 s; 7.0 s | 23 MB of 47 MB |
+| QA's 27-byte `version`, as `progress.json` and as `settings.json` | reset, message once; next start no message | 7.2 s, 6.6 s | -- |
+| 2097146 bytes of valid progress, then two taps on "Mark done" | nothing changed on screen or in the file; next start no message | 9.5 s, 10.5 s | -- |
+
+No start ended in `OutOfMemoryError` or an `am_crash`. A control tap on an empty store marked the item done and wrote the file. The emulator was stopped with `adb emu kill` and its process checked gone by process id.

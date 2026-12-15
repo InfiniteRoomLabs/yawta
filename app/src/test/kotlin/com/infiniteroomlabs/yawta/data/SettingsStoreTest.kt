@@ -5,8 +5,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -18,6 +20,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.random.Random
 
 /** The settings store (spec section 6, F-11) against real DataStore files in a temporary directory. */
@@ -97,6 +101,48 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun raging_a_version_with_a_huge_exponent_resets_the_settings_with_the_message() {
+        // 27 bytes that crashed every start: BigDecimal overflowed stripping the zeros of the version.
+        plant("""{"version":$HUGE}""")
+        assertEquals(27, file.length())
+
+        val store = store()
+
+        assertEquals(Settings(), store.read())
+        assertTrue("the user is told", resets.pending.value)
+        store.choose("sample-week", 2)
+        assertEquals(mapOf("sample-week" to 2), store.read().setsChoice)
+    }
+
+    @Test
+    fun raging_a_sets_choice_with_a_huge_exponent_is_dropped_alone_and_nothing_is_reset() {
+        plant("""{"version":1,"setsChoice":{"a":$HUGE,"b":3,"c":-$HUGE,"d":1000e-2147483647}}""")
+
+        assertEquals(mapOf("b" to 3), store().read().setsChoice)
+        assertFalse("nothing is reset", resets.pending.value)
+    }
+
+    @Test
+    fun sad_after_a_read_error_that_goes_away_a_collector_follows_the_settings_again() {
+        // A directory where the file belongs: the read and the write are I/O errors, not corruption.
+        file.mkdirs()
+        val store = store()
+        val seen = CopyOnWriteArrayList<Settings>()
+        scopes.first().launch { store.settings.collect { seen += it } }
+        runBlocking { withTimeout(TIMEOUT_MS) { while (seen.isEmpty()) delay(POLL_MS) } }
+        assertEquals(Settings(), seen.first())
+        val failure = runCatching { store.choose("sample-week", 2) }.exceptionOrNull()
+        assertTrue("$failure", failure is IOException)
+        assertFalse(resets.pending.value)
+        assertTrue(file.delete())
+
+        store.choose("sample-week", 2)
+
+        runBlocking { withTimeout(TIMEOUT_MS) { while (seen.last().setsChoice.isEmpty()) delay(POLL_MS) } }
+        assertEquals(mapOf("sample-week" to 2), seen.last().setsChoice)
+    }
+
+    @Test
     fun raging_a_settings_file_replaced_with_random_bytes_resets_to_the_defaults() {
         file.parentFile?.mkdirs()
         file.writeBytes(Random(SEED).nextBytes(RANDOM_BYTES))
@@ -123,7 +169,11 @@ class SettingsStoreTest {
 
     private companion object {
         const val TIMEOUT_MS = 10_000L
+        const val POLL_MS = 10L
         const val SEED = 20261216
         const val RANDOM_BYTES = 4096
+
+        // A number with a ten-digit exponent, 15 characters, well under the number length limit.
+        const val HUGE = "1000e2147483647"
     }
 }

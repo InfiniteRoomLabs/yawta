@@ -7,6 +7,7 @@ import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.SetsChoice
 import com.infiniteroomlabs.yawta.domain.plan.SetsOption
 import com.infiniteroomlabs.yawta.domain.plan.edit
+import com.infiniteroomlabs.yawta.domain.plan.item
 import com.infiniteroomlabs.yawta.domain.plan.num
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,10 +19,7 @@ import org.junit.Test
 class TrackingTest {
     private val sample = PlanFixtures.samplePlan
 
-    private fun item(id: String): Item =
-        sample.blocks.values
-            .flatMap { it.items }
-            .single { it.id == id }
+    private fun item(id: String): Item = sample.item(id)
 
     // A sets item without a rest of its own (the plan's 60 applies) and one with 45.
     private val squat = item("goblet-squat")
@@ -69,34 +67,19 @@ class TrackingTest {
     @Test
     fun happy_the_rest_is_the_item_s_then_the_plan_s_then_sixty_seconds() {
         val noDefault = planWith { it.edit("/defaultRestSeconds", null) }
-        val noDefaultSquat =
-            noDefault.blocks.values
-                .flatMap { it.items }
-                .single { it.id == "goblet-squat" }
+        val noDefaultSquat = noDefault.item("goblet-squat")
 
         assertEquals(45, Tracking.restSeconds(sample, row))
         assertEquals(60, Tracking.restSeconds(sample, squat))
         assertEquals(Tracking.DEFAULT_REST_SECONDS, Tracking.restSeconds(noDefault, noDefaultSquat))
         val ninety = planWith { it.edit("/defaultRestSeconds", num(90)) }
-        assertEquals(
-            90,
-            Tracking.restSeconds(
-                ninety,
-                ninety.blocks.values.flatMap { it.items }.single {
-                    it.id ==
-                        "goblet-squat"
-                },
-            ),
-        )
+        assertEquals(90, Tracking.restSeconds(ninety, ninety.item("goblet-squat")))
     }
 
     @Test
     fun edge_a_rest_of_zero_seconds_requests_none() {
         val plan = planWith { it.edit("/blocks/strength-circuit/items/0/restSeconds", num(0)) }
-        val zero =
-            plan.blocks.values
-                .flatMap { it.items }
-                .single { it.id == "goblet-squat" }
+        val zero = plan.item("goblet-squat")
 
         assertEquals(TapResult(1, rest = null), Tracking.tapSet(plan, zero, count = 0, circle = 1, sets = 3))
     }

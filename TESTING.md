@@ -11,7 +11,7 @@ Non-negotiable, enforced by tooling, not honor system:
 - **Never ignore:** a failing test blocks the merge. There is no "known-failing" allowance -- intentionally divergent behavior is fixed or locked in by a *passing* test that documents it.
 - **Warnings are errors.** Lint and compiler warnings fail the gate.
 
-`mise run check` must be green on a clean tree (`git status --porcelain` empty) before any phase merges. A green gate on a dirty tree describes disk, not HEAD.
+`mise run check` must be green on a clean tree (`git status --porcelain` empty) before any phase merges. A green gate on a dirty tree describes disk, not HEAD. Both test steps run their tests on every gate run (`--rerun`): a result the build cache restored from an earlier run is not a test that ran.
 
 ## The pyramid
 
@@ -35,7 +35,7 @@ An end-to-end test sometimes has to put the device right before it can test the 
 
 In an end-to-end test that uses a Compose test rule, wait for app state through the rule (`compose.waitUntil`, `waitForIdle`), not only through UiAutomator: the rule drives recomposition only while the test waits through it, so a screen that changes after start (the plan is read on a background thread) never updates while the test polls with UiAutomator alone.
 
-The instrumented tests run under the Android Test Orchestrator: each test is an `am instrument` invocation of its own in a new process of the app, and the app's data is kept between tests. So every end-to-end test sets up the files it relies on before the app reads them (the active plan, the state stores under `files/datastore/`) and removes what it wrote afterwards, and a test that needs the bundled sample and no progress removes them first (`TrackingFiles.clear()`). E2E-03 is the one case that uses what the test before it left: its two halves run in name order (`@FixMethodOrder`), and the second fails with a message when the first did not run. The `e2e` step fails unless every test in `app/src/androidTest` ran and passed on every device, so removing one half by a filter does not pass for a run.
+The instrumented tests run under the Android Test Orchestrator: each test is an `am instrument` invocation of its own in a new process of the app, and the app's data is kept between tests. So every end-to-end test sets up the files it relies on before the app reads them (the active plan, the state stores under `files/datastore/`) and removes what it wrote afterwards, and a test that needs the bundled sample and no progress removes them first (`TrackingFiles.clear()`). E2E-03 is the one case that uses what the test before it left: its two halves run in name order (`@FixMethodOrder`), and the second fails with a message when the first did not run. The `e2e` step fails unless every test in `app/src/androidTest` ran and passed on every device, so removing one half by a filter does not pass for a run. It reads the tests from the Kotlin sources, so device tests are Kotlin: a `@Test` in a `.java` file under `app/src/androidTest` fails the step.
 
 The Plan screen is a lazy list, which composes only what is near the screen: an end-to-end test looks for a node by scrolling the list to it (`performScrollToNode`) inside its wait, not by searching the composed tree, or it waits for a node that is not there. The app shows a stored value before DataStore has renamed the file into place, so a test that needs the value on disk waits for the file.
 

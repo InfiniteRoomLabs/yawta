@@ -112,7 +112,11 @@ class PlanScreenTest {
         compose.onNodeWithText("0 of 8 done").assertIsDisplayed()
         scrollTo("Strength circuit")
         compose.onNodeWithText("Sets per exercise").assertIsDisplayed()
-        compose.onNode(hasText("3") and isSelectable()).assertIsSelected()
+        compose
+            .onNode(hasText("3") and isSelectable())
+            .assertIsSelected()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
         compose.onNode(hasText("2 (first week)") and isSelectable()).assertIsNotSelected()
         scrollTo("Goblet squat")
         compose.onNodeWithText("10-12 reps").assertIsDisplayed()
