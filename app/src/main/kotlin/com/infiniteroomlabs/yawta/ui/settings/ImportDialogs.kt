@@ -105,10 +105,11 @@ private fun Busy(
 /**
  * Whether the question [state] has been on screen for [CONFIRM_ARM_MS]. The moment starts again
  * for each question: a share that replaces a question (the same layout, the button in the same
- * place) cannot be answered by a tap that was meant for the one before.
+ * place) cannot be answered by a tap that was meant for the one before. The reminder question uses
+ * it too.
  */
 @Composable
-private fun armedAfterAMoment(state: ImportUiState): Boolean {
+internal fun armedAfterAMoment(state: Any): Boolean {
     var armed by remember(state) { mutableStateOf(false) }
     LaunchedEffect(state) {
         delay(CONFIRM_ARM_MS)
@@ -184,7 +185,7 @@ private fun RestoreDialog(
  * the platform's obscured-touch check, so the flag on it would do nothing (Phase 5 fix round).
  */
 @Composable
-private fun IgnoreObscuredTouches() {
+internal fun IgnoreObscuredTouches() {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
     DisposableEffect(window) {
         window?.decorView?.filterTouchesWhenObscured = true

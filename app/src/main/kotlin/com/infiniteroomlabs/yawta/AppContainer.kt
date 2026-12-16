@@ -24,6 +24,7 @@ import com.infiniteroomlabs.yawta.data.StoreResets
 import com.infiniteroomlabs.yawta.data.TimerStore
 import com.infiniteroomlabs.yawta.domain.timer.ElapsedTime
 import com.infiniteroomlabs.yawta.ui.settings.ImportFlow
+import com.infiniteroomlabs.yawta.ui.settings.ReminderChoices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,8 +58,20 @@ class AppContainer(
         PlanStore(filesDir, clock) { context.assets.open(SAMPLE_PLAN_ASSET).use { it.readBytes() } }
 
     /**
+     * The user's reminder choices (spec F-13, section 7, K-22) for the whole process, like the import
+     * flow that brings the one-time question: the Settings switch and lead, and that question.
+     * Turning reminders on asks for the notification permission in context.
+     */
+    val reminderChoices: ReminderChoices by lazy {
+        ReminderChoices(settingsStore, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
+            notificationAccess.remindersTurnedOn()
+        }
+    }
+
+    /**
      * The plan import flow of the whole process (spec F-14). Every activity shows this one, so a
-     * share that starts a second activity asks about the same file in both.
+     * share that starts a second activity asks about the same file in both. A plan it imports may
+     * bring the one-time reminder question.
      */
     val importFlow: ImportFlow =
         ImportFlow(
@@ -66,6 +79,7 @@ class AppContainer(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
             // Opens that never return cannot be closed; at most this many threads wait on them.
             readIo = Dispatchers.IO.limitedParallelism(IMPORT_READ_THREADS),
+            onImported = { plan -> reminderChoices.imported(plan) },
         )
 
     /** Whether a state store was reset because it could not be read; the user is told once (spec section 6). */

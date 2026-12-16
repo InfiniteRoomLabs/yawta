@@ -140,7 +140,19 @@
     <string name="settings_plan_source_imported">Imported plan</string>
     <string name="settings_import_plan">Import plan</string>
     <string name="settings_restore_sample">Restore sample plan</string>
-    <string name="settings_later">Reminders and About arrive in a later version of the app.</string>
+    <string name="settings_later">About arrives in a later version of the app.</string>
+    <!-- Settings, reminders section (spec F-13, F-15). -->
+    <string name="settings_reminders_heading">Reminders</string>
+    <string name="settings_reminders_switch">Session reminders</string>
+    <string name="settings_reminders_switch_detail">A notification before each session of the plan starts.</string>
+    <string name="settings_reminders_lead">Before the session starts</string>
+    <string name="settings_reminders_allowed">Notifications are allowed, so reminders can be shown.</string>
+    <string name="settings_reminders_denied">Notifications are not allowed, so no reminder is shown.</string>
+    <!-- The one-time question after the first import of a plan with a session (spec section 7, K-22). -->
+    <string name="reminder_prompt_title">Turn on session reminders?</string>
+    <string name="reminder_prompt_text">This plan has session times. The app can show a notification before each session starts. You can change this and the time before the session in Settings.</string>
+    <string name="reminder_prompt_yes">Turn on</string>
+    <string name="reminder_prompt_no">Not now</string>
     <!-- Settings, timers section (spec F-13). -->
     <string name="settings_timers_heading">Timers</string>
     <string name="settings_timer_sound">Alert sound</string>

@@ -21,7 +21,8 @@ enum class NotificationPermission {
  * What the app knows about its notification permission (spec section 7), for the whole process:
  * the state Settings shows, and whether to ask in context because a timer was started.
  *
- * The rules: the app asks in context the first time a timer is started, on API 33 and later, when
+ * The rules: the app asks in context the first time a timer is started or reminders are turned on
+ * (whichever comes first), on API 33 and later, when
  * the permission is not held; never twice in one session (this object lives as long as the
  * process); and not after the user denied it, which the system reports as "show a rationale"
  * (`shouldShowRequestPermissionRationale`): a denial is respected, and Settings is where the user
@@ -70,6 +71,15 @@ class NotificationAccess(
 
     /** A timer was started by the user: ask now if the rules say so. */
     fun timerStarted() {
+        if (shouldAskInContext(known)) askNow.value = true
+    }
+
+    /**
+     * The user turned reminders on (in Settings or on the one-time question): ask now if the rules
+     * say so, the same rules as for the first timer (spec section 7), so the question is never asked
+     * twice in one session whichever came first.
+     */
+    fun remindersTurnedOn() {
         if (shouldAskInContext(known)) askNow.value = true
     }
 

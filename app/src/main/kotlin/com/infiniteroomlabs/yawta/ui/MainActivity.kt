@@ -21,17 +21,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infiniteroomlabs.yawta.AppContainer
 import com.infiniteroomlabs.yawta.YawtaApplication
 import com.infiniteroomlabs.yawta.alerts.NotificationPermission
+import com.infiniteroomlabs.yawta.alerts.ReminderIntents
 import com.infiniteroomlabs.yawta.ui.plan.PlanActions
+import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.plan.PlanViewModel
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
 import com.infiniteroomlabs.yawta.ui.settings.ImportFlow
 import com.infiniteroomlabs.yawta.ui.settings.ImportUi
 import com.infiniteroomlabs.yawta.ui.settings.SharedPlan
 import com.infiniteroomlabs.yawta.ui.settings.isAcceptableSource
+import com.infiniteroomlabs.yawta.ui.settings.remindersUi
 import com.infiniteroomlabs.yawta.ui.settings.sharedPlanOf
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 import com.infiniteroomlabs.yawta.ui.timer.TimerSettings
 import com.infiniteroomlabs.yawta.ui.timer.TimersUi
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * The only activity: the launcher entry point that hosts the Compose UI, and the target of the
@@ -49,6 +53,9 @@ class MainActivity : ComponentActivity() {
     private val container: AppContainer get() = (application as YawtaApplication).container
 
     private val importFlow: ImportFlow get() = container.importFlow
+
+    // How many taps on a reminder this activity has seen; each brings back the Plan screen on today.
+    private val todayRequests = MutableStateFlow(0)
 
     // The system's question about notifications (spec section 7); the answer is read back on start.
     private val askNotifications =
@@ -113,8 +120,9 @@ class MainActivity : ComponentActivity() {
                     onStop = timers::stop,
                     settings = TimerSettings(sound, viewModel::setTimerSound, permission, ::notificationButton),
                 )
+            val reminders = remindersUi(container.reminderChoices, permission, todayRequests, ::notificationButton)
             YawtaTheme {
-                YawtaApp(state, planActions, ImportUi(imports, actions), log, timersUi)
+                YawtaApp(state, planActions, ImportUi(imports, actions, reminders), log, timersUi)
             }
         }
     }
@@ -185,8 +193,18 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
-    /** Starts the import flow for a plan shared to the app; anything else is not ours to handle. */
+    /**
+     * Starts the import flow for a plan shared to the app, or shows today for a tap on a reminder
+     * (its action only; nothing else of the intent is read); anything else is not ours to handle.
+     */
     private fun handle(intent: Intent?) {
+        if (intent?.action == ReminderIntents.ACTION_SHOW_TODAY) {
+            // A tap on a reminder (spec F-15): the Plan screen on today, whatever was shown before.
+            viewModel.refreshToday()
+            (viewModel.state.value as? PlanUiState.Ready)?.let { viewModel.selectDay(it.today) }
+            todayRequests.value += 1
+            return
+        }
         when (val shared = sharedPlanOf(intent, packageName, ::providerPackageOf)) {
             SharedPlan.None -> Unit
             SharedPlan.Unusable -> importFlow.import({ null }, fromShare = true)
