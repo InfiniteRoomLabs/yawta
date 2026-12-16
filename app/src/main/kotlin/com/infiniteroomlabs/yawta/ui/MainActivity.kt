@@ -125,7 +125,12 @@ class MainActivity : ComponentActivity() {
         updateNotificationState()
     }
 
-    /** Tells the app what the system says about its notifications; only an activity can read the rationale. */
+    /**
+     * Tells the app what the system says about its notifications; only an activity can read the
+     * rationale. The reminder is then brought in step (spec F-15): this runs when the app starts,
+     * whenever it comes back (the user may have changed the permission meanwhile), and after the
+     * answer to the system's question.
+     */
     private fun updateNotificationState() {
         val newer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         val granted =
@@ -138,6 +143,7 @@ class MainActivity : ComponentActivity() {
             granted = granted,
             rationale = rationale,
         )
+        container.reminders.sync()
     }
 
     /** Shows the system's question; the app does not ask again in this session. */

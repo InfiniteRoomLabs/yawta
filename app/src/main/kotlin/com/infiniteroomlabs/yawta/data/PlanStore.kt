@@ -110,6 +110,18 @@ class PlanStore(
         }
 
     /**
+     * The plan [read] would show, without setting a bad file aside; call it off the main thread.
+     * For a reader in the background (the reminders, spec F-15): a file that cannot be read or does
+     * not validate gives the sample, as the screen will show it, but is left where it is, so that
+     * the screen's [read] sets it aside and tells the user once (spec section 6).
+     */
+    fun current(): Plan =
+        synchronized(lock) {
+            val result = if (activeFile.exists()) parseStored() else null
+            (result as? PlanParseResult.Valid)?.plan ?: samplePlan
+        }
+
+    /**
      * Makes [candidate] the active plan; call it off the main thread. The bytes are written to a
      * temporary file next to `active.json`, flushed to storage, and moved over it atomically.
      * When anything fails the temporary file is removed and the old plan stays.

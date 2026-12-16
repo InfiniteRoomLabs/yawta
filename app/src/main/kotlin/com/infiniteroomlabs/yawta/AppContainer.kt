@@ -4,7 +4,10 @@ import android.content.Context
 import com.infiniteroomlabs.yawta.alerts.AppForeground
 import com.infiniteroomlabs.yawta.alerts.ClockSetReceiver
 import com.infiniteroomlabs.yawta.alerts.NotificationAccess
+import com.infiniteroomlabs.yawta.alerts.ReminderScheduler
 import com.infiniteroomlabs.yawta.alerts.SystemEndAlarm
+import com.infiniteroomlabs.yawta.alerts.SystemReminderAlarm
+import com.infiniteroomlabs.yawta.alerts.SystemReminderNotices
 import com.infiniteroomlabs.yawta.alerts.SystemTimerNotices
 import com.infiniteroomlabs.yawta.alerts.TimerController
 import com.infiniteroomlabs.yawta.alerts.TimerDevice
@@ -24,6 +27,9 @@ import com.infiniteroomlabs.yawta.ui.settings.ImportFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Clock
@@ -118,6 +124,32 @@ class AppContainer(
             // The first timer the user starts asks for the notification permission (spec section 7).
             timerScope.launch { controller.started.collect { notificationAccess.timerStarted() } }
             ClockSetReceiver.register(appContext, controller::onClockSet)
+        }
+    }
+
+    // The reminders' work reads files and waits for the stores, off the main thread.
+    private val reminderScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * The session reminders (spec F-15, section 7), made on first use: by the activity when it starts,
+     * or by a receiver when an alarm or a system event starts the process. Once made, it also brings
+     * the reminder in step whenever the active plan changes (an import, a restore of the sample) or
+     * the reminder settings change, the first values included.
+     */
+    val reminders: ReminderScheduler by lazy {
+        ReminderScheduler(
+            plan = planStore::current,
+            settings = settingsStore,
+            alarm = SystemReminderAlarm(appContext),
+            notices = SystemReminderNotices(appContext),
+            clock = clock,
+            scope = reminderScope,
+        ).also { scheduler ->
+            val reminderSettings = settingsStore.settings.map { it.reminders }.distinctUntilChanged()
+            reminderScope.launch {
+                combine(planStore.revision, reminderSettings) { revision, settings -> revision to settings }
+                    .collect { scheduler.syncNow() }
+            }
         }
     }
 

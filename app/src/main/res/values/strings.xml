@@ -235,4 +235,12 @@
     <!-- The lock screen's version of the timer's notifications when it hides content. -->
     <string name="timer_public_running">Timer running</string>
     <string name="timer_public_finished">Timer finished</string>
+
+    <!-- Session reminders (spec F-15). The notification's title. %1$s: the day type's label, %2$s: the session's start time. -->
+    <string name="reminder_title">%1$s at %2$s</string>
+    <!-- The lock screen's version of the reminder when it hides content. -->
+    <string name="reminder_public">Session reminder</string>
+    <!-- The notification channel, as the system's settings list it. -->
+    <string name="channel_reminders">Session reminders</string>
+    <string name="channel_reminders_description">A notification before each session of the plan starts, when reminders are on in Settings.</string>
 </resources>

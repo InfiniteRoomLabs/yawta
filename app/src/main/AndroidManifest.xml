@@ -21,6 +21,9 @@
     exact alarm and sets an inexact one otherwise. VIBRATE: the timer finished
     feedback in the app. The manifest check in app/build.gradle.kts requires
     exactly this list.
+    The session reminders (spec F-15) post on the same permission and set
+    their alarm with the same exact alarm permissions; RECEIVE_BOOT_COMPLETED
+    brings the reminder back after a reboot, which cancels every alarm.
     -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -28,6 +31,7 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".YawtaApplication"
@@ -75,6 +79,33 @@
         <receiver
             android:name=".alerts.TimerReceiver"
             android:exported="false" />
+
+        <!--
+        The session reminder's alarm (spec F-15, section 7). Not exported and
+        without an intent filter: only the app's own explicit, immutable
+        pending intent reaches it.
+        -->
+        <receiver
+            android:name=".alerts.ReminderReceiver"
+            android:exported="false" />
+
+        <!--
+        Boot completed, time set, time zone changed, and package replaced bring
+        the reminder in step (spec F-15, section 7). Not exported: the system
+        delivers its own broadcasts to a receiver that is not exported, and no
+        other app can send it anything (observed on the managed device, spec
+        section 17, X-5 and X-6). It ignores every other action.
+        -->
+        <receiver
+            android:name=".alerts.SystemEventReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!--
         androidx.profileinstaller (through Compose) adds an exported receiver,
