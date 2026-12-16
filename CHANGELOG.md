@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The next session reminder in `domain.schedule` (spec F-15): from the plan's week, the sessions' start times, the lead, and an injected clock and zone, the one reminder due strictly after now and the session it describes (its date, the day type's label and summary, the start time), or none when no day of the week has a session. A session's start is placed on the timeline the way `ZonedDateTime.of` does it, so a start time that a daylight saving change skips moves later by the gap and one it repeats counts once, at its first occurrence: one reminder for every session, never none and never two. The reminder is the lead in real minutes before that start, so a session at midnight with a 30 minute lead is reminded of the evening before and across a daylight saving change, and still describes its own day. The lead is the user's when it is one of 0, 15, 30, 45, or 60 minutes, else the plan's `reminderLeadMinutes`, else 30; a reminder whose alarm comes late is shown only until 15 minutes after its session started
+- The settings store keeps the reminder settings inside the existing settings file (spec section 6, F-13, K-22): `"remindersEnabled": true` only when reminders are on (off by default), `"reminderLeadMinutes"` only once the user chose a lead, and `"reminderPromptShown": true` once the one-time question was asked. A file of v0.6.0 reads as it is and is written back the same until one of them changes; a member of the wrong kind or value is dropped alone (a lead outside the list, a switch that is not the literal `true`), never the whole file
+
+### Changed
+
+- The session time's formatting (`clockText`) moved from `ui.plan` to `domain.schedule`, since the reminder notification in `alerts` shows it too
+
 ## [0.6.0] - 2026-12-15
 
 The app now times your holds and your rests. Tap Start on an item, or finish a set, and a countdown runs at the bottom of every screen; if you leave the app, a notification shows the time left and another tells you when it is over. Session reminders come with the next release.

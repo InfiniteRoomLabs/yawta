@@ -1,6 +1,7 @@
 package com.infiniteroomlabs.yawta.ui.plan
 
 import com.infiniteroomlabs.yawta.domain.plan.isolate
+import com.infiniteroomlabs.yawta.domain.schedule.clockText
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalTime

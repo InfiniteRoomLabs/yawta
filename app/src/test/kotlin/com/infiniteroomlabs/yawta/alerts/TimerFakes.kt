@@ -40,7 +40,7 @@ class FakeTimerStore(
     }
 }
 
-/** A settings store in memory. */
+/** A settings store in memory; [unreadable] makes [current] fail as an I/O error would. */
 class FakeSettingsStore(
     initial: Settings = Settings(),
 ) : SettingsStore {
@@ -49,6 +49,9 @@ class FakeSettingsStore(
 
     /** When set, a read waits until it completes, as the first read of a process waits for the disk. */
     var gate: CompletableDeferred<Unit>? = null
+
+    /** Whether [current] fails with [IOException]. */
+    var unreadable = false
 
     override val settings =
         flow {
@@ -65,6 +68,24 @@ class FakeSettingsStore(
 
     override suspend fun setTimerSound(enabled: Boolean) {
         stored.value = stored.value.copy(timerSound = enabled)
+    }
+
+    override suspend fun current(): Settings {
+        gate?.await()
+        if (unreadable) throw IOException("unreadable")
+        return stored.value
+    }
+
+    override suspend fun setReminders(enabled: Boolean) {
+        stored.value = stored.value.copy(reminders = stored.value.reminders.copy(enabled = enabled))
+    }
+
+    override suspend fun setReminderLead(minutes: Int) {
+        stored.value = stored.value.copy(reminders = stored.value.reminders.copy(leadMinutes = minutes))
+    }
+
+    override suspend fun setReminderPromptShown() {
+        stored.value = stored.value.copy(reminders = stored.value.reminders.copy(promptShown = true))
     }
 }
 
