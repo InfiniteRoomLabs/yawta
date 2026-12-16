@@ -47,6 +47,7 @@ import com.infiniteroomlabs.yawta.domain.plan.ItemKind
 import com.infiniteroomlabs.yawta.domain.plan.ItemTimer
 import com.infiniteroomlabs.yawta.domain.plan.SetsOption
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
+import com.infiniteroomlabs.yawta.ui.theme.MIN_TARGET
 import com.infiniteroomlabs.yawta.ui.timer.durationText
 
 /**
@@ -143,7 +144,7 @@ internal fun ItemRow(
                 }
             }
             item.cue?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.muted) }
-            TimerStarts(item, actions.onStartTimer)
+            TimerStarts(item.timers, actions.onStartTimer)
             when (item.kind) {
                 ItemKind.SETS -> {
                     progress.sets?.let { sets ->
@@ -207,18 +208,18 @@ private fun SetCircles(
     }
 }
 
-/** The Start buttons of [item]'s timers (spec F-09), in the plan's order; nothing for an item without any. */
+/** The Start buttons of an item's [timers] (spec F-09), in the plan's order; nothing when it has none. */
 @Composable
 private fun TimerStarts(
-    item: Item,
-    onStart: (Item, ItemTimer) -> Unit,
+    timers: List<ItemTimer>,
+    onStart: (ItemTimer) -> Unit,
 ) {
-    if (item.timers.isEmpty()) return
+    if (timers.isEmpty()) return
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item.timers.forEach { timer -> TimerStart(timer) { onStart(item, timer) } }
+        timers.forEach { timer -> TimerStart(timer) { onStart(timer) } }
     }
 }
 
@@ -270,9 +271,6 @@ private fun CheckToggle(
         }
     }
 }
-
-/** The smallest touch target (spec F-18). */
-internal val MIN_TARGET = 48.dp
 
 /** The pill shape of the sets option buttons and of the step buttons of a tracked field. */
 internal val PillShape = RoundedCornerShape(percent = 50)

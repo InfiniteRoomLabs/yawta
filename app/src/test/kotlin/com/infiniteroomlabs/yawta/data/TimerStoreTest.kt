@@ -288,13 +288,35 @@ class TimerStoreTest {
         assertNull("the stop asked for last wins", store.read())
     }
 
+    @Test
+    fun raging_a_timer_file_larger_than_the_app_could_have_written_resets_and_is_not_parsed() {
+        // A valid timer beside a member this version does not know, 5000 bytes in all.
+        val start = valid().dropLast(1) + ""","x":""""
+        val text = start + "a".repeat(LARGE_FILE - start.length - 2) + "\"}"
+        assertEquals(LARGE_FILE, text.length)
+        plant(text)
+
+        assertNull(store().read())
+        assertTrue(resets.pending.value)
+    }
+
+    @Test
+    fun edge_the_longest_label_with_every_character_escaped_is_read() {
+        val escaped = "\\ud83d\\ude00".repeat(80)
+        plant(valid(label = "\"$escaped\"", endsAt = Long.MAX_VALUE.toString(), bootCount = Int.MAX_VALUE.toString()))
+
+        assertEquals(String(Character.toChars(EMOJI)).repeat(80), store().read()?.label)
+        assertFalse(resets.pending.value)
+    }
+
     private companion object {
+        const val LARGE_FILE = 5_000
         const val TIMEOUT_MS = 10_000L
         const val POLL_MS = 10L
         const val SEED = 20261215
         const val RANDOM_BYTES = 4096
         const val PREVIEW = 80
-        const val LONG_LABEL = 1_000_000
+        const val LONG_LABEL = 1_000
         const val RIGHT_TO_LEFT_OVERRIDE = 0x202E
         const val EMOJI = 0x1F600
 

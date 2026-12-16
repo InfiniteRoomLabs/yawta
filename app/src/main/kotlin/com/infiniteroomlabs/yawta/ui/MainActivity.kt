@@ -43,7 +43,7 @@ import com.infiniteroomlabs.yawta.ui.timer.TimersUi
  */
 class MainActivity : ComponentActivity() {
     private val viewModel: PlanViewModel by viewModels {
-        PlanViewModel.factory((application as YawtaApplication).container)
+        PlanViewModel.factory(container)
     }
 
     private val container: AppContainer get() = (application as YawtaApplication).container
@@ -89,20 +89,23 @@ class MainActivity : ComponentActivity() {
             val planActions =
                 PlanActions(
                     onSelectDay = viewModel::selectDay,
-                    // Spec F-07: the rest starts once the tap that asked for it is stored.
-                    onTapSet = { item, circle -> viewModel.tapSet(item, circle, timers::startRest) },
+                    // Spec F-07: the rest starts once the tap that asked for it is stored, and not
+                    // over a timer the user started after the tap.
+                    onTapSet = { item, circle -> viewModel.tapSet(item, circle, timers.restAfterTap()) },
                     onToggleCheck = viewModel::toggleCheck,
                     onChooseSets = viewModel::chooseSets,
                     onSetValue = viewModel::setValue,
                     onRecoveredMessageShown = viewModel::recoveredMessageShown,
-                    onStartTimer = { _, timer -> timers.start(timer.label, timer.seconds) },
+                    onStartTimer = { timer -> timers.start(timer.label, timer.seconds) },
                 )
             val log by viewModel.log.collectAsStateWithLifecycle()
             val sound by viewModel.timerSound.collectAsStateWithLifecycle()
             val permission by container.notificationAccess.permission.collectAsStateWithLifecycle()
             val question by container.notificationAccess.pendingQuestion.collectAsStateWithLifecycle()
             // Spec section 7: asked in context, when the first timer of the session starts.
-            LaunchedEffect(question) { if (question) askForNotifications() }
+            LaunchedEffect(question) {
+                if (question && container.notificationAccess.claimQuestion()) askForNotifications()
+            }
             val timersUi =
                 TimersUi(
                     status = timers.status,

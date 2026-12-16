@@ -74,6 +74,7 @@ class SystemTimerNotices(
                 .setSilent(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .addAction(0, context.getString(R.string.timer_stop), TimerIntents.stop(context))
+                .setPublicVersion(publicVersion(CHANNEL_RUNNING, R.string.timer_public_running))
                 .build()
         post(notification)
     }
@@ -82,11 +83,13 @@ class SystemTimerNotices(
         timer: Timer,
         sound: Boolean,
     ) {
+        val channel = if (sound) CHANNEL_FINISHED_SOUND else CHANNEL_FINISHED
         val notification =
-            builder(if (sound) CHANNEL_FINISHED_SOUND else CHANNEL_FINISHED)
+            builder(channel)
                 .setContentTitle(context.getString(R.string.timer_finished, isolate(timer.label)))
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setPublicVersion(publicVersion(channel, R.string.timer_public_finished))
                 .build()
         post(notification)
     }
@@ -95,11 +98,20 @@ class SystemTimerNotices(
         manager.cancel(NOTIFICATION_ID)
     }
 
+    /** What a lock screen that hides content shows instead: the app's own words, no label. */
+    private fun publicVersion(
+        channel: String,
+        text: Int,
+    ): Notification = builder(channel).setContentTitle(context.getString(text)).build()
+
     private fun builder(channel: String): NotificationCompat.Builder =
         NotificationCompat
             .Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification_timer)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(TimerIntents.open(context))
+            // A label is plan content: the system must not turn a link in it into a button.
+            .setAllowSystemGeneratedContextualActions(false)
 
     /** Posts [notification] when the app may: with the permission and with its notifications on. */
     private fun post(notification: Notification) {

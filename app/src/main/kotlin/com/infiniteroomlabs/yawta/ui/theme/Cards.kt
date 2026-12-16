@@ -14,6 +14,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.dp
 
+/** The smallest touch target (spec F-18). */
+internal val MIN_TARGET = 48.dp
+
 /** The frame of a card: full width, [background], and a thin [outline] (spec section 8: surface and line). */
 internal fun Modifier.cardFrame(
     background: Color,

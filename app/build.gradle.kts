@@ -452,14 +452,15 @@ abstract class CheckManifestPermissions : DefaultTask() {
     fun check() {
         val document = ManifestXml.parse(mergedManifest.get().asFile)
         val ownPermission = "${applicationId.get()}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
-        val requested = ManifestXml.elements(document, "uses-permission", "uses-permission-sdk-23")
+        // Every tag the platform reads as a request: uses-permission, -sdk-23, -sdk-m, and any later one.
+        val requested = ManifestXml.elements(document, "*").filter { it.tagName.startsWith("uses-permission") }
         val declared = ManifestXml.elements(document, "permission")
         val exported =
             ManifestXml
                 .elements(document, *ManifestXml.COMPONENT_TAGS)
                 .filter { ManifestXml.android(it, "exported") == "true" }
 
-        val missing = REQUIRED_PERMISSIONS - requested.map { ManifestXml.android(it, "name") }.toSet()
+        val missing = PERMISSIONS - requested.map { ManifestXml.android(it, "name") }.toSet()
         val problems =
             requested.mapNotNull { requestProblem(it, ownPermission) } +
                 missing.map { "does not request $it, which spec section 7 lists for the timer" } +
@@ -470,7 +471,7 @@ abstract class CheckManifestPermissions : DefaultTask() {
                     .map { "exports $it: spec section 7 exports only the launcher activity" }
         if (problems.isNotEmpty()) {
             throw GradleException(
-                "Merged manifest ${mergedManifest.get().asFile.name} goes beyond spec section 7:\n" +
+                "Merged manifest ${mergedManifest.get().asFile.name} does not match spec section 7:\n" +
                     problems.joinToString("\n") { "  - $it" },
             )
         }
@@ -492,12 +493,16 @@ abstract class CheckManifestPermissions : DefaultTask() {
                 "requests $name: the app is offline and declares no INTERNET permission (spec C-2)"
             }
 
-            name != ownPermission && name !in ALLOWED_PERMISSIONS -> {
+            name != ownPermission && name !in PERMISSIONS -> {
                 "requests $name: not in the permission table of spec section 7"
             }
 
             name == "android.permission.SCHEDULE_EXACT_ALARM" && maxSdk != "32" -> {
                 "requests $name: must carry android:maxSdkVersion=\"32\" (spec section 7), has '$maxSdk'"
+            }
+
+            name != "android.permission.SCHEDULE_EXACT_ALARM" && maxSdk.isNotEmpty() -> {
+                "requests $name only up to API $maxSdk: spec section 7 needs it on every version"
             }
 
             else -> {
@@ -524,18 +529,15 @@ abstract class CheckManifestPermissions : DefaultTask() {
          * The permission table of spec section 7 as far as the app has its features
          * (androidx.core's own permission is allowed on top): the timer's four since
          * Phase 8. RECEIVE_BOOT_COMPLETED joins with the reminders (Phase 9); until
-         * then a request of it fails the check.
+         * then a request of it fails the check. The manifest requests exactly this list.
          */
-        val ALLOWED_PERMISSIONS =
+        val PERMISSIONS =
             setOf(
                 "android.permission.POST_NOTIFICATIONS",
                 "android.permission.USE_EXACT_ALARM",
                 "android.permission.SCHEDULE_EXACT_ALARM",
                 "android.permission.VIBRATE",
             )
-
-        /** Every one of them must be requested: the manifest holds exactly this list. */
-        val REQUIRED_PERMISSIONS = ALLOWED_PERMISSIONS
 
         /** Spec section 7: nothing is exported but the launcher activity. */
         val EXPORTED_COMPONENTS = setOf("com.infiniteroomlabs.yawta.ui.MainActivity")

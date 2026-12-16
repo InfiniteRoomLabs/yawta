@@ -132,8 +132,9 @@ object TimerRules {
      * timer from an earlier boot is discarded, one whose end has passed is cleared, a running one
      * resumes. A timer whose start lies after now is from an earlier boot (the elapsed time starts
      * again at boot) or was never started by this app, so it is discarded too: this is what keeps
-     * a stored end far in the future from showing a timer nobody started, also when the boot count
-     * cannot be read.
+     * a stored end far in the future from showing a timer nobody started. When the boot count
+     * cannot be read, it is the only check against an earlier boot, and it finds only a timer that
+     * started later in its boot than now is in this one; an earlier one resumes.
      */
     fun onStart(
         stored: Timer?,

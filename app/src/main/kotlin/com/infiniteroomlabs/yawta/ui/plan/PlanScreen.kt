@@ -67,7 +67,7 @@ data class PlanActions(
     val onToggleCheck: (Item) -> Unit = {},
     val onChooseSets: (Int) -> Unit = {},
     val onSetValue: (Item, TrackField, Double?) -> Unit = { _, _, _ -> },
-    val onStartTimer: (Item, ItemTimer) -> Unit = { _, _ -> },
+    val onStartTimer: (ItemTimer) -> Unit = {},
     val onRecoveredMessageShown: () -> Unit = {},
 )
 

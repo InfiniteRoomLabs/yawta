@@ -16,24 +16,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** What the screens can do with the one timer (spec F-07, F-09, F-10). */
-interface Timers {
-    /** The timer the app shows. */
-    val status: StateFlow<TimerStatus>
-
-    /** Starts a timer of [seconds] with [label], replacing any other (spec F-09, F-10). */
-    fun start(
-        label: String,
-        seconds: Int,
-    )
-
-    /** Starts the rest timer of [seconds] with the label "Rest" (spec F-07). */
-    fun startRest(seconds: Int)
-
-    /** Stops the timer, or hides a finished one. */
-    fun stop()
-}
-
 /**
  * The device side of the timer: what the controller schedules, posts, and reads.
  *
@@ -68,6 +50,8 @@ class TimerDevice(
  *   from an earlier boot is discarded, one whose end has passed is cleared without a word (unless
  *   the process started for its end alarm, which then posts the finished alert), and a running one
  *   resumes, with its end alarm set again (a force stop removed it).
+ * - A set tap's rest starts once the tap's write is stored, later than the tap (spec F-07); a timer
+ *   the user started after that tap is not replaced by it ([restAfterTap]).
  *
  * Every operation runs on [scope] (the main thread), one at a time in the order they were asked for,
  * and starts at once on the caller's thread: a tap shows its timer before the call returns. Store
@@ -89,10 +73,16 @@ class TimerController(
     private val foreground: StateFlow<Boolean>,
     private val scope: CoroutineScope,
     private val restLabel: () -> String,
-) : Timers {
+) {
     private val engine = TimerEngine(store, settings, device, foreground, scope)
 
-    override val status: StateFlow<TimerStatus> = engine.state.asStateFlow()
+    // The user's starts and set taps are numbered in the order they were made (on the main thread);
+    // the timer started last has the number of the start or the tap it came from.
+    private var taps = 0L
+    private var startedTap = 0L
+
+    /** The timer the app shows. */
+    val status: StateFlow<TimerStatus> = engine.state.asStateFlow()
 
     /** Each timer the user starts, as it starts (the notification permission is asked for then). */
     val started: SharedFlow<Timer> = engine.starts.asSharedFlow()
@@ -108,19 +98,33 @@ class TimerController(
         operation { engine.load(forEndAlarm = false) }
     }
 
-    override fun start(
+    /** Starts a timer of [seconds] with [label], replacing any other (spec F-09, F-10). */
+    fun start(
         label: String,
         seconds: Int,
     ) {
-        operation {
-            engine.load(forEndAlarm = false)
-            engine.begin(Timer.start(label, seconds, device.elapsed.nowMs(), device.bootCount.current()))
+        startedTap = ++taps
+        begin(label, seconds)
+    }
+
+    /**
+     * Numbers a set tap made now and returns what starts its rest: the rest timer of the seconds
+     * given, with the label "Rest" (spec F-07). It is called once the tap's write is stored, which
+     * may be after the user started another timer; then it starts nothing, so a rest never replaces
+     * a timer started after its tap. A rest of a later tap still replaces one of an earlier tap.
+     */
+    fun restAfterTap(): (seconds: Int) -> Unit {
+        val tap = ++taps
+        return { seconds ->
+            if (tap > startedTap) {
+                startedTap = tap
+                begin(restLabel(), seconds)
+            }
         }
     }
 
-    override fun startRest(seconds: Int) = start(restLabel(), seconds)
-
-    override fun stop() {
+    /** Stops the timer, or hides a finished one. */
+    fun stop() {
         operation {
             engine.load(forEndAlarm = false)
             engine.end()
@@ -152,6 +156,17 @@ class TimerController(
         operation(done) {
             engine.load(forEndAlarm = false)
             engine.end()
+        }
+    }
+
+    /** Starts a timer of [seconds] with [label], replacing any other. */
+    private fun begin(
+        label: String,
+        seconds: Int,
+    ) {
+        operation {
+            engine.load(forEndAlarm = false)
+            engine.begin(Timer.start(label, seconds, device.elapsed.nowMs(), device.bootCount.current()))
         }
     }
 

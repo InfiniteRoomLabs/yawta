@@ -73,6 +73,12 @@ class NotificationAccess(
         if (shouldAskInContext(known)) askNow.value = true
     }
 
+    /**
+     * An activity is about to show the question it saw pending; it is not asked for again this
+     * session. Returns whether this caller is the first: two activities on the screen both see it.
+     */
+    fun claimQuestion(): Boolean = askNow.value.also { if (it) asking() }
+
     /** The activity shows the system's question now; it is not asked for again this session. */
     fun asking() {
         asked = true

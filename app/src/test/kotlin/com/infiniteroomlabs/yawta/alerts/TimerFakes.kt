@@ -4,7 +4,10 @@ import com.infiniteroomlabs.yawta.data.Settings
 import com.infiniteroomlabs.yawta.data.SettingsStore
 import com.infiniteroomlabs.yawta.data.TimerStore
 import com.infiniteroomlabs.yawta.domain.timer.Timer
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import java.io.IOException
 
 /** A timer store in memory; [failing] makes every write fail as a full disk would. */
@@ -17,7 +20,14 @@ class FakeTimerStore(
     /** Whether writes fail with [IOException]. */
     var failing = false
 
-    override val timer = stored
+    /** When set, a read waits until it completes, as the first read of a process waits for the disk. */
+    var gate: CompletableDeferred<Unit>? = null
+
+    override val timer =
+        flow {
+            gate?.await()
+            emitAll(stored)
+        }
 
     override suspend fun save(timer: Timer) {
         if (failing) throw IOException("disk full")
@@ -37,7 +47,14 @@ class FakeSettingsStore(
     /** What is stored. */
     val stored = MutableStateFlow(initial)
 
-    override val settings = stored
+    /** When set, a read waits until it completes, as the first read of a process waits for the disk. */
+    var gate: CompletableDeferred<Unit>? = null
+
+    override val settings =
+        flow {
+            gate?.await()
+            emitAll(stored)
+        }
 
     override suspend fun setSetsChoice(
         planId: String,
@@ -56,16 +73,16 @@ class FakeEndAlarm : EndAlarm {
     /** The end of the alarm that is set, or null. */
     var at: Long? = null
 
-    /** How often an alarm was set. */
-    var schedules = 0
+    /** Called when the alarm is removed. */
+    var onCancel: () -> Unit = {}
 
     override fun schedule(endsAtElapsedMs: Long) {
-        schedules++
         at = endsAtElapsedMs
     }
 
     override fun cancel() {
         at = null
+        onCancel()
     }
 }
 

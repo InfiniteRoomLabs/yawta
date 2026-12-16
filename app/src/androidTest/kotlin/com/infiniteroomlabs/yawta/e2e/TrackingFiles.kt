@@ -75,6 +75,14 @@ object TrackingFiles {
             null
         }
 
+    /** The timer file's text, or null while it does not exist or cannot be read (see [progressText]). */
+    fun timerText(): String? =
+        try {
+            timer.readText()
+        } catch (ignored: IOException) {
+            null
+        }
+
     /** [text] in a first-strong isolate, as the app writes plan text into its own sentences. */
     fun iso(text: String): String = "${Char(FIRST_STRONG_ISOLATE)}$text${Char(POP_DIRECTIONAL_ISOLATE)}"
 

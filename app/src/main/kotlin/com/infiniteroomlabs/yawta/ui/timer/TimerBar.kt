@@ -29,6 +29,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.alerts.NotificationPermission
 import com.infiniteroomlabs.yawta.domain.plan.isolate
@@ -36,6 +39,7 @@ import com.infiniteroomlabs.yawta.domain.timer.ElapsedTime
 import com.infiniteroomlabs.yawta.domain.timer.TimerDisplay
 import com.infiniteroomlabs.yawta.domain.timer.TimerStatus
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
+import com.infiniteroomlabs.yawta.ui.theme.MIN_TARGET
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -96,10 +100,15 @@ fun TimerBar(
             is TimerStatus.Finished -> status.timer
         }
     val ended = status is TimerStatus.Finished
-    val nowMs by produceState(now.nowMs(), status) {
-        while (!ended && !timer.isFinished(value)) {
-            delay(TICK_MS)
+    val lifecycle = LocalLifecycleOwner.current
+    val nowMs by produceState(now.nowMs(), status, lifecycle) {
+        // Only while the bar can be seen: an effect alone would go on ticking in the background.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             value = now.nowMs()
+            while (!ended && !timer.isFinished(value)) {
+                delay(TICK_MS)
+                value = now.nowMs()
+            }
         }
     }
     val remaining = if (ended) 0L else timer.remainingMs(nowMs)
@@ -197,5 +206,4 @@ const val TICK_MS = 200L
 /** The most lines the bar gives a label. */
 const val LABEL_LINES = 2
 
-private val MIN_TARGET = 48.dp
 private val BarShape = RoundedCornerShape(14.dp)

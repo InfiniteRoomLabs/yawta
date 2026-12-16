@@ -69,7 +69,10 @@ internal class TimerEngine(
                 null
             }
         when (val fate = TimerRules.onStart(stored, device.elapsed.nowMs(), device.bootCount.current())) {
-            StoredTimerFate.None -> {}
+            // A countdown may still show: its timer's write failed and its process was killed.
+            StoredTimerFate.None -> {
+                device.notices.cancel()
+            }
 
             StoredTimerFate.EarlierBoot -> {
                 forget(stored)
@@ -125,28 +128,36 @@ internal class TimerEngine(
     /** Shows the countdown notification while the app is away and removes it when the app comes back. */
     fun foregroundChanged(inForeground: Boolean) {
         val current = state.value
-        if (current is TimerStatus.Running) {
-            if (inForeground) device.notices.cancel() else device.notices.showRunning(current.timer)
+        // The wait of the hide stands still while the device sleeps or the process is frozen.
+        if (inForeground && current is TimerStatus.Finished) {
+            val hideAt = current.timer.endsAtMs + TimerDisplay.HIDE_AFTER_MS
+            if (device.elapsed.nowMs() >= hideAt) state.value = TimerStatus.Idle
         }
+        // Also a finished alert, whatever the state: the app itself is on the screen now.
+        if (inForeground) device.notices.cancel()
+        if (!inForeground && current is TimerStatus.Running) device.notices.showRunning(current.timer)
     }
 
     /** Ends [timer], once: the finished state in the app, or the finished alert while the app is away. */
     private suspend fun finish(timer: Timer) {
         countdown?.cancel()
+        // Read first: it may wait for the disk, and the app may come to the foreground meanwhile.
+        // From here to the alert nothing waits, so the two cannot disagree.
+        val sound =
+            try {
+                settings.settings.first().timerSound
+            } catch (ignored: IOException) {
+                false
+            }
         state.value = TimerStatus.Finished(timer)
-        device.alarm.cancel()
         if (foreground.value) {
             device.notices.cancel()
             device.vibrate()
         } else {
-            val sound =
-                try {
-                    settings.settings.first().timerSound
-                } catch (ignored: IOException) {
-                    false
-                }
             device.notices.showFinished(timer, sound)
         }
+        // After the alert: a process that dies before this still has its alarm.
+        device.alarm.cancel()
         written { store.clear(only = timer) }
         hiding =
             scope.launch {
@@ -155,10 +166,14 @@ internal class TimerEngine(
             }
     }
 
-    /** Clears a stored timer that will not run; one that replaced it in the meantime stays. */
+    /**
+     * Clears a stored timer that will not run, with the countdown a killed process left in the shade;
+     * one that replaced it in the meantime stays.
+     */
     private fun forget(stored: Timer?) {
         if (stored != null) {
             device.alarm.cancel()
+            device.notices.cancel()
             written { store.clear(only = stored) }
         }
     }

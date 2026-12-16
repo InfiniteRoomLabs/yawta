@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.domain.timer.ElapsedTime
 import com.infiniteroomlabs.yawta.domain.timer.Timer
+import com.infiniteroomlabs.yawta.ui.iso
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -159,10 +160,29 @@ class SystemTimerNoticesTest {
         assertEquals(iso(label), only().title())
     }
 
-    private fun iso(text: String): String = "${Char(FIRST_STRONG_ISOLATE)}$text${Char(POP_DIRECTIONAL_ISOLATE)}"
+    @Test
+    fun raging_the_system_may_not_make_a_button_from_a_link_in_a_label() {
+        val link = rest.copy(label = "https://example.com")
+
+        notices.showRunning(link)
+        assertFalse(only().allowSystemGeneratedContextualActions)
+        notices.showFinished(link, sound = false)
+
+        assertFalse(only().allowSystemGeneratedContextualActions)
+    }
+
+    @Test
+    fun happy_a_lock_screen_that_hides_content_gets_the_app_s_words_and_no_label() {
+        notices.showRunning(rest)
+        assertEquals(Notification.VISIBILITY_PRIVATE, only().visibility)
+        assertEquals("Timer running", only().publicVersion.title())
+        notices.showFinished(rest, sound = false)
+
+        assertEquals(Notification.VISIBILITY_PRIVATE, only().visibility)
+        assertEquals("Timer finished", only().publicVersion.title())
+    }
 
     private companion object {
-        const val FIRST_STRONG_ISOLATE = 0x2068
         const val POP_DIRECTIONAL_ISOLATE = 0x2069
         const val RIGHT_TO_LEFT_OVERRIDE = 0x202E
         const val HOUR_MS = 3_600_000L

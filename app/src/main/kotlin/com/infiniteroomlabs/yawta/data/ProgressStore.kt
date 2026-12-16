@@ -11,11 +11,7 @@ import com.infiniteroomlabs.yawta.domain.progress.TrackedHistory
 import com.infiniteroomlabs.yawta.domain.progress.TrackedValues
 import com.infiniteroomlabs.yawta.domain.progress.Tracking
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.retryWhen
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -204,18 +200,7 @@ class DataStoreProgressStore internal constructor(
     private val store: DataStore<StoredProgress>,
     private val scope: CoroutineScope,
 ) : ProgressStore {
-    // A file that cannot be read at all (an I/O error, not corruption) shows as no progress, and it
-    // is read again a second later, so the screen follows the store once the error goes away; an
-    // error that stays is read once a second for as long as someone collects.
-    override val progress: Flow<StoredProgress> =
-        store.data.retryWhen { failure, _ ->
-            (failure is IOException).also { unreadable ->
-                if (unreadable) {
-                    emit(StoredProgress())
-                    delay(StoreFiles.READ_RETRY_MS)
-                }
-            }
-        }
+    override val progress: Flow<StoredProgress> = store.valuesOr(StoredProgress())
 
     override suspend fun updateCount(
         planId: String,
@@ -223,13 +208,12 @@ class DataStoreProgressStore internal constructor(
         itemId: String,
         change: (Int) -> Int,
     ): Int =
-        scope
-            .async(start = CoroutineStart.UNDISPATCHED) {
-                store
-                    .updateData { stored ->
-                        stored.withCount(planId, date, itemId, change(stored.counts(planId, date)[itemId] ?: 0))
-                    }.counts(planId, date)[itemId] ?: 0
-            }.await()
+        scope.queued {
+            store
+                .updateData { stored ->
+                    stored.withCount(planId, date, itemId, change(stored.counts(planId, date)[itemId] ?: 0))
+                }.counts(planId, date)[itemId] ?: 0
+        }
 
     override suspend fun updateItem(
         planId: String,
@@ -237,12 +221,11 @@ class DataStoreProgressStore internal constructor(
         item: Item,
         change: (Int) -> Int,
     ): Int =
-        scope
-            .async(start = CoroutineStart.UNDISPATCHED) {
-                store
-                    .updateData { stored -> stored.withProgress(planId, date, item, change) }
-                    .counts(planId, date)[item.id] ?: 0
-            }.await()
+        scope.queued {
+            store
+                .updateData { stored -> stored.withProgress(planId, date, item, change) }
+                .counts(planId, date)[item.id] ?: 0
+        }
 
     override suspend fun setValue(
         planId: String,
@@ -253,10 +236,7 @@ class DataStoreProgressStore internal constructor(
     ): Boolean {
         val wanted = value?.let { TrackedValues.normalized(it) ?: return false }
         val stored =
-            scope
-                .async(start = CoroutineStart.UNDISPATCHED) {
-                    store.updateData { stored -> stored.withValue(planId, date, itemId, key, value) }
-                }.await()
+            scope.queued { store.updateData { stored -> stored.withValue(planId, date, itemId, key, value) } }
         return stored
             .records(planId)[date]
             ?.values

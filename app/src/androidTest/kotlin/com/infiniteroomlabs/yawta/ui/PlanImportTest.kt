@@ -1,7 +1,6 @@
 package com.infiniteroomlabs.yawta.ui
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -16,6 +15,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.infiniteroomlabs.yawta.e2e.TestPlanFiles
+import com.infiniteroomlabs.yawta.e2e.TestPlanFiles.confirmImport
 import com.infiniteroomlabs.yawta.ui.plan.PLAN_LIST_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -60,16 +60,6 @@ class PlanImportTest {
         activeFile.delete()
     }
 
-    private fun share(file: String) {
-        val intent =
-            Intent(Intent.ACTION_SEND)
-                .setClassName(context.packageName, MAIN_ACTIVITY)
-                .setType("application/json")
-                .putExtra(Intent.EXTRA_STREAM, TestPlanFiles.uriOf(file))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        context.startActivity(intent)
-    }
-
     private fun waitForText(text: String) =
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
@@ -80,12 +70,12 @@ class PlanImportTest {
 
     @Test
     fun happy_the_sample_plan_file_shared_to_the_app_is_confirmed_and_becomes_the_active_plan() {
-        share(TestPlanFiles.SAMPLE)
+        TestPlanFiles.share(TestPlanFiles.SAMPLE)
 
         waitForText("Import this plan?")
         compose.onNodeWithText("5 training days").assertIsDisplayed()
         assertFalse("nothing is stored before the user confirms", activeFile.exists())
-        confirmImport()
+        compose.confirmImport()
 
         waitUntilGone("Import this plan?")
         compose.waitUntil(TIMEOUT_MS) { activeFile.isFile }
@@ -99,12 +89,12 @@ class PlanImportTest {
 
     @Test
     fun happy_another_plan_shared_to_the_app_replaces_the_sample_on_every_screen() {
-        share(TestPlanFiles.SMALL)
+        TestPlanFiles.share(TestPlanFiles.SMALL)
 
         waitForText("Import this plan?")
         compose.onNodeWithText("E2E Small Plan").assertIsDisplayed()
         compose.onNodeWithText("2 items").assertIsDisplayed()
-        confirmImport()
+        compose.confirmImport()
 
         waitForText("E2E Small Plan")
         waitUntilGone("Import this plan?")
@@ -129,7 +119,7 @@ class PlanImportTest {
         val imported = testApkBytes("e2e/small.plan.json")
         activeFile.parentFile?.mkdirs()
         activeFile.writeBytes(imported)
-        share(TestPlanFiles.INVALID)
+        TestPlanFiles.share(TestPlanFiles.INVALID)
 
         waitForText("This file was not imported")
         compose.onNodeWithText("1 problem found.").assertIsDisplayed()
@@ -141,13 +131,6 @@ class PlanImportTest {
         waitUntilGone("This file was not imported")
         assertEquals("the imported plan is stored as it was", imported.toList(), activeFile.readBytes().toList())
         assertEquals(0, compose.onAllNodesWithText(BANNER).fetchSemanticsNodes().size)
-    }
-
-    /** Presses Import once it answers: the button is disabled for a moment after a question appears. */
-    private fun confirmImport() {
-        val import = hasText("Import") and hasClickAction()
-        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(import and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Import").performClick()
     }
 
     private fun testApkBytes(path: String): ByteArray =
@@ -165,7 +148,6 @@ class PlanImportTest {
             .use { it.readBytes() }
 
     private companion object {
-        const val MAIN_ACTIVITY = "com.infiniteroomlabs.yawta.ui.MainActivity"
         const val BANNER = "Sample plan. Import your own in Settings."
 
         // A wait returns as soon as its condition holds; this only bounds a slow emulator.

@@ -232,4 +232,7 @@
     <string name="problem_characters">A text holds a control character that is not allowed.</string>
     <!-- %1$d: the most characters a number may have. -->
     <string name="problem_number">A number is too long (characters allowed: %1$d).</string>
+    <!-- The lock screen's version of the timer's notifications when it hides content. -->
+    <string name="timer_public_running">Timer running</string>
+    <string name="timer_public_finished">Timer finished</string>
 </resources>

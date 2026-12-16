@@ -37,11 +37,11 @@ class NotificationAccessTest {
     }
 
     @Test
-    fun sad_after_a_second_denial_settings_opens_the_system_settings() {
+    fun sad_after_a_second_denial_or_a_question_swiped_away_settings_opens_the_system_settings() {
         never()
         access.timerStarted()
         access.asking()
-        // Denied for good: no rationale, and this session asked already.
+        // Denied for good, or swiped away: the system reports both the same way, without a rationale.
         never()
 
         assertEquals(NotificationPermission.SETTINGS, access.permission.value)
@@ -83,23 +83,19 @@ class NotificationAccessTest {
     }
 
     @Test
-    fun edge_before_the_activity_looked_nothing_is_asked() {
+    fun corner_two_activities_that_see_the_question_show_it_once() {
+        never()
         access.timerStarted()
 
+        assertTrue(access.claimQuestion())
+        assertFalse(access.claimQuestion())
         assertFalse(access.pendingQuestion.value)
     }
 
     @Test
-    fun corner_a_question_swiped_away_is_not_asked_again_this_session_but_settings_still_can() {
-        never()
-        access.timerStarted()
-        access.asking()
-        // Swiped away: nothing changed, the system still has no rationale.
-        never()
-
+    fun edge_before_the_activity_looked_nothing_is_asked() {
         access.timerStarted()
 
         assertFalse(access.pendingQuestion.value)
-        assertEquals(NotificationPermission.SETTINGS, access.permission.value)
     }
 }

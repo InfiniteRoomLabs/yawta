@@ -9,12 +9,8 @@ import com.infiniteroomlabs.yawta.domain.plan.Pointer
 import com.infiniteroomlabs.yawta.domain.plan.SchemaLimits
 import com.infiniteroomlabs.yawta.domain.timer.Timer
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.retryWhen
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -68,29 +64,16 @@ class DataStoreTimerStore internal constructor(
     private val store: DataStore<StoredTimer>,
     private val scope: CoroutineScope,
 ) : TimerStore {
-    // A file that cannot be read at all (an I/O error, not corruption) shows as no timer, and it is
-    // read again a second later, as the other stores do.
-    override val timer: Flow<Timer?> =
-        store.data
-            .map { it.timer }
-            .retryWhen { failure, _ ->
-                (failure is IOException).also { unreadable ->
-                    if (unreadable) {
-                        emit(null)
-                        delay(StoreFiles.READ_RETRY_MS)
-                    }
-                }
-            }
+    override val timer: Flow<Timer?> = store.valuesOr(StoredTimer()).map { it.timer }
 
     override suspend fun save(timer: Timer) {
-        scope.async(start = CoroutineStart.UNDISPATCHED) { store.updateData { StoredTimer(timer) } }.await()
+        scope.queued { store.updateData { StoredTimer(timer) } }
     }
 
     override suspend fun clear(only: Timer?) {
-        scope
-            .async(start = CoroutineStart.UNDISPATCHED) {
-                store.updateData { stored -> if (only == null || stored.timer == only) StoredTimer() else stored }
-            }.await()
+        scope.queued {
+            store.updateData { stored -> if (only == null || stored.timer == only) StoredTimer() else stored }
+        }
     }
 
     /** How the app container makes the one timer store of the process. */
@@ -112,25 +95,23 @@ class DataStoreTimerStore internal constructor(
  * The timer file (spec section 6): `{ "version": 1, "timer": { "label": "Rest", "seconds": 60,
  * "endsAtElapsedMs": 4567890, "bootCount": 12 } }`, or `{ "version": 1 }` with no timer.
  *
- * A file that is not a store file of this version, or whose `timer` is neither an object nor
- * `null`, is corrupt and is reset with the message. A timer the app could not have started is
- * dropped without a reset, so no file can show a timer the user did not start: a label that a plan
- * could not hold (empty, more than 80 characters, a control character, a line or paragraph separator,
- * or a lone surrogate; direction controls stay, since a plan may have them, and every place that
- * shows the label isolates it), a duration that is not 1 to 3600 seconds, an end that would put the
- * start before boot, or a boot count below 0 or above the largest Int. The three numbers must be
- * written as the app writes them, plain integer digits that fit a Long: the plan parser's number
- * rule reads an exponent of more than six digits as 1e7, "far outside every range" of the plan
- * format but a plausible elapsed time, so `1000e2147483647` would have become an end 10000 seconds
- * after boot (a second user of a parser inherits none of the first one's guards). An end far in the
- * future written in digits is read, and the start rules discard it, since its start lies after now
- * (`TimerRules.onStart`).
+ * A file that is not a store file of this version, is larger than the app ever writes
+ * ([MAX_BYTES]), or whose `timer` is neither an object nor `null`, is corrupt and is reset with the
+ * message. A timer the app could not have started is dropped without a reset, so no file can show a
+ * timer the user did not start: a label that a plan could not hold (empty, more than 80 characters,
+ * a control character, a line or paragraph separator, or a lone surrogate; direction controls stay,
+ * since a plan may have them, and every place that shows the label isolates it), a duration that is
+ * not 1 to 3600 seconds, an end that would put the start before boot, or a boot count below 0 or
+ * above the largest Int. The three numbers must be written as the app writes them, plain integer
+ * digits that fit a Long, not by the other stores' number rule, which reads a long exponent as 1e7,
+ * a plausible elapsed time (see `storeDecimalOf`). An end far in the future written in digits is
+ * read, and the start rules discard it, since its start lies after now (`TimerRules.onStart`).
  */
 internal object TimerSerializer : Serializer<StoredTimer> {
     override val defaultValue: StoredTimer = StoredTimer()
 
     override suspend fun readFrom(input: InputStream): StoredTimer {
-        val root = StoreFiles.read(input)
+        val root = StoreFiles.read(input, MAX_BYTES)
         return StoreFiles.decoding {
             when (val member = root[TIMER]) {
                 null, JsonNull -> StoredTimer()
@@ -198,6 +179,11 @@ internal object TimerSerializer : Serializer<StoredTimer> {
 
     // Stands for a boot count that is there and is not one; a real count is never negative.
     private const val BAD_BOOT_COUNT = -1
+
+    // The largest timer file read. The app writes one label of at most 80 characters and three
+    // numbers, under 1 KiB even when every character is escaped; a file as large as the other stores
+    // allow would be a third large tree at every start, and every timer step waits for this read.
+    private const val MAX_BYTES = 4096
     private const val TIMER = "timer"
     private const val LABEL = "label"
     private const val SECONDS = "seconds"

@@ -125,6 +125,25 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun corner_two_sets_choices_made_one_after_the_other_are_stored_in_that_order() {
+        val reordering = Reordering()
+        val store = DataStoreSettingsStore.create(file, scopes.newScope(reordering), resets)
+        store.read()
+
+        reordering.holdNext()
+        runBlocking {
+            withTimeout(TIMEOUT_MS) {
+                listOf(2, 3)
+                    .map { sets -> launch(Dispatchers.Unconfined) { store.setSetsChoice("sample-week", sets) } }
+                    .also { reordering.release() }
+                    .joinAll()
+            }
+        }
+
+        assertEquals("the choice made last wins", mapOf("sample-week" to 3), store.read().setsChoice)
+    }
+
+    @Test
     fun happy_no_file_is_the_defaults() {
         assertEquals(Settings(), store().read())
         assertFalse(resets.pending.value)

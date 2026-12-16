@@ -33,9 +33,8 @@ tracked values of each day, the sets
 choice, and the timer sound setting`" .-> Yawta.StateStore
   Yawta.Ui -. "`starts and stops the timer (a Start 
 button, the rest after a stored set), 
-shows it in the timer bar, asks for the 
-notification permission when the first 
-timer of a session starts`" .-> Yawta.Alerts
+shows it in the timer bar, reads when to 
+ask for the notification permission`" .-> Yawta.Alerts
   Yawta.PlanStore -. "`parses and validates the plan file`" .-> Yawta.Domain
   Yawta.StateStore -. "`checks the shape of a store file, reads 
 its ids and numbers by the plan rules, 
@@ -49,7 +48,9 @@ time`" .-> Yawta.Domain
 the timer sound setting`" .-> Yawta.StateStore
   Yawta.Ui -. "`opens the system document picker, reads 
 the chosen or shared file through the 
-content resolver`" .-> Android
+content resolver, asks for the 
+notification permission and opens the 
+app's notification settings`" .-> Android
   Yawta.Alerts -. "`schedules the end alarm (elapsed time, 
 exact when permitted), posts the 
 countdown and the finished 

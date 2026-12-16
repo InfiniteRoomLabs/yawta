@@ -2,14 +2,28 @@ package com.infiniteroomlabs.yawta.ui.plan
 
 import android.os.Looper
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.infiniteroomlabs.yawta.alerts.FakeEndAlarm
+import com.infiniteroomlabs.yawta.alerts.FakeNotices
+import com.infiniteroomlabs.yawta.alerts.FakeSettingsStore
+import com.infiniteroomlabs.yawta.alerts.FakeTimerStore
+import com.infiniteroomlabs.yawta.alerts.TimerController
+import com.infiniteroomlabs.yawta.alerts.TimerDevice
 import com.infiniteroomlabs.yawta.data.ProgressStore
 import com.infiniteroomlabs.yawta.data.candidateOf
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.edit
+import com.infiniteroomlabs.yawta.domain.timer.BootCount
+import com.infiniteroomlabs.yawta.domain.timer.ElapsedTime
+import com.infiniteroomlabs.yawta.domain.timer.TimerStatus
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.JsonPrimitive
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,6 +41,13 @@ import java.time.LocalDate
 class PlanViewModelTimerTest : PlanViewModelFixture() {
     /** The rests the view model started, in seconds, in order. */
     private val rests = mutableListOf<Int>()
+
+    private var timerScope: CoroutineScope? = null
+
+    @After
+    fun endTimer() {
+        timerScope?.cancel()
+    }
 
     /** The progress store with every count change held at [gate] until the test opens it. */
     private class Gated(
@@ -81,6 +102,36 @@ class PlanViewModelTimerTest : PlanViewModelFixture() {
             idle()
             Thread.sleep(POLL_MS)
         }
+    }
+
+    /** The app's one timer over stores, an alarm, and notifications in memory, on the main thread. */
+    private fun timerController(): TimerController {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { timerScope = it }
+        val device = TimerDevice(FakeEndAlarm(), FakeNotices(), {}, ElapsedTime { BOOTED_AT }, BootCount { BOOT })
+        return TimerController(FakeTimerStore(), FakeSettingsStore(), device, MutableStateFlow(true), scope) { "Rest" }
+    }
+
+    @Test
+    fun corner_a_rest_whose_write_is_stored_after_the_user_started_a_timer_does_not_replace_it() {
+        var gated: Gated? = null
+        val model = viewModelOver { real -> Gated(real).also { gated = it } }
+        model.ready()
+        val timers = timerController()
+        var asked = false
+        // The activity takes the rest's place in the order at the tap.
+        val rest = timers.restAfterTap()
+
+        model.tapSet(item("goblet-squat"), 1) { seconds ->
+            asked = true
+            rest(seconds)
+        }
+        repeat(IDLE_ROUNDS) { idle() }
+        timers.start("Plank hold", 20)
+        gated!!.gate.complete(Unit)
+        until("the rest asked for") { asked }
+        idle()
+
+        assertEquals("Plank hold", (timers.status.value as TimerStatus.Running).timer.label)
     }
 
     @Test
@@ -209,5 +260,7 @@ class PlanViewModelTimerTest : PlanViewModelFixture() {
 
     private companion object {
         const val IDLE_ROUNDS = 20
+        const val BOOT = 3
+        const val BOOTED_AT = 5_000_000L
     }
 }

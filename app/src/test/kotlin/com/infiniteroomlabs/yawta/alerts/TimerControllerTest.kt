@@ -5,6 +5,7 @@ import com.infiniteroomlabs.yawta.domain.timer.BootCount
 import com.infiniteroomlabs.yawta.domain.timer.ElapsedTime
 import com.infiniteroomlabs.yawta.domain.timer.Timer
 import com.infiniteroomlabs.yawta.domain.timer.TimerStatus
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +17,7 @@ import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -33,7 +35,10 @@ class TimerControllerTest {
     private var vibrations = 0
     private var bootCount: Int? = BOOT
 
-    private val now: Long get() = BOOTED_AT + scheduler.currentTime
+    // Time that passed while the device slept, which no wait in the process counts.
+    private var slept = 0L
+
+    private val now: Long get() = BOOTED_AT + scheduler.currentTime + slept
 
     /** A controller as a new process makes one, over [store] and [settings]. */
     private fun controller(
@@ -107,7 +112,7 @@ class TimerControllerTest {
         assertEquals(TimerStatus.Finished::class, timers.status.value::class)
 
         advance(2_000L)
-        timers.startRest(60)
+        timers.restAfterTap()(60)
         advance(5_000L)
 
         assertEquals(running(Timer("Rest", 60, now + 55_000L, BOOT)), timers.status.value)
@@ -188,10 +193,22 @@ class TimerControllerTest {
         timers.start("Rest", 1)
         advance(1_000L)
         assertEquals(Shown.Finished::class, notices.shown!!::class)
+        timers.start("Plank hold", 20)
+
+        assertEquals("the new countdown, not the alert", "Plank hold", (notices.shown as Shown.Running).timer.label)
+    }
+
+    @Test
+    fun happy_opening_the_app_removes_the_finished_alert() {
+        val timers = controller()
+        foreground.value = false
+        scheduler.runCurrent()
+        timers.start("Rest", 1)
+        advance(1_000L)
+        assertEquals(Shown.Finished::class, notices.shown!!::class)
+
         foreground.value = true
         scheduler.runCurrent()
-
-        timers.start("Plank hold", 20)
 
         assertNull(notices.shown)
     }
@@ -382,6 +399,166 @@ class TimerControllerTest {
         scheduler.runCurrent()
 
         assertEquals(listOf("Plank hold"), seen.map { it.label })
+    }
+
+    @Test
+    fun sad_the_countdown_a_killed_process_left_goes_when_its_timer_ended_before_the_app_was_opened() {
+        val ended = Timer("Rest", 60, now - 1L, BOOT)
+        notices.shown = Shown.Running(ended)
+        foreground.value = false
+        val timers = controller(FakeTimerStore(ended))
+
+        timers.resume()
+        scheduler.runCurrent()
+
+        assertNull("the countdown of a timer that is gone", notices.shown)
+        assertEquals(emptyList<Shown>(), notices.posted)
+    }
+
+    @Test
+    fun corner_the_countdown_of_a_timer_that_was_never_stored_goes_with_the_end_alarm_or_the_next_start() {
+        // The write failed (a full disk) and the process was killed: nothing is stored, the countdown shows.
+        for (start in listOf<(TimerController) -> Unit>({ it.onEndAlarm {} }, { it.resume() })) {
+            notices.shown = Shown.Running(Timer("Rest", 60, now, BOOT))
+            foreground.value = false
+            val timers = controller(FakeTimerStore())
+
+            start(timers)
+            scheduler.runCurrent()
+
+            assertNull(notices.shown)
+            assertEquals(emptyList<Shown>(), notices.posted)
+        }
+    }
+
+    @Test
+    fun corner_the_app_opened_while_the_sound_setting_is_read_at_the_end_gets_the_vibration_and_no_alert() {
+        val settings = FakeSettingsStore().apply { gate = CompletableDeferred() }
+        val timers = controller(settings = settings)
+        foreground.value = false
+        scheduler.runCurrent()
+        timers.start("Rest", 10)
+        advance(10_000L)
+
+        foreground.value = true
+        scheduler.runCurrent()
+        settings.gate!!.complete(Unit)
+        scheduler.runCurrent()
+
+        assertEquals(1, vibrations)
+        assertNull(notices.shown)
+        assertTrue("no alert while the app shows", notices.posted.none { it is Shown.Finished })
+    }
+
+    @Test
+    fun corner_the_end_alarm_is_removed_only_after_the_alert_is_posted() {
+        val timers = controller()
+        foreground.value = false
+        scheduler.runCurrent()
+        timers.start("Rest", 10)
+        val shownAtCancel = mutableListOf<Shown?>()
+        alarm.onCancel = { shownAtCancel += notices.shown }
+
+        advance(10_000L)
+
+        assertEquals(listOf(Shown.Finished::class), shownAtCancel.map { it!!::class })
+    }
+
+    @Test
+    fun corner_a_finished_bar_does_not_show_when_the_app_opens_long_after_the_end() {
+        // The wait of the hide stands still while the device sleeps; the elapsed time does not.
+        val timers = controller()
+        foreground.value = false
+        scheduler.runCurrent()
+        timers.start("Rest", 10)
+        advance(10_000L)
+        assertEquals(TimerStatus.Finished::class, timers.status.value::class)
+        slept = 60_000L
+
+        foreground.value = true
+        scheduler.runCurrent()
+
+        assertEquals(TimerStatus.Idle, timers.status.value)
+    }
+
+    @Test
+    fun corner_the_app_coming_to_the_foreground_during_the_first_read_leaves_no_countdown() {
+        val stored = Timer("Rest", 60, now + 30_000L, BOOT)
+        val store = FakeTimerStore(stored).apply { gate = CompletableDeferred() }
+        foreground.value = false
+        val timers = controller(store)
+        timers.resume()
+
+        foreground.value = true
+        scheduler.runCurrent()
+        store.gate!!.complete(Unit)
+        scheduler.runCurrent()
+
+        assertEquals(running(stored), timers.status.value)
+        assertNull(notices.shown)
+    }
+
+    @Test
+    fun corner_a_stop_during_the_first_read_of_a_running_timer_leaves_nothing() {
+        val stored = Timer("Rest", 60, now + 30_000L, BOOT)
+        val store = FakeTimerStore(stored).apply { gate = CompletableDeferred() }
+        foreground.value = false
+        val timers = controller(store)
+        var handled = false
+        timers.resume()
+
+        timers.onStopAction { handled = true }
+        scheduler.runCurrent()
+        assertEquals("it waits for the read", false, handled)
+        store.gate!!.complete(Unit)
+        advance(60_000L)
+
+        assertEquals(true, handled)
+        assertEquals(TimerStatus.Idle, timers.status.value)
+        assertNull(store.stored.value)
+        assertNull(alarm.at)
+        assertNull(notices.shown)
+    }
+
+    @Test
+    fun corner_the_end_of_a_timer_clears_only_that_timer_from_the_store() {
+        val store = FakeTimerStore()
+        val timers = controller(store)
+        timers.start("Rest", 10)
+        // The store holds another timer by the time the end's write runs.
+        val other = Timer("Plank hold", 20, now + 20_000L, BOOT)
+        store.stored.value = other
+
+        advance(10_000L)
+
+        assertEquals(TimerStatus.Finished::class, timers.status.value::class)
+        assertEquals("the end clears its own timer, not another", other, store.stored.value)
+    }
+
+    @Test
+    fun corner_a_rest_whose_tap_came_before_a_timer_the_user_started_does_not_replace_it() {
+        val timers = controller()
+        val rest = timers.restAfterTap()
+        timers.start("Plank hold", 20)
+
+        // The tap's write is stored only now.
+        rest(60)
+        scheduler.runCurrent()
+
+        assertEquals("Plank hold", (timers.status.value as TimerStatus.Running).timer.label)
+    }
+
+    @Test
+    fun happy_the_rest_of_a_later_tap_replaces_the_rest_of_an_earlier_one() {
+        val timers = controller()
+        val first = timers.restAfterTap()
+        val second = timers.restAfterTap()
+
+        first(60)
+        advance(10_000L)
+        second(45)
+
+        assertEquals(running(Timer("Rest", 45, now + 45_000L, BOOT)), timers.status.value)
     }
 
     private companion object {

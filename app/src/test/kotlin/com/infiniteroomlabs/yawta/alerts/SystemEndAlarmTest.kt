@@ -100,16 +100,14 @@ class SystemEndAlarmTest {
     @Test
     fun happy_the_stop_and_open_intents_are_immutable_with_request_codes_of_their_own() {
         val stop = shadowOf(TimerIntents.stop(context))
-        val open = TimerIntents.open(context)?.let { shadowOf(it) }
+        val open = shadowOf(checkNotNull(TimerIntents.open(context)))
 
         assertTrue(stop.isBroadcast && stop.isImmutable)
         assertEquals(TimerIntents.REQUEST_STOP, stop.requestCode)
         assertEquals(TimerIntents.ACTION_STOP, stop.savedIntent.action)
         assertEquals(TimerReceiver::class.java.name, stop.savedIntent.component?.className)
-        if (open != null) {
-            assertTrue(open.isActivity && open.isImmutable)
-            assertEquals(TimerIntents.REQUEST_OPEN, open.requestCode)
-        }
+        assertTrue(open.isActivity && open.isImmutable)
+        assertEquals(TimerIntents.REQUEST_OPEN, open.requestCode)
     }
 
     private companion object {

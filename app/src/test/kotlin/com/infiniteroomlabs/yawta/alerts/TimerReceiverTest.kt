@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.YawtaApplication
 import com.infiniteroomlabs.yawta.domain.timer.Timer
 import com.infiniteroomlabs.yawta.domain.timer.TimerStatus
+import com.infiniteroomlabs.yawta.ui.iso
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -200,7 +201,7 @@ class TimerReceiverTest {
             val alarm = alarms.scheduledAlarms.single()
 
             // Robolectric refuses to set its clock back (SystemClock.setCurrentTimeMillis returns
-            // false), so the clock itself is changed on the managed device (spec section 17, X-4).
+            // false), so the clock itself is changed on the managed device (spec section 7).
             TimeZone.setDefault(TimeZone.getTimeZone("Pacific/Kiritimati"))
             app.sendBroadcast(Intent(Intent.ACTION_TIME_CHANGED))
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(59))
@@ -251,15 +252,11 @@ class TimerReceiverTest {
         assertNull(alarms.scheduledAlarms.firstOrNull())
     }
 
-    private fun iso(text: String): String = "${Char(FIRST_STRONG_ISOLATE)}$text${Char(POP_DIRECTIONAL_ISOLATE)}"
-
     private companion object {
         const val TIMEOUT_S = 10L
         const val MS = 1_000L
         const val POLL_MS = 10L
         const val THOUSAND = 1000
         const val THOUSAND_WRITES_S = 120L
-        const val FIRST_STRONG_ISOLATE = 0x2068
-        const val POP_DIRECTIONAL_ISOLATE = 0x2069
     }
 }

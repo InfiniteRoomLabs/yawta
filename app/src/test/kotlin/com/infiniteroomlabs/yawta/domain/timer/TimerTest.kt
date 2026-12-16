@@ -1,5 +1,6 @@
 package com.infiniteroomlabs.yawta.domain.timer
 
+import com.infiniteroomlabs.yawta.domain.plan.SchemaLimits
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -64,6 +65,13 @@ class TimerTest {
             assertTrue("attempt $index", runCatching(make).exceptionOrNull() is IllegalArgumentException)
         }
         assertEquals(3_600_000L, Timer.start("Long", 3600, 0L, 1).durationMs)
+    }
+
+    @Test
+    fun edge_the_longest_timer_is_the_longest_a_plan_may_hold() {
+        // Not linked in the code (domain.timer does not depend on domain.plan): a plan's longer timer
+        // would make its Start button throw.
+        assertEquals(SchemaLimits.MAX_TIMER_SECONDS, Timer.MAX_SECONDS)
     }
 
     @Test

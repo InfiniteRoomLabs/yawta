@@ -5,11 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
 import com.infiniteroomlabs.yawta.domain.progress.Tracking
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.retryWhen
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
@@ -67,30 +63,20 @@ class DataStoreSettingsStore internal constructor(
     private val store: DataStore<Settings>,
     private val scope: CoroutineScope,
 ) : SettingsStore {
-    // A file that cannot be read at all (an I/O error, not corruption) shows as the defaults, and it
-    // is read again a second later, as the progress store does.
-    override val settings: Flow<Settings> =
-        store.data.retryWhen { failure, _ ->
-            (failure is IOException).also { unreadable ->
-                if (unreadable) {
-                    emit(Settings())
-                    delay(StoreFiles.READ_RETRY_MS)
-                }
-            }
-        }
+    override val settings: Flow<Settings> = store.valuesOr(Settings())
 
     override suspend fun setSetsChoice(
         planId: String,
         value: Int,
     ) {
         if (value !in 1..Tracking.MAX_COUNT) return
-        scope.async { store.updateData { it.copy(setsChoice = it.setsChoice + (planId to value)) } }.await()
+        scope.queued { store.updateData { it.copy(setsChoice = it.setsChoice + (planId to value)) } }
     }
 
-    // Starts undispatched, as the progress store's writes do, so two switches flipped one after the
-    // other reach the file in that order.
+    // Queued, as every store write is, so two switches flipped one after the other reach the file in
+    // that order.
     override suspend fun setTimerSound(enabled: Boolean) {
-        scope.async(start = CoroutineStart.UNDISPATCHED) { store.updateData { it.copy(timerSound = enabled) } }.await()
+        scope.queued { store.updateData { it.copy(timerSound = enabled) } }
     }
 
     /** How the app container makes the one settings store of the process. */

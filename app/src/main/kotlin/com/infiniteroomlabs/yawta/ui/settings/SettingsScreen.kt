@@ -3,6 +3,7 @@ package com.infiniteroomlabs.yawta.ui.settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,7 @@ import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.alerts.NotificationPermission
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
+import com.infiniteroomlabs.yawta.ui.theme.MIN_TARGET
 import com.infiniteroomlabs.yawta.ui.theme.cardFrame
 import com.infiniteroomlabs.yawta.ui.timer.TimerSettings
 
@@ -107,11 +109,11 @@ fun SettingsScreen(
     }
 }
 
+/** One card of the screen: its [heading] and its [content]. */
 @Composable
-private fun PlanSection(
-    state: PlanUiState.Ready,
-    onPick: () -> Unit,
-    onRestore: () -> Unit,
+private fun SettingsSection(
+    @StringRes heading: Int,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalYawtaColors.current
     Column(
@@ -119,11 +121,22 @@ private fun PlanSection(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            stringResource(R.string.settings_plan_heading),
+            stringResource(heading),
             style = MaterialTheme.typography.titleMedium,
             color = colors.ink,
             modifier = Modifier.semantics { heading() },
         )
+        content()
+    }
+}
+
+@Composable
+private fun PlanSection(
+    state: PlanUiState.Ready,
+    onPick: () -> Unit,
+    onRestore: () -> Unit,
+) {
+    SettingsSection(R.string.settings_plan_heading) {
         val source =
             if (state.isSample) R.string.settings_plan_source_sample else R.string.settings_plan_source_imported
         LabelledValue(R.string.settings_plan_name, state.plan.name)
@@ -156,16 +169,7 @@ private fun PlanSection(
 @Composable
 private fun TimersSection(timers: TimerSettings) {
     val colors = LocalYawtaColors.current
-    Column(
-        modifier = Modifier.cardFrame(colors.surface, colors.line).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            stringResource(R.string.settings_timers_heading),
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.ink,
-            modifier = Modifier.semantics { heading() },
-        )
+    SettingsSection(R.string.settings_timers_heading) {
         Row(
             modifier =
                 Modifier
@@ -222,7 +226,7 @@ private fun NotificationState(
     }
 }
 
-/** One labelled value of the plan section. The value is plan content, shown as written. */
+/** One labelled value of a section; a value that is plan content is shown as written. */
 @Composable
 private fun LabelledValue(
     @StringRes label: Int,
@@ -238,5 +242,3 @@ private fun LabelledValue(
         Text(value, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
     }
 }
-
-private val MIN_TARGET = 48.dp

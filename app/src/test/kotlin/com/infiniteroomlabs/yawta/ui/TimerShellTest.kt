@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.item
@@ -198,6 +199,44 @@ class TimerShellTest {
         state = base.copy(week = week, selected = wednesday.minusDays(1))
         compose.waitForIdle()
         assertTrue("a new state composes the list", week.walks > walks)
+    }
+
+    @Test
+    fun corner_the_bar_reads_no_time_while_the_activity_is_stopped_and_is_right_again_when_it_starts() {
+        var reads = 0
+        val counted =
+            TimersUi(
+                status = status,
+                now =
+                    ElapsedTime {
+                        reads++
+                        now.nowMs()
+                    },
+            )
+        status.value = running()
+        val end = (status.value as TimerStatus.Running).timer.endsAtMs
+        compose.setContent {
+            YawtaTheme(darkTheme = false) { YawtaApp(ready(), PlanActions(), timers = counted) }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.waitForIdle()
+        val shown = reads
+        compose.mainClock.advanceTimeBy(TICK * TICKS)
+        assertTrue("the control: it ticks on the screen", reads > shown + TICKS / 2)
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        // What the last tick read is composed once more, which reads the time once.
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        val stopped = reads
+        compose.mainClock.advanceTimeBy(TICK * TICKS)
+        assertEquals("no tick while stopped", stopped, reads)
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.onNodeWithText(TimerDisplay.clock(end - now.nowMs())).assertIsDisplayed()
     }
 
     private companion object {

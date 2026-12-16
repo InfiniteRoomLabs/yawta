@@ -272,17 +272,14 @@ class PlanViewModel(
         if (ready != null && sets != null && shown) {
             val date = ready.selected
             viewModelScope.launch {
-                var rest: RestRequest? = null
-                val stored =
-                    try {
-                        progress.updateItem(ready.plan.id, date, item) { count ->
-                            Tracking.tapSet(ready.plan, item, count, circle, sets).also { rest = it.rest }.count
-                        }
-                        true
-                    } catch (ignored: IOException) {
-                        false
+                written {
+                    var rest: RestRequest? = null
+                    progress.updateItem(ready.plan.id, date, item) { count ->
+                        Tracking.tapSet(ready.plan, item, count, circle, sets).also { rest = it.rest }.count
                     }
-                rest?.takeIf { stored }?.let { onRest(it.seconds) }
+                    // Reached only when the write was stored (spec F-07).
+                    rest?.let { onRest(it.seconds) }
+                }
             }
         }
     }
