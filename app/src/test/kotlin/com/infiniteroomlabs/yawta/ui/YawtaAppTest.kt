@@ -20,6 +20,7 @@ import com.infiniteroomlabs.yawta.ui.log.LogUiState
 import com.infiniteroomlabs.yawta.ui.plan.PlanActions
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
+import com.infiniteroomlabs.yawta.ui.settings.ImportUi
 import com.infiniteroomlabs.yawta.ui.settings.ImportUiState
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 import org.junit.Assert.assertEquals
@@ -60,22 +61,24 @@ class YawtaAppTest {
                                 state = (state as PlanUiState.Ready).copy(showRecoveredMessage = false)
                             },
                         ),
-                    imports = imports,
                     log = LogUiState.Ready(sample, sets = 3, records = emptyMap()),
-                    actions =
-                        ImportActions(
-                            onPick = { calls += "pick" },
-                            onConfirm = { calls += "confirm" },
-                            onDismiss = {
-                                calls += "dismiss"
-                                imports = ImportUiState.Idle
-                            },
-                            onCancel = { calls += "cancel" },
-                            onRestoreSample = { calls += "restore" },
-                            onMessageShown = {
-                                calls += "shown $it"
-                                imports = ImportUiState.Idle
-                            },
+                    import =
+                        ImportUi(
+                            imports,
+                            ImportActions(
+                                onPick = { calls += "pick" },
+                                onConfirm = { calls += "confirm" },
+                                onDismiss = {
+                                    calls += "dismiss"
+                                    imports = ImportUiState.Idle
+                                },
+                                onCancel = { calls += "cancel" },
+                                onRestoreSample = { calls += "restore" },
+                                onMessageShown = {
+                                    calls += "shown $it"
+                                    imports = ImportUiState.Idle
+                                },
+                            ),
                         ),
                 )
             }

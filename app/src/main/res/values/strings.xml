@@ -93,6 +93,33 @@
     <string name="track_last_time_no_unit">Last time: %1$s on %2$s.</string>
     <string name="track_no_earlier">No earlier session is logged.</string>
 
+    <!-- The timer (spec F-07, F-09, F-10). The rest timer's label, after a set. -->
+    <string name="timer_rest">Rest</string>
+    <!-- A timer that ended. %1$s: the timer's label. -->
+    <string name="timer_finished">%1$s finished</string>
+    <string name="timer_stop">Stop</string>
+    <!-- A Start button of an item timer (spec F-09). %1$s: its duration, as below. -->
+    <string name="timer_start">Start %1$s</string>
+    <!-- A duration in a Start button. %1$d: the number (the quantity). -->
+    <plurals name="duration_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="duration_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <!-- Minutes and seconds. %1$s: the minutes, %2$s: the seconds, each as above. -->
+    <string name="duration_minutes_seconds">%1$s %2$s</string>
+    <!-- Under the label of the countdown notification. -->
+    <string name="timer_notification_running">Timer running</string>
+    <!-- Notification channels, as the system's settings list them. -->
+    <string name="channel_timer_running">Timer running</string>
+    <string name="channel_timer_running_description">A silent countdown while a timer runs and the app is in the background.</string>
+    <string name="channel_timer_finished">Timer finished</string>
+    <string name="channel_timer_finished_sound">Timer finished, with sound</string>
+    <string name="channel_timer_finished_description">An alert when a timer ends while the app is in the background.</string>
+
     <!-- Notes (spec F-12). -->
     <string name="notes_empty">This plan has no notes.</string>
 
@@ -113,7 +140,17 @@
     <string name="settings_plan_source_imported">Imported plan</string>
     <string name="settings_import_plan">Import plan</string>
     <string name="settings_restore_sample">Restore sample plan</string>
-    <string name="settings_later">Reminders, timers, and About arrive in a later version of the app.</string>
+    <string name="settings_later">Reminders and About arrive in a later version of the app.</string>
+    <!-- Settings, timers section (spec F-13). -->
+    <string name="settings_timers_heading">Timers</string>
+    <string name="settings_timer_sound">Alert sound</string>
+    <string name="settings_timer_sound_detail">A timer that ends while the app is in the background makes a sound as well as vibrating.</string>
+    <string name="settings_notifications">Timer alerts in the background</string>
+    <string name="settings_notifications_allowed">Allowed</string>
+    <string name="settings_notifications_denied">Not allowed</string>
+    <string name="settings_notifications_without">Without notifications a timer still counts down and ends in the app, and nothing is shown while the app is in the background.</string>
+    <string name="settings_notifications_ask">Allow notifications</string>
+    <string name="settings_notifications_open">Open notification settings</string>
     <string name="restore_title">Restore the sample plan?</string>
     <string name="restore_text">The bundled sample plan becomes the active plan again and the imported plan is removed from this app. Progress you saved is kept.</string>
     <string name="restore_action">Restore</string>
@@ -195,4 +232,7 @@
     <string name="problem_characters">A text holds a control character that is not allowed.</string>
     <!-- %1$d: the most characters a number may have. -->
     <string name="problem_number">A number is too long (characters allowed: %1$d).</string>
+    <!-- The lock screen's version of the timer's notifications when it hides content. -->
+    <string name="timer_public_running">Timer running</string>
+    <string name="timer_public_finished">Timer finished</string>
 </resources>

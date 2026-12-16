@@ -14,7 +14,15 @@ Tap a set's circle when you finish the set (tap the last filled circle again to 
 
 An item whose plan defines tracked fields (weight on an exercise, speed and incline on a walk) shows each as a labelled number input with its unit, and minus and plus buttons when the plan gives a step. An input shows the value you entered for that day; if you entered none, the last value from an earlier day (unless the plan says the field does not carry over), then the plan's starting value, and otherwise it is empty. Marking a set done or an item done writes the shown values into the day, except for a field that does not carry over, which only what you type writes; clearing an input removes the day's value. Under the inputs, "Last time" says what you entered last and when. A value is a number from 0 to 100000 with at most two decimals; anything else you type is refused, says so under the input, and leaves the day's value as it was before you started typing. When the app cannot keep a value (a day or a saved file that is full), the input says "Could not be saved." The Log tab lists every day with progress or values for the active plan, newest first, one line for each item with its values and its sets done; it is read-only, so to change a day, select it on the Plan screen.
 
-Timers and reminders arrive in later versions ([GOAL.md](GOAL.md) has the roadmap). Nothing starts a rest timer yet.
+## Timers
+
+An item whose plan gives it timers shows a Start button for each ("Start 20 seconds"), and tapping a set's circle starts a rest timer of the item's rest, else the plan's, else one minute (a rest of 0 starts none). One timer runs at a time; starting another replaces it. While it runs, a bar above the bottom navigation shows the time left, the timer's label, a Stop button, and a progress line, on every screen. When it ends the bar says "<label> finished", the phone vibrates once, and the bar goes away a few seconds later. The timer keeps running when you rotate the phone, switch screens, leave the app, or the system closes the app, but not across a restart of the phone.
+
+When you leave the app during a timer, a silent notification counts down with a Stop button, and when the timer ends an alert replaces it: it vibrates, and it makes a sound only when Alert sound is on in Settings, Timers. Both need the notification permission. The app asks for it the first time you start a timer, asks at most once each time the app runs, and does not ask again after you said no; Settings, Timers says whether the alerts are allowed and has a button to ask again or to open the system's notification settings for the app. Without the permission the timer still works in the app, and nothing is shown outside it.
+
+Known limit: after a force stop from the system's settings (App info, then Force stop), Android cancels the app's alarms, so a running timer does not alert until you open the app again; opening it sets the alarm again when the timer has not ended yet.
+
+Reminders arrive in a later version ([GOAL.md](GOAL.md) has the roadmap).
 
 ## Import your own plan
 

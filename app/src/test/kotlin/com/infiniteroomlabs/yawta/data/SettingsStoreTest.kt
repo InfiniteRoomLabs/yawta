@@ -1,8 +1,10 @@
 package com.infiniteroomlabs.yawta.data
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -58,6 +60,87 @@ class SettingsStoreTest {
 
         assertEquals("""{"version":1,"setsChoice":{"sample-week":2,"other-plan":5}}""", file.readText())
         assertEquals(mapOf("sample-week" to 2, "other-plan" to 5), store().read().setsChoice)
+    }
+
+    @Test
+    fun happy_the_timer_sound_is_off_by_default_and_stored_inside_the_same_file_when_turned_on() {
+        val first = store()
+        assertFalse(first.read().timerSound)
+        first.choose("sample-week", 2)
+        runBlocking { withTimeout(TIMEOUT_MS) { first.setTimerSound(true) } }
+        endScopes()
+
+        assertEquals("""{"version":1,"setsChoice":{"sample-week":2},"timerSound":true}""", file.readText())
+        val second = store()
+        assertEquals(Settings(mapOf("sample-week" to 2), timerSound = true), second.read())
+        runBlocking { withTimeout(TIMEOUT_MS) { second.setTimerSound(false) } }
+        endScopes()
+        assertEquals("""{"version":1,"setsChoice":{"sample-week":2}}""", file.readText())
+    }
+
+    @Test
+    fun edge_a_file_of_the_last_release_reads_as_it_is_and_a_write_keeps_its_shape() {
+        // What v0.5.0 writes: no timer sound member.
+        plant("""{"version":1,"setsChoice":{"sample-week":2}}""")
+        val store = store()
+
+        assertEquals(Settings(mapOf("sample-week" to 2)), store.read())
+        store.choose("other-plan", 3)
+        endScopes()
+
+        assertFalse(resets.pending.value)
+        assertEquals("""{"version":1,"setsChoice":{"sample-week":2,"other-plan":3}}""", file.readText())
+    }
+
+    @Test
+    fun raging_a_timer_sound_that_is_not_the_literal_true_is_off_and_nothing_is_reset() {
+        for (value in listOf("\"true\"", "1", "null", "{}", "[true]", "false", "True")) {
+            plant("""{"version":1,"timerSound":$value}""")
+
+            assertFalse(value, store().read().timerSound)
+            assertFalse(value, resets.pending.value)
+            endScopes()
+        }
+        plant("""{"version":1,"timerSound":true}""")
+        assertTrue(store().read().timerSound)
+    }
+
+    @Test
+    fun corner_two_sound_switches_flipped_one_after_the_other_are_stored_in_that_order() {
+        val reordering = Reordering()
+        val store = DataStoreSettingsStore.create(file, scopes.newScope(reordering), resets)
+        store.read()
+
+        reordering.holdNext()
+        runBlocking {
+            withTimeout(TIMEOUT_MS) {
+                listOf(true, false)
+                    .map { on -> launch(Dispatchers.Unconfined) { store.setTimerSound(on) } }
+                    .also { reordering.release() }
+                    .joinAll()
+            }
+        }
+
+        assertFalse("the switch flipped last wins", store.read().timerSound)
+    }
+
+    @Test
+    fun corner_two_sets_choices_made_one_after_the_other_are_stored_in_that_order() {
+        val reordering = Reordering()
+        val store = DataStoreSettingsStore.create(file, scopes.newScope(reordering), resets)
+        store.read()
+
+        reordering.holdNext()
+        runBlocking {
+            withTimeout(TIMEOUT_MS) {
+                listOf(2, 3)
+                    .map { sets -> launch(Dispatchers.Unconfined) { store.setSetsChoice("sample-week", sets) } }
+                    .also { reordering.release() }
+                    .joinAll()
+            }
+        }
+
+        assertEquals("the choice made last wins", mapOf("sample-week" to 3), store.read().setsChoice)
     }
 
     @Test

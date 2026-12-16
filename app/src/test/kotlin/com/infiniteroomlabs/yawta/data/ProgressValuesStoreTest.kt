@@ -6,7 +6,6 @@ import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.item
 import com.infiniteroomlabs.yawta.domain.progress.DatedValue
 import com.infiniteroomlabs.yawta.domain.progress.TrackedValues
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -26,8 +25,6 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * The tracked values of the progress store (spec section 6, F-20) against real DataStore files:
@@ -512,54 +509,6 @@ class ProgressValuesStoreTest {
         assertEquals(emptyMap<String, Int>(), stored.counts(PLAN, WEDNESDAY))
         assertNull(stored.valuesOn(WEDNESDAY)["goblet-squat"])
         assertEquals(before, stored)
-    }
-
-    /**
-     * A dispatcher over [Dispatchers.IO] that, once [holdNext] is called, keeps the next task
-     * dispatched from that thread and runs it after the one that follows it, or when [release] is
-     * called: what a busy pool may do to two writes asked for one after the other.
-     */
-    private class Reordering : CoroutineDispatcher() {
-        private var holdOn: Thread? = null
-        private var held: Runnable? = null
-
-        @Synchronized
-        fun holdNext() {
-            holdOn = Thread.currentThread()
-        }
-
-        @Synchronized
-        fun release() {
-            holdOn = null
-            held?.let { Dispatchers.IO.dispatch(EmptyCoroutineContext, it) }
-            held = null
-        }
-
-        @Synchronized
-        override fun dispatch(
-            context: CoroutineContext,
-            block: Runnable,
-        ) {
-            val first = held
-            when {
-                first != null -> {
-                    held = null
-                    holdOn = null
-                    Dispatchers.IO.dispatch(context) {
-                        block.run()
-                        first.run()
-                    }
-                }
-
-                holdOn === Thread.currentThread() -> {
-                    held = block
-                }
-
-                else -> {
-                    Dispatchers.IO.dispatch(context, block)
-                }
-            }
-        }
     }
 
     @Test

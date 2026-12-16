@@ -10,6 +10,11 @@ import com.infiniteroomlabs.yawta.domain.plan.JsonNumbers
 import com.infiniteroomlabs.yawta.domain.plan.JsonShapeScan
 import com.infiniteroomlabs.yawta.domain.plan.JsonValues
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -27,7 +32,7 @@ import java.time.DateTimeException
 import java.time.LocalDate
 
 /**
- * What the progress store and the settings store share (spec section 6, K-04): a store file is one
+ * What the state stores (progress, settings, timer) share (spec section 6, K-04): a store file is one
  * JSON object with `"version": 1`, read and written with kotlinx.serialization JSON.
  *
  * A file this version cannot read is corrupt, and [read] throws [CorruptionException], which the
@@ -42,7 +47,7 @@ import java.time.LocalDate
  * store never writes a file it would refuse to read: such a write fails (see [write]).
  */
 internal object StoreFiles {
-    /** The format version of both store files. */
+    /** The format version of every store file. */
     const val VERSION = 1
 
     /**
@@ -72,20 +77,24 @@ internal object StoreFiles {
 
     private val isoDate = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
-    /** The top-level object of a store file of this version, or [CorruptionException]. */
-    fun read(input: InputStream): JsonObject {
+    /**
+     * The top-level object of a store file of this version, or [CorruptionException]. A file larger
+     * than [maxBytes] is corrupt; a store whose valid files are small passes its own limit.
+     */
+    fun read(
+        input: InputStream,
+        maxBytes: Int = MAX_BYTES,
+    ): JsonObject {
         // An I/O error here is not corruption: it reaches the store's reader as it is.
-        val bytes = input.readAtMost(MAX_BYTES + 1)
+        val bytes = input.readAtMost(maxBytes + 1)
         // Inside `decoding`: nothing unchecked may leave a read, or that file fails every start.
-        return decoding { rootOf(bytes) }
+        return decoding { bytes.takeIf { it.size <= maxBytes }?.let(::rootOf) }
             ?: throw CorruptionException("the file is not a store file of version $VERSION")
     }
 
     /** The top-level object of [bytes] when they are a store file of this version, else null. */
     private fun rootOf(bytes: ByteArray): JsonObject? =
-        bytes
-            .takeIf { it.size <= MAX_BYTES }
-            ?.let(::utf8)
+        utf8(bytes)
             // Counted before anything is built from the text, the shape scan's names included.
             ?.takeIf { jsonValuesAtMost(it, MAX_VALUES) }
             // Before the parser, which recurses once per level: no deeper than a plan file may be,
@@ -211,6 +220,29 @@ internal fun <T> stateDataStore(
     )
 
 /**
+ * Runs [write] in this scope and waits for it, so it finishes even when its caller is cancelled. It
+ * starts undispatched: DataStore queues its update before the first suspension, on the caller's
+ * thread, so writes reach the file in the order they were asked for.
+ */
+internal suspend fun <T> CoroutineScope.queued(write: suspend () -> T): T =
+    async(start = CoroutineStart.UNDISPATCHED) { write() }.await()
+
+/**
+ * The store's values. A file that cannot be read at all (an I/O error, not corruption) shows as
+ * [unreadable], and it is read again a second later, so the screen follows the store once the error
+ * goes away; an error that stays is read once a second for as long as someone collects.
+ */
+internal fun <T> DataStore<T>.valuesOr(unreadable: T): Flow<T> =
+    data.retryWhen { failure, _ ->
+        (failure is IOException).also { retry ->
+            if (retry) {
+                emit(unreadable)
+                delay(StoreFiles.READ_RETRY_MS)
+            }
+        }
+    }
+
+/**
  * Whether [text] holds at most [limit] JSON values: every member of an object and every element of
  * an array, at any depth (the top-level value itself is not counted). It reads the text once and
  * builds nothing, and stops as soon as the count passes [limit]. Text that is not JSON is counted
@@ -266,8 +298,9 @@ private val JSON_WHITESPACE = setOf(' ', '\t', '\n', '\r')
  * [element] as the store reads a number, for counts and tracked values alike: the plan parser's
  * reading, RFC 8259 only, never text, at most [StoreFiles.MAX_NUMBER_CHARS] characters, and an
  * exponent of more than six digits never reaches BigDecimal (its scale is an Int, and stripping the
- * zeros of 1000e2147483647 overflows it); such a number reads as far outside every range. Null when
- * it is not a number.
+ * zeros of 1000e2147483647 overflows it); such a number reads as 1e7, far outside every range of the
+ * plan format, of a count, and of a tracked value. A store whose valid values reach 1e7 must not use
+ * it (see `TimerSerializer`). Null when it is not a number.
  */
 internal fun storeDecimalOf(element: JsonElement?): BigDecimal? =
     (element as? JsonPrimitive)

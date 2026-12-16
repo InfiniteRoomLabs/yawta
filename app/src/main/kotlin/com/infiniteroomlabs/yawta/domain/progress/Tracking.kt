@@ -7,8 +7,8 @@ import com.infiniteroomlabs.yawta.domain.plan.SetsOption
 import java.time.LocalDate
 
 /**
- * A rest the user is asked to take after a set (spec F-07). Requesting one starts nothing: the
- * rest timer arrives with the timers (Phase 8), and until then the request is only reported.
+ * A rest the user is asked to take after a set (spec F-07). The rule only reports it; the Plan
+ * screen's view model starts the rest timer with it once the tap that asked for it is stored.
  *
  * @property seconds how long the rest is, more than zero.
  */

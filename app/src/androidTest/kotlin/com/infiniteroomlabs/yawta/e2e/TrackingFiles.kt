@@ -30,9 +30,12 @@ object TrackingFiles {
     /** The settings store's file (`AppContainer`). */
     val settings: File get() = File(app.filesDir, "datastore/settings.json")
 
-    /** Removes the active plan and both stores, so the app starts on the sample with no progress. */
+    /** The timer store's file (`AppContainer`). */
+    val timer: File get() = File(app.filesDir, "datastore/timer.json")
+
+    /** Removes the active plan and the three state stores, so the app starts on the sample with nothing stored. */
     fun clear() {
-        listOf(activePlan, progress, settings).forEach { it.delete() }
+        listOf(activePlan, progress, settings, timer).forEach { it.delete() }
     }
 
     /**
@@ -68,6 +71,14 @@ object TrackingFiles {
     fun progressText(): String? =
         try {
             progress.readText()
+        } catch (ignored: IOException) {
+            null
+        }
+
+    /** The timer file's text, or null while it does not exist or cannot be read (see [progressText]). */
+    fun timerText(): String? =
+        try {
+            timer.readText()
         } catch (ignored: IOException) {
             null
         }

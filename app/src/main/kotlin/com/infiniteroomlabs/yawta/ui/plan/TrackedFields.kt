@@ -41,15 +41,16 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.TrackField
+import com.infiniteroomlabs.yawta.domain.plan.isolate
 import com.infiniteroomlabs.yawta.domain.progress.TrackedState
 import com.infiniteroomlabs.yawta.domain.progress.TrackedValues
 import com.infiniteroomlabs.yawta.domain.progress.TypedValue
 import com.infiniteroomlabs.yawta.ui.decimalSeparator
 import com.infiniteroomlabs.yawta.ui.groupingSeparator
-import com.infiniteroomlabs.yawta.ui.isolate
 import com.infiniteroomlabs.yawta.ui.numberText
 import com.infiniteroomlabs.yawta.ui.shortDateText
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
+import com.infiniteroomlabs.yawta.ui.theme.MIN_TARGET
 import java.time.LocalDate
 import java.util.Locale
 
