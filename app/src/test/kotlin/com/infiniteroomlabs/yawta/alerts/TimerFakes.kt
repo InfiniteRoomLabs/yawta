@@ -3,6 +3,8 @@ package com.infiniteroomlabs.yawta.alerts
 import com.infiniteroomlabs.yawta.data.Settings
 import com.infiniteroomlabs.yawta.data.SettingsStore
 import com.infiniteroomlabs.yawta.data.TimerStore
+import com.infiniteroomlabs.yawta.data.withReminders
+import com.infiniteroomlabs.yawta.domain.schedule.ReminderId
 import com.infiniteroomlabs.yawta.domain.timer.Timer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +52,9 @@ class FakeSettingsStore(
     /** When set, a read waits until it completes, as the first read of a process waits for the disk. */
     var gate: CompletableDeferred<Unit>? = null
 
+    /** Whether [setLastReminder] fails with [IOException]. */
+    var failing = false
+
     /** Whether [current] fails with [IOException]. */
     var unreadable = false
 
@@ -77,7 +82,12 @@ class FakeSettingsStore(
     }
 
     override suspend fun setReminders(enabled: Boolean) {
-        stored.value = stored.value.copy(reminders = stored.value.reminders.copy(enabled = enabled))
+        stored.value = stored.value.withReminders(enabled)
+    }
+
+    override suspend fun setLastReminder(id: ReminderId) {
+        if (failing) throw IOException("disk full")
+        stored.value = stored.value.copy(lastReminder = id)
     }
 
     override suspend fun setReminderLead(minutes: Int) {

@@ -22,6 +22,8 @@ import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
 import com.infiniteroomlabs.yawta.ui.settings.ImportUi
 import com.infiniteroomlabs.yawta.ui.settings.ImportUiState
+import com.infiniteroomlabs.yawta.ui.settings.ReminderSettingsUi
+import com.infiniteroomlabs.yawta.ui.settings.RemindersUi
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -147,6 +149,42 @@ class YawtaAppTest {
     }
 
     @Test
+    fun happy_with_reminders_on_an_import_says_that_they_will_follow_the_new_plan() {
+        val question = ImportUiState.Confirm("Shared Plan", trainingDays = 4, items = 12)
+        compose.setContent {
+            YawtaTheme(darkTheme = false) {
+                val reminders = RemindersUi(ReminderSettingsUi(enabled = true))
+                YawtaApp(ready(), PlanActions(), ImportUi(question, reminders = reminders))
+            }
+        }
+
+        compose.onNodeWithText("Session reminders are on and will follow this plan.").assertIsDisplayed()
+    }
+
+    @Test
+    fun sad_reminders_turned_on_on_the_question_that_cannot_show_are_told_once() {
+        var told = 0
+        var notAllowed by mutableStateOf(true)
+        compose.setContent {
+            YawtaTheme(darkTheme = false) {
+                val reminders =
+                    RemindersUi(notAllowed = notAllowed) {
+                        told++
+                        notAllowed = false
+                    }
+                YawtaApp(ready(), PlanActions(), ImportUi(reminders = reminders))
+            }
+        }
+
+        compose.onNodeWithText(NOT_ALLOWED).assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(SNACKBAR_SHORT_MS)
+        compose.waitForIdle()
+
+        assertEquals(1, told)
+        compose.onNodeWithText(NOT_ALLOWED).assertDoesNotExist()
+    }
+
+    @Test
     fun happy_the_settings_destination_starts_the_picker() {
         show(ready())
         nav("Settings").performClick()
@@ -208,5 +246,7 @@ class YawtaAppTest {
     private companion object {
         // Longer than a short snackbar shows (4 seconds).
         const val SNACKBAR_SHORT_MS = 10_000L
+        const val NOT_ALLOWED =
+            "Reminders are on, but notifications are not allowed, so none is shown. You can allow them in Settings."
     }
 }

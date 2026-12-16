@@ -57,8 +57,8 @@ import com.infiniteroomlabs.yawta.ui.timer.TimersUi
  * @param planActions what the Plan screen can ask for.
  * @param import what the import flow shows and what it and the Settings screen can ask for, with the
  *   reminders: the Settings group, the one-time question an import brings (shown once no import
- *   dialog is open), and the taps on a reminder, each of which brings back the Plan screen (spec
- *   F-15; the view model selects today).
+ *   dialog is open) and the snackbar when reminders turned on there cannot show, and the taps on a
+ *   reminder, each of which brings back the Plan screen (spec F-15; the view model selects today).
  * @param log what the Log screen shows.
  * @param timers the timer bar's timer and the Settings screen's timer group.
  */
@@ -73,8 +73,8 @@ fun YawtaApp(
     val imports = import.state
     val actions = import.actions
     var destination by rememberSaveable { mutableStateOf(Destination.PLAN) }
-    ReminderOverlay(import) { destination = Destination.PLAN }
     val snackbar = remember { SnackbarHostState() }
+    ReminderOverlay(import, snackbar) { destination = Destination.PLAN }
     val recovered = (state as? PlanUiState.Ready)?.showRecoveredMessage == true
     val message = stringResource(R.string.data_reset)
     LaunchedEffect(recovered) {
@@ -84,7 +84,7 @@ fun YawtaApp(
         }
     }
     ImportMessage(imports, snackbar, actions.onMessageShown)
-    ImportDialogs(imports, actions)
+    ImportDialogs(imports, actions, import.reminders.settings.enabled)
     BackHandler(enabled = destination != Destination.PLAN) { destination = Destination.PLAN }
     Scaffold(
         containerColor = LocalYawtaColors.current.bg,
@@ -148,16 +148,25 @@ private fun BottomBars(
 
 /**
  * The reminders' part of the shell (spec F-15, K-22): the one-time question, once no import dialog
- * is open, and [onToday] for each new tap on a reminder.
+ * is open; a snackbar when reminders turned on there cannot show; and [onToday] for each new tap on a
+ * reminder.
  */
 @Composable
 private fun ReminderOverlay(
     import: ImportUi,
+    snackbar: SnackbarHostState,
     onToday: () -> Unit,
 ) {
     val reminders = import.reminders
     LaunchedEffect(reminders.todayRequests) {
         if (reminders.todayRequests > 0) onToday()
+    }
+    val notAllowed = stringResource(R.string.reminders_not_allowed)
+    LaunchedEffect(reminders.notAllowed) {
+        if (reminders.notAllowed) {
+            snackbar.showSnackbar(notAllowed)
+            reminders.onNotAllowedTold()
+        }
     }
     val imports = import.state
     val noImportDialog =

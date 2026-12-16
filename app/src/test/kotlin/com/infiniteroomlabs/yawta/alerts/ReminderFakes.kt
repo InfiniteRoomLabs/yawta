@@ -19,6 +19,11 @@ class FakeReminderAlarm : ReminderAlarm {
     override fun cancel() {
         at = null
     }
+
+    /** The alarm goes off: the alarm manager forgets it before the app hears of it, as it does. */
+    fun goOff() {
+        at = null
+    }
 }
 
 /**

@@ -57,6 +57,25 @@ internal object PlanFixtures {
             put("blocks", buildJsonObject { put("main", block(listOf(item("one")))) })
         }
 
+    /**
+     * [minimal] with its one day type, on every weekday, holding a session at [start] (`HH:mm`; none
+     * when null), and with [label], [summary], and the plan's reminder [lead] when they are given:
+     * the plan the reminder tests start from.
+     */
+    fun everyDay(
+        start: String?,
+        label: String? = null,
+        summary: String? = null,
+        lead: Int? = null,
+    ): JsonElement {
+        var json: JsonElement = minimal()
+        if (start != null) json = json.edit("/dayTypes/day/session", buildJsonObject { put("start", start) })
+        if (label != null) json = json.edit("/dayTypes/day/label", str(label))
+        if (summary != null) json = json.edit("/dayTypes/day/summary", str(summary))
+        if (lead != null) json = json.edit("/reminderLeadMinutes", num(lead))
+        return json
+    }
+
     /** A block with [items]. */
     fun block(items: List<JsonElement>): JsonObject =
         buildJsonObject {

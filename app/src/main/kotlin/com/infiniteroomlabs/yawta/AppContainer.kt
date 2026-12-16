@@ -63,8 +63,8 @@ class AppContainer(
      * Turning reminders on asks for the notification permission in context.
      */
     val reminderChoices: ReminderChoices by lazy {
-        ReminderChoices(settingsStore, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
-            notificationAccess.remindersTurnedOn()
+        ReminderChoices(settingsStore, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) { onQuestion ->
+            notificationAccess.remindersTurnedOn(onQuestion)
         }
     }
 
@@ -83,7 +83,7 @@ class AppContainer(
         )
 
     /** Whether a state store was reset because it could not be read; the user is told once (spec section 6). */
-    val storeResets: StoreResets = StoreResets()
+    val storeResets: StoreResets = StoreResets(File(filesDir, RESET_FILE))
 
     // The state stores' scope lives as long as the process: DataStore allows one active store per
     // file, and a write a screen started finishes even when the screen is gone.
@@ -147,8 +147,8 @@ class AppContainer(
     /**
      * The session reminders (spec F-15, section 7), made on first use: by the activity when it starts,
      * or by a receiver when an alarm or a system event starts the process. Once made, it also brings
-     * the reminder in step whenever the active plan changes (an import, a restore of the sample) or
-     * the reminder settings change, the first values included.
+     * the reminder in step whenever the active plan changes (an import, a restore of the sample, a bad
+     * file set aside) or the reminder settings change, the first values included.
      */
     val reminders: ReminderScheduler by lazy {
         ReminderScheduler(
@@ -161,7 +161,7 @@ class AppContainer(
         ).also { scheduler ->
             val reminderSettings = settingsStore.settings.map { it.reminders }.distinctUntilChanged()
             reminderScope.launch {
-                combine(planStore.revision, reminderSettings) { revision, settings -> revision to settings }
+                combine(planStore.revision, planStore.setAsides, reminderSettings) { _, _, _ -> }
                     .collect { scheduler.syncNow() }
             }
         }
@@ -178,5 +178,8 @@ class AppContainer(
         const val PROGRESS_FILE = "datastore/progress.json"
         const val SETTINGS_FILE = "datastore/settings.json"
         const val TIMER_FILE = "datastore/timer.json"
+
+        /** There while a reset of one of them was not told to the user. */
+        const val RESET_FILE = "datastore/reset"
     }
 }

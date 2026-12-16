@@ -3,7 +3,6 @@ package com.infiniteroomlabs.yawta.alerts
 import android.app.AlarmManager
 import android.content.Context
 import android.os.Build
-import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.core.content.ContextCompat
 
 /** The alarm that ends the timer when the app is not running it (spec section 7). */
@@ -34,20 +33,10 @@ class SystemEndAlarm(
     private val alarms: AlarmManager? = ContextCompat.getSystemService(context, AlarmManager::class.java)
 
     override fun schedule(endsAtElapsedMs: Long) {
-        val manager = alarms ?: return
-        val operation = TimerIntents.end(context)
-        if (!exactAlarmsNeedPermission() || manager.canScheduleExactAlarms()) {
-            manager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, endsAtElapsedMs, operation)
-        } else {
-            manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, endsAtElapsedMs, operation)
-        }
+        alarms?.setWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, endsAtElapsedMs, TimerIntents.end(context), sdk)
     }
 
     override fun cancel() {
         alarms?.cancel(TimerIntents.end(context))
     }
-
-    // Below API 31 every app may set exact alarms, and `canScheduleExactAlarms` does not exist.
-    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
-    private fun exactAlarmsNeedPermission(): Boolean = sdk >= Build.VERSION_CODES.S
 }

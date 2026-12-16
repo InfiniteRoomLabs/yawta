@@ -10,8 +10,7 @@ import java.util.Locale
  * times are shown in the device's format). The pattern is the platform's (ICU letters), read by
  * `java.time`; where `java.time` refuses one (locale `tok` writes `#HH:mm`), the time is shown in
  * the plain 12 or 24 hour form the pattern asks for. The Plan screen and the reminder notification
- * both show a session's start with it (moved here from `ui.plan` in Phase 9, so `alerts` need not
- * depend on `ui`).
+ * both show a session's start with it.
  */
 fun clockText(
     time: LocalTime,

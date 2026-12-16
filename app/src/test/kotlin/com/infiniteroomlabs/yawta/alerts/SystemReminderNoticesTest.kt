@@ -3,28 +3,27 @@ package com.infiniteroomlabs.yawta.alerts
 import android.Manifest
 import android.app.Application
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
-import com.infiniteroomlabs.yawta.domain.plan.edit
-import com.infiniteroomlabs.yawta.domain.plan.str
 import com.infiniteroomlabs.yawta.domain.schedule.Reminder
 import com.infiniteroomlabs.yawta.domain.schedule.Reminders
 import com.infiniteroomlabs.yawta.domain.timer.Timer
 import com.infiniteroomlabs.yawta.ui.iso
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -50,13 +49,8 @@ class SystemReminderNoticesTest {
         start: String = "18:00",
         date: LocalDate = LocalDate.of(2026, 12, 16),
     ): Reminder {
-        val json =
-            PlanFixtures
-                .minimal()
-                .edit("/dayTypes/day/label", str(label))
-                .edit("/dayTypes/day/summary", str(summary))
-                .edit("/dayTypes/day/session", buildJsonObject { put("start", start) })
-        return Reminders.on(PlanFixtures.planOf(PlanFixtures.parse(json)), 30, date, ZoneOffset.UTC)!!
+        val plan = PlanFixtures.planOf(PlanFixtures.parse(PlanFixtures.everyDay(start, label, summary)))
+        return Reminders.on(plan, 30, date, ZoneOffset.UTC)!!
     }
 
     private fun only(): Notification = shadow.allNotifications.single()
@@ -146,6 +140,26 @@ class SystemReminderNoticesTest {
     }
 
     @Test
+    fun sad_a_reminders_channel_switched_off_in_the_system_settings_lets_no_reminder_show() {
+        assertTrue("no reminder has made the channel yet", SystemReminderNotices.channelOn(application))
+        notices.createChannel()
+        assertTrue(notices.permitted())
+
+        // What the system settings do when the user switches "Session reminders" off.
+        val channel = SystemReminderNotices.CHANNEL
+        manager.createNotificationChannel(NotificationChannel(channel, "Off", NotificationManager.IMPORTANCE_NONE))
+
+        assertEquals(
+            "the premise",
+            NotificationManager.IMPORTANCE_NONE,
+            manager.getNotificationChannel(channel).importance,
+        )
+        assertFalse(SystemReminderNotices.channelOn(application))
+        assertFalse(notices.permitted())
+        assertTrue("the app's other notifications are another matter", mayPost(application))
+    }
+
+    @Test
     fun happy_a_shown_reminder_is_known_by_its_date_and_what_it_says() {
         assertNull(notices.shownDate())
         val lift = reminder()
@@ -160,6 +174,30 @@ class SystemReminderNoticesTest {
         notices.cancel()
         assertNull(notices.shownDate())
         assertFalse(notices.shows(lift))
+    }
+
+    @Test
+    fun corner_a_shown_reminder_is_still_known_after_the_24_hour_switch() {
+        val lift = reminder()
+        notices.show(lift)
+
+        Settings.System.putString(application.contentResolver, Settings.System.TIME_12_24, "24")
+
+        assertTrue("the same session in the other format", notices.shows(lift))
+        assertFalse("still not another session", notices.shows(reminder(start = "19:00")))
+    }
+
+    @Test
+    fun corner_a_shown_reminder_is_still_known_after_a_change_of_language() {
+        val lift = reminder()
+        notices.show(lift)
+        val before = only().title()
+
+        RuntimeEnvironment.setQualifiers("+ar")
+
+        assertTrue("the same session in another language", notices.shows(lift))
+        notices.show(lift)
+        assertNotEquals("the premise: the title is written another way there", before, only().title())
     }
 
     @Test

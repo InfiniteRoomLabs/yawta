@@ -34,12 +34,7 @@ class RemindersTest {
     private fun everyDay(
         start: String?,
         lead: Int? = null,
-    ): Plan {
-        var json: JsonElement = PlanFixtures.minimal()
-        if (start != null) json = json.edit("/dayTypes/day/session", session(start))
-        if (lead != null) json = json.edit("/reminderLeadMinutes", num(lead))
-        return PlanFixtures.planOf(PlanFixtures.parse(json))
-    }
+    ): Plan = PlanFixtures.planOf(PlanFixtures.parse(PlanFixtures.everyDay(start, lead = lead)))
 
     /** A plan in which only [weekday] has a session, at [start], with the label "Only"; the other days rest. */
     private fun onlyOn(
@@ -130,7 +125,6 @@ class RemindersTest {
         assertEquals(LocalDate.of(2026, 12, 18), friday!!.date)
         assertEquals("Lift", friday.dayType.label)
         assertEquals(LocalTime.of(18, 0), friday.start)
-        assertEquals(30, friday.lead)
         assertEquals(LocalDateTime.of(2026, 12, 18, 17, 30), friday.at.atZone(berlin).toLocalDateTime())
         assertTrue(friday.dayType.summary.startsWith("Strength circuit, then a 10-minute easy walk."))
         assertEquals(LocalDate.of(2026, 12, 21), weekend!!.date)
@@ -265,6 +259,22 @@ class RemindersTest {
         assertEquals(Instant.parse("2019-11-03T03:30:00Z"), autumn.at)
         val following = Reminders.next(autumnPlan, 60, Clock.fixed(Instant.parse("2019-11-03T04:00:00Z"), havana))!!
         assertEquals(LocalDate.of(2019, 11, 4), following.date)
+    }
+
+    @Test
+    fun corner_a_start_that_a_gap_moves_past_midnight_is_still_found_on_the_day_after() {
+        // On Saturday 2024-03-30 Nuuk went from 23:00 to 00:00: the last hour of that day is skipped.
+        val nuuk = ZoneId.of("America/Nuuk")
+        val gap = LocalDateTime.of(2024, 3, 30, 23, 30)
+        assertTrue("the premise: 23:30 does not exist that day", nuuk.rules.getValidOffsets(gap).isEmpty())
+        val plan = everyDay("23:30")
+        // It starts at 00:30 on Sunday the 31st; ten past midnight is before it.
+        val now = LocalDateTime.of(2024, 3, 31, 0, 10).atZone(nuuk).toInstant()
+
+        val next = Reminders.next(plan, 0, Clock.fixed(now, nuuk))!!
+
+        assertEquals(LocalDate.of(2024, 3, 30), next.date)
+        assertEquals(Duration.ofMinutes(20), Duration.between(now, next.at))
     }
 
     @Test

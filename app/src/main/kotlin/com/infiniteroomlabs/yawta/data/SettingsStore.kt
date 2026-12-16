@@ -4,6 +4,7 @@ import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
 import com.infiniteroomlabs.yawta.domain.progress.Tracking
+import com.infiniteroomlabs.yawta.domain.schedule.ReminderId
 import com.infiniteroomlabs.yawta.domain.schedule.Reminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +16,9 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.time.DateTimeException
+import java.time.LocalDate
+import java.time.LocalTime
 
 /**
  * The user's settings (spec section 6): the sets choice, the timer sound, and the reminder
@@ -25,11 +29,14 @@ import java.io.OutputStream
  *   its default.
  * @property timerSound whether the timer finished alert makes a sound (spec F-13); off by default.
  * @property reminders the session reminder settings (spec F-13, F-15, K-22).
+ * @property lastReminder the session whose reminder was handled last (spec F-15); null from the moment
+ *   reminders are turned on until the scheduler's next step.
  */
 data class Settings(
     val setsChoice: Map<String, Int> = emptyMap(),
     val timerSound: Boolean = false,
     val reminders: ReminderSettings = ReminderSettings(),
+    val lastReminder: ReminderId? = null,
 )
 
 /**
@@ -46,6 +53,10 @@ data class ReminderSettings(
     val leadMinutes: Int? = null,
     val promptShown: Boolean = false,
 )
+
+/** These settings with reminders turned on or off; a change forgets the last reminder. */
+internal fun Settings.withReminders(enabled: Boolean): Settings =
+    if (reminders.enabled == enabled) this else copy(reminders = reminders.copy(enabled = enabled), lastReminder = null)
 
 /** The settings store (spec section 6), behind an interface so the user interface does not see DataStore. */
 interface SettingsStore {
@@ -80,7 +91,8 @@ interface SettingsStore {
     suspend fun current(): Settings
 
     /**
-     * Stores whether session reminders are on (spec F-13, F-15).
+     * Stores whether session reminders are on (spec F-13, F-15). A change forgets the last reminder
+     * in the same write, so that turning them on is known as such.
      *
      * @throws IOException when the store cannot be written; the settings are unchanged.
      */
@@ -100,6 +112,13 @@ interface SettingsStore {
      * @throws IOException when the store cannot be written; the settings are unchanged.
      */
     suspend fun setReminderPromptShown()
+
+    /**
+     * Stores [id] as the session whose reminder was handled last (spec F-15).
+     *
+     * @throws IOException when the store cannot be written; the settings are unchanged.
+     */
+    suspend fun setLastReminder(id: ReminderId)
 }
 
 /**
@@ -131,7 +150,11 @@ class DataStoreSettingsStore internal constructor(
     override suspend fun current(): Settings = store.data.first()
 
     override suspend fun setReminders(enabled: Boolean) {
-        reminders { it.copy(enabled = enabled) }
+        scope.queued { store.updateData { it.withReminders(enabled) } }
+    }
+
+    override suspend fun setLastReminder(id: ReminderId) {
+        scope.queued { store.updateData { it.copy(lastReminder = id) } }
     }
 
     override suspend fun setReminderLead(minutes: Int) {
@@ -166,7 +189,8 @@ class DataStoreSettingsStore internal constructor(
 /**
  * The settings file (spec section 6): `{ "version": 1, "setsChoice": { "<planId>": <sets> },
  * "timerSound": true, "remindersEnabled": true, "reminderLeadMinutes": 15,
- * "reminderPromptShown": true }`. A choice that is not a whole number from 1 to 10 is dropped. A
+ * "reminderPromptShown": true, "lastReminder": { "date": "2026-12-16", "start": "18:00",
+ * "label": "Lift" } }`. A choice that is not a whole number from 1 to 10 is dropped. A
  * switch (the timer sound, reminders on, the prompt shown) is on only when its member is the JSON
  * literal `true`, and it is written only when it is on; the lead is kept only when it is a whole
  * number that is one of `Reminders.LEADS`, and written only when the user chose one. So a file of an
@@ -178,7 +202,7 @@ internal object SettingsSerializer : Serializer<Settings> {
     override val defaultValue: Settings = Settings()
 
     override suspend fun readFrom(input: InputStream): Settings {
-        val root = StoreFiles.read(input)
+        val root = StoreFiles.read(input, MAX_SETTINGS_BYTES)
         return StoreFiles.decoding {
             val choices = root[SETS_CHOICE]
             if (choices != null && choices !is JsonObject) throw CorruptionException("setsChoice is not an object")
@@ -199,6 +223,7 @@ internal object SettingsSerializer : Serializer<Settings> {
                                 ?.toInt(),
                         promptShown = isTrue(root[REMINDER_PROMPT_SHOWN]),
                     ),
+                lastReminder = reminderId(root[LAST_REMINDER]),
             )
         }
     }
@@ -206,6 +231,20 @@ internal object SettingsSerializer : Serializer<Settings> {
     /** Whether [element] is the JSON literal `true`; anything else, the text "true" included, is not. */
     private fun isTrue(element: JsonElement?): Boolean =
         element is JsonPrimitive && !element.isString && element.content == "true"
+
+    /** The session [element] names, or null when any part of it is not what the app writes. */
+    private fun reminderId(element: JsonElement?): ReminderId? {
+        val parts =
+            LAST_PARTS.map { part ->
+                ((element as? JsonObject)?.get(part) as? JsonPrimitive)?.takeIf { it.isString }
+            }
+        val (date, start, label) = parts.map { it?.content ?: return null }
+        return try {
+            ReminderId(LocalDate.parse(date), LocalTime.parse(start), label)
+        } catch (ignored: DateTimeException) {
+            null
+        }
+    }
 
     override suspend fun writeTo(
         t: Settings,
@@ -220,13 +259,23 @@ internal object SettingsSerializer : Serializer<Settings> {
                 if (reminders.enabled) put(REMINDERS_ENABLED, JsonPrimitive(true))
                 reminders.leadMinutes?.let { put(REMINDER_LEAD, JsonPrimitive(it)) }
                 if (reminders.promptShown) put(REMINDER_PROMPT_SHOWN, JsonPrimitive(true))
+                t.lastReminder?.let { last ->
+                    val parts = listOf("${last.date}", "${last.start}", last.label).map(::JsonPrimitive)
+                    put(LAST_REMINDER, JsonObject(LAST_PARTS.zip(parts).toMap()))
+                }
             }
-        StoreFiles.write(members, output)
+        StoreFiles.write(members, output, MAX_SETTINGS_BYTES)
     }
+
+    // Real use is under 1 KiB; this holds about 1400 sets choices with the longest plan ids. Every
+    // alarm, boot, and clock change reads the file before its broadcast can finish.
+    private const val MAX_SETTINGS_BYTES = 64 * 1024
 
     private const val SETS_CHOICE = "setsChoice"
     private const val TIMER_SOUND = "timerSound"
     private const val REMINDERS_ENABLED = "remindersEnabled"
     private const val REMINDER_LEAD = "reminderLeadMinutes"
     private const val REMINDER_PROMPT_SHOWN = "reminderPromptShown"
+    private const val LAST_REMINDER = "lastReminder"
+    private val LAST_PARTS = listOf("date", "start", "label")
 }

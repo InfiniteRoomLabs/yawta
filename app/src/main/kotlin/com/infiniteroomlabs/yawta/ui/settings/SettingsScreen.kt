@@ -104,9 +104,6 @@ data class ReminderSettingsUi(
  * and the notification permission with the same button), and one line that says About arrives
  * later. Restoring the sample asks first; the question is the import flow's
  * ([ImportUiState.ConfirmRestore]), shown by [ImportDialogs].
- *
- * @param reminders the reminders group; null leaves it out, as the tests of the other groups show
- *   the screen (the app always passes it).
  */
 @Composable
 fun SettingsScreen(
@@ -114,7 +111,7 @@ fun SettingsScreen(
     actions: ImportActions,
     timers: TimerSettings,
     modifier: Modifier = Modifier,
-    reminders: ReminderSettingsUi? = null,
+    reminders: ReminderSettingsUi = ReminderSettingsUi(),
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag(SETTINGS_LIST_TAG),
@@ -130,10 +127,8 @@ fun SettingsScreen(
             )
         }
         item(key = "plan") { PlanSection(state, actions.onPick, actions.onRestoreSample) }
-        if (reminders != null) {
-            item(
-                key = "reminders",
-            ) { RemindersSection(reminders, Reminders.leadMinutes(reminders.chosenLead, state.plan)) }
+        item(key = "reminders") {
+            RemindersSection(reminders, Reminders.leadMinutes(reminders.chosenLead, state.plan))
         }
         item(key = "timers") { TimersSection(timers) }
         item(key = "later") {

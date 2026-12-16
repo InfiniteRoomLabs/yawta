@@ -36,12 +36,13 @@ import java.time.LocalDate
  * JSON object with `"version": 1`, read and written with kotlinx.serialization JSON.
  *
  * A file this version cannot read is corrupt, and [read] throws [CorruptionException], which the
- * store's corruption handler turns into a reset to defaults: a file larger than [MAX_BYTES] or
- * holding more than [MAX_VALUES] values, not UTF-8, nested deeper than a plan file may be or naming
- * a member twice in one object (the plan parser's own pass, `JsonShapeScan`, which keeps the JSON
- * parser from recursing on hostile nesting), not JSON, not an object, or of another version. Inside
- * a readable file each store drops what it cannot use, entry by entry, without a reset: a key that
- * is not an id or a date, a value of the wrong kind, a number written with more than
+ * store's corruption handler turns into a reset to defaults: a file larger than [MAX_BYTES] (or the
+ * store's own smaller limit) or holding more than [MAX_VALUES] values, not UTF-8, nested deeper than
+ * a plan file may be or naming a member twice in one object (the plan parser's own pass,
+ * `JsonShapeScan`, which keeps the JSON parser from recursing on hostile nesting), not JSON, not an
+ * object, or of another version. Inside a readable file each store drops what it cannot use, entry
+ * by entry, without a reset: a key that is not an id or a date, a value of the wrong kind, a number
+ * written with more than
  * [MAX_NUMBER_CHARS] characters (reading a long digit string costs quadratic time, spec section 5).
  * A failure to read the file at all (an I/O error) is not corruption and is not handled here. The
  * store never writes a file it would refuse to read: such a write fails (see [write]).
@@ -116,17 +117,19 @@ internal object StoreFiles {
 
     /**
      * Writes [members] after `"version": 1` as the whole file. A file [read] would refuse (larger
-     * than [MAX_BYTES], or more than [MAX_VALUES] values) is not written: the write fails with
-     * [IOException] before a byte is written, so the stored state, and the screen, stay as they were.
+     * than [maxBytes], which is the limit the store reads with, or with more than [MAX_VALUES]
+     * values) is not written: the write fails with [IOException] before a byte is written, so the
+     * stored state, and the screen, stay as they were.
      */
     fun write(
         members: Map<String, JsonElement>,
         output: OutputStream,
+        maxBytes: Int = MAX_BYTES,
     ) {
         val root = JsonObject(mapOf(VERSION_KEY to JsonPrimitive(VERSION)) + members)
         val text = json.encodeToString(JsonObject.serializer(), root)
         val bytes = text.encodeToByteArray()
-        if (bytes.size > MAX_BYTES || !jsonValuesAtMost(text, MAX_VALUES)) {
+        if (bytes.size > maxBytes || !jsonValuesAtMost(text, MAX_VALUES)) {
             throw IOException("the store file would be larger than this version reads")
         }
         output.write(bytes)

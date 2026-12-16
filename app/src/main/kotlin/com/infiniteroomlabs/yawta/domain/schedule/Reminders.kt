@@ -16,13 +16,12 @@ import java.time.ZonedDateTime
  * One session reminder (spec F-15): the notification due at [at] for the session of [dayType] on
  * [date] at [start].
  *
- * @property at when the reminder is due: [lead] minutes of real time before [startsAt].
+ * @property at when the reminder is due: the lead in real minutes before [startsAt].
  * @property date the session's local date; the reminder may fall on the day before, and still
  *   describes this day.
  * @property dayType the day type that has the session: its label and summary.
  * @property start the session's local start time, as the plan writes it.
- * @property startsAt the session's start on the timeline (see [Reminders.startOf]).
- * @property lead the lead in minutes the reminder was computed with.
+ * @property startsAt the session's start on the timeline (see [Reminders]).
  */
 data class Reminder(
     val at: Instant,
@@ -30,7 +29,24 @@ data class Reminder(
     val dayType: DayType,
     val start: LocalTime,
     val startsAt: Instant,
-    val lead: Int,
+) {
+    /** Which session this reminder is for, whatever the lead. */
+    val id: ReminderId get() = ReminderId(date, start, dayType.label)
+}
+
+/**
+ * Which session a reminder was for: what the app remembers of the last one it handled, so that none
+ * comes twice. It is compared for equality only, never as "up to this date": after a clock that was
+ * set far forward and back, the sessions in between keep their reminders.
+ *
+ * @property date the session's local date.
+ * @property start its local start time.
+ * @property label its day type's label.
+ */
+data class ReminderId(
+    val date: LocalDate,
+    val start: LocalTime,
+    val label: String,
 )
 
 /**
@@ -70,10 +86,9 @@ object Reminders {
     /** How long after its session's start a late reminder is still shown. */
     const val LATE_MINUTES = 15L
 
-    // A reminder is at most an hour before its start, so it falls on the session's date or the day
-    // before, and the week repeats after seven days: these days hold the next and the latest one.
-    private const val DAYS_AHEAD = 8L
-    private const val DAYS_BEHIND = 8L
+    // The week repeats after seven days, and a lead or a daylight saving change moves a reminder by
+    // less than a day either way: the days up to this many from today hold the next and the latest one.
+    private const val DAYS_AROUND = 8L
 
     /** The lead in minutes for the [chosen] one (null when the user chose none) and [plan]. */
     fun leadMinutes(
@@ -94,11 +109,7 @@ object Reminders {
         clock: Clock,
     ): Reminder? {
         val now = clock.instant()
-        val today = now.atZone(clock.zone).toLocalDate()
-        return (0..DAYS_AHEAD)
-            .mapNotNull { on(plan, chosenLead, today.plusDays(it), clock.zone) }
-            .filter { it.at > now }
-            .minByOrNull { it.at }
+        return around(plan, chosenLead, clock).filter { it.at > now }.minByOrNull { it.at }
     }
 
     /**
@@ -111,11 +122,17 @@ object Reminders {
         clock: Clock,
     ): Reminder? {
         val now = clock.instant()
-        val today = now.atZone(clock.zone).toLocalDate()
-        return (-DAYS_BEHIND..1L)
-            .mapNotNull { on(plan, chosenLead, today.plusDays(it), clock.zone) }
-            .filter { it.at <= now }
-            .maxByOrNull { it.at }
+        return around(plan, chosenLead, clock).filter { it.at <= now }.maxByOrNull { it.at }
+    }
+
+    /** The reminders of the sessions on the days around the clock's today. */
+    private fun around(
+        plan: Plan,
+        chosenLead: Int?,
+        clock: Clock,
+    ): List<Reminder> {
+        val today = clock.instant().atZone(clock.zone).toLocalDate()
+        return (-DAYS_AROUND..DAYS_AROUND).mapNotNull { on(plan, chosenLead, today.plusDays(it), clock.zone) }
     }
 
     /** The reminder of the session on [date], or null when that day's day type has no session. */
@@ -130,7 +147,7 @@ object Reminders {
         val start = LocalTime.of(session.start.hour, session.start.minute)
         val startsAt = startOf(date, start, zone)
         val lead = leadMinutes(chosenLead, plan)
-        return Reminder(startsAt.minus(Duration.ofMinutes(lead.toLong())), date, dayType, start, startsAt, lead)
+        return Reminder(startsAt.minus(Duration.ofMinutes(lead.toLong())), date, dayType, start, startsAt)
     }
 
     /** Whether [reminder] is still worth showing [now]: before its session's start plus [LATE_MINUTES]. */
@@ -140,10 +157,20 @@ object Reminders {
     ): Boolean = now < reminder.startsAt.plus(Duration.ofMinutes(LATE_MINUTES))
 
     /**
+     * Whether the session [id] is still further ahead than any lead: no reminder of it can have been
+     * due yet, so one that was handled was handled on a clock (or in a zone) that was since set back.
+     */
+    fun isAhead(
+        id: ReminderId,
+        clock: Clock,
+    ): Boolean =
+        startOf(id.date, id.start, clock.zone).minus(Duration.ofMinutes(MAX_LEAD_MINUTES.toLong())) > clock.instant()
+
+    /**
      * The start of a session at [start] on [date] in [zone]: a time in a daylight saving gap moves
      * later by the gap's length, one in an overlap takes the earlier offset (`ZonedDateTime.of`).
      */
-    fun startOf(
+    private fun startOf(
         date: LocalDate,
         start: LocalTime,
         zone: ZoneId,

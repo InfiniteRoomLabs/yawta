@@ -67,6 +67,7 @@ class PlanStore(
     private val directory = File(filesDir, DIRECTORY)
     private val lock = Any()
     private val mutableRevision = MutableStateFlow(0)
+    private val mutableSetAsides = MutableStateFlow(0)
 
     /** Where the active imported plan lives. */
     val activeFile: File = File(directory, ACTIVE)
@@ -100,6 +101,7 @@ class PlanStore(
 
                 activeFile.exists() -> {
                     setAside()
+                    mutableSetAsides.update { it + 1 }
                     ActivePlan(samplePlan, isSample = true, recovered = true)
                 }
 
@@ -110,15 +112,20 @@ class PlanStore(
         }
 
     /**
-     * The plan [read] would show, without setting a bad file aside; call it off the main thread.
-     * For a reader in the background (the reminders, spec F-15): a file that cannot be read or does
-     * not validate gives the sample, as the screen will show it, but is left where it is, so that
-     * the screen's [read] sets it aside and tells the user once (spec section 6).
+     * A number that grows each time [read] sets a bad file aside, which makes the sample the active
+     * plan. It is not a [revision]: the screen has just read the plan and must not read it again.
      */
-    fun current(): Plan =
+    val setAsides: StateFlow<Int> = mutableSetAsides.asStateFlow()
+
+    /**
+     * The active plan for a reader in the background (the reminders, spec F-15), or null when the
+     * stored file cannot be read or does not validate; call it off the main thread. The file is left
+     * where it is, so that the screen's [read] sets it aside and tells the user once (spec section
+     * 6); until then the user does not know that the sample is the plan, so nothing is said of it.
+     */
+    fun current(): Plan? =
         synchronized(lock) {
-            val result = if (activeFile.exists()) parseStored() else null
-            (result as? PlanParseResult.Valid)?.plan ?: samplePlan
+            if (activeFile.exists()) (parseStored() as? PlanParseResult.Valid)?.plan else samplePlan
         }
 
     /**
@@ -181,7 +188,7 @@ class PlanStore(
         }
     }
 
-    /** The active file read and parsed, or null when that fails in any way; the file is then set aside. */
+    /** The active file read and parsed, or null when that fails in any way; [read] then sets it aside. */
     private fun parseStored(): PlanParseResult? = orNullWhenItFails { readActive()?.let(parseActive) }
 
     /**

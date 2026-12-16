@@ -4,17 +4,11 @@ import com.infiniteroomlabs.yawta.data.ReminderSettings
 import com.infiniteroomlabs.yawta.data.Settings
 import com.infiniteroomlabs.yawta.domain.plan.Plan
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
-import com.infiniteroomlabs.yawta.domain.plan.edit
-import com.infiniteroomlabs.yawta.domain.plan.str
 import com.infiniteroomlabs.yawta.domain.schedule.Reminder
 import com.infiniteroomlabs.yawta.domain.schedule.Reminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,12 +36,7 @@ class ReminderSchedulerTest {
         label: String,
         start: String?,
         summary: String = "Every day.",
-    ): Plan {
-        var json: JsonElement = PlanFixtures.minimal()
-        json = json.edit("/dayTypes/day/label", str(label)).edit("/dayTypes/day/summary", str(summary))
-        if (start != null) json = json.edit("/dayTypes/day/session", buildJsonObject { put("start", start) })
-        return PlanFixtures.planOf(PlanFixtures.parse(json))
-    }
+    ): Plan = PlanFixtures.planOf(PlanFixtures.parse(PlanFixtures.everyDay(start, label, summary)))
 
     private fun CoroutineScope.scheduler() =
         ReminderScheduler({ plan }, settings, alarm, notices, { Clock.fixed(now, zone) }, this)
@@ -103,6 +92,22 @@ class ReminderSchedulerTest {
     }
 
     @Test
+    fun sad_reminders_off_never_read_the_plan() {
+        var reads = 0
+        val counting = { plan.also { reads++ } }
+        val step: suspend CoroutineScope.() -> Unit = {
+            ReminderScheduler(counting, settings, alarm, notices, { Clock.fixed(now, zone) }, this).syncNow()
+        }
+        reminders { it.copy(enabled = false) }
+        runBlocking(block = step)
+        assertEquals("the screen's own read waits for the same lock", 0, reads)
+
+        reminders { it.copy(enabled = true) }
+        runBlocking(block = step)
+        assertEquals(1, reads)
+    }
+
+    @Test
     fun sad_without_the_permission_nothing_is_scheduled_or_shown_and_what_was_goes() {
         alarm.schedule(at("2026-12-16T17:30:00Z"))
         shownFor("2026-12-15")
@@ -130,13 +135,14 @@ class ReminderSchedulerTest {
 
     @Test
     fun corner_a_replaced_plan_removes_a_reminder_that_is_no_longer_true_and_keeps_one_that_still_is() {
+        now = Instant.parse("2026-12-16T17:31:00Z")
         shownFor("2026-12-16")
         plan = everyDay("Walk", "18:00")
 
         withScheduler { syncNow() }
 
         assertNull("the label changed", notices.shown)
-        assertEquals(at("2026-12-16T17:30:00Z"), alarm.at)
+        assertEquals(at("2026-12-17T17:30:00Z"), alarm.at)
 
         // The same plan imported again: the reminder that shows is still true and stays.
         val same = shownFor("2026-12-16")
@@ -202,13 +208,13 @@ class ReminderSchedulerTest {
 
         assertEquals("the same reminder still shows: no duplicate", 1, notices.posted.size)
         assertEquals(at("2026-12-17T17:30:00Z"), alarm.at)
-        // Had the user removed it, it shows once more, and only once.
+        // Had the user removed it, it does not come back either.
         notices.cancel()
         now = Instant.parse("2026-12-16T17:01:00Z")
         withScheduler { sync() }
         now = Instant.parse("2026-12-16T17:30:00Z")
         withScheduler { repeat(THOUSAND) { onAlarm() } }
-        assertEquals(2, notices.posted.size)
+        assertEquals(1, notices.posted.size)
     }
 
     @Test
@@ -244,24 +250,29 @@ class ReminderSchedulerTest {
     }
 
     @Test
-    fun sad_a_settings_file_that_cannot_be_read_changes_nothing() {
+    fun sad_a_settings_file_that_cannot_be_read_changes_nothing_and_stops_the_reminders_until_the_next_trigger() {
         alarm.schedule(at("2026-12-16T17:30:00Z"))
         val left = shownFor("2026-12-15")
+        // On since an earlier session, whose reminder was the last one handled.
+        settings.stored.value = settings.stored.value.copy(lastReminder = left.id)
         settings.unreadable = true
+        now = Instant.parse("2026-12-16T17:29:00Z")
+
+        withScheduler { syncNow() }
+        assertEquals("not taken for off: the alarm stays", at("2026-12-16T17:30:00Z"), alarm.at)
+
         now = Instant.parse("2026-12-16T17:30:00Z")
+        alarm.goOff()
+        withScheduler { onAlarm() }
 
-        withScheduler {
-            syncNow()
-            onAlarm()
-        }
-
-        assertEquals(at("2026-12-16T17:30:00Z"), alarm.at)
+        assertNull("the alarm that went off is gone, and no step set the next one", alarm.at)
         assertEquals(left, notices.shown)
         assertTrue(notices.posted.isEmpty())
-        // Once it reads again, the same triggers work.
+        // Once it reads again, the next trigger (here the app's start) shows the reminder and sets the next.
         settings.unreadable = false
-        withScheduler { onAlarm() }
+        withScheduler { sync() }
         assertEquals(1, notices.posted.size)
+        assertEquals(at("2026-12-17T17:30:00Z"), alarm.at)
     }
 
     @Test
@@ -294,7 +305,6 @@ class ReminderSchedulerTest {
 
         // 12:00Z is 21:00 in Tokyo: today's 17:30 there has passed, tomorrow's is 08:30Z.
         assertEquals(at("2026-12-17T08:30:00Z"), alarm.at)
-        assertNotNull(alarm.at)
     }
 
     private companion object {

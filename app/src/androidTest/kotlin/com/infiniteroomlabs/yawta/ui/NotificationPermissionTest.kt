@@ -25,6 +25,7 @@ import com.infiniteroomlabs.yawta.e2e.TrackingFiles
 import com.infiniteroomlabs.yawta.ui.plan.PLAN_LIST_TAG
 import com.infiniteroomlabs.yawta.ui.settings.SETTINGS_LIST_TAG
 import com.infiniteroomlabs.yawta.ui.timer.TIMER_BAR_TAG
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -41,7 +42,7 @@ import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
@@ -98,6 +99,18 @@ class NotificationPermissionTest {
     ) = compose.waitUntil(TIMEOUT_MS) {
         compose.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
     }
+
+    /** Waits until the store holds that reminders are on, and the alarm was set from it. */
+    private fun awaitRemindersOn() =
+        runBlocking {
+            withTimeout(TIMEOUT_MS) {
+                val container =
+                    (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as YawtaApplication)
+                        .container
+                container.settingsStore.settings.first { it.reminders.enabled }
+                container.reminders.syncNow()
+            }
+        }
 
     @Test
     fun edge_a_with_notifications_denied_a_timer_still_runs_in_the_app_settings_says_so_and_nothing_is_posted() {
@@ -164,13 +177,10 @@ class NotificationPermissionTest {
     @Test
     fun happy_c_a_reminder_for_a_session_minutes_ahead_appears_and_its_tap_opens_the_app_on_today() {
         TimerSetup.grantNotifications()
-        // Sessions every day at a start whose reminder (15 minutes ahead) is one to two minutes away.
-        val start =
-            LocalTime
-                .now()
-                .plusMinutes(LEAD_MINUTES)
-                .plusSeconds(LEAD_SLACK_S)
-                .truncatedTo(ChronoUnit.MINUTES)
+        // Sessions every day at a start whose reminder is due 90 to 150 seconds from now: the start is a
+        // whole minute, so the slack and up to a minute more.
+        val due = LocalDateTime.now().plusSeconds(LEAD_SLACK_S + MINUTE_S).truncatedTo(ChronoUnit.MINUTES)
+        val start = due.plusMinutes(LEAD_MINUTES).toLocalTime()
         TestPlanFiles.shareReminderPlan(start.format(DateTimeFormatter.ofPattern("HH:mm")))
         compose.waitUntil(
             TIMEOUT_MS,
@@ -183,6 +193,9 @@ class NotificationPermissionTest {
         compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(turnOn and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(turnOn).performClick()
         waitForText(REMINDER_PLAN)
+        // The alarm is set before the reminder is due; later than that the next one is tomorrow's.
+        awaitRemindersOn()
+        assertTrue("the steps before this took too long: the reminder was due at $due", LocalDateTime.now() < due)
         // Away from today and from the Plan screen, so the tap has something to bring back.
         val other = if (LocalDate.now().dayOfWeek == DayOfWeek.MONDAY) "Tuesday" else "Monday"
         compose.onNode(hasContentDescription(other, substring = true)).performClick()
@@ -207,8 +220,11 @@ class NotificationPermissionTest {
         const val TIMEOUT_MS = 30_000L
         const val QUESTION_WAIT_MS = 3_000L
         const val REMINDER_PLAN = "E2E Reminder Plan"
-        const val LEAD_MINUTES = 16L
-        const val LEAD_SLACK_S = 30L
+
+        // The plan's own lead, reminderLeadMinutes in reminders.plan.json.
+        const val LEAD_MINUTES = 15L
+        const val LEAD_SLACK_S = 90L
+        const val MINUTE_S = 60L
         const val REMINDER_WAIT_MS = 240_000L
     }
 }

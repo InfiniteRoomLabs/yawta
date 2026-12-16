@@ -3,7 +3,6 @@ package com.infiniteroomlabs.yawta.alerts
 import android.app.AlarmManager
 import android.content.Context
 import android.os.Build
-import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.core.content.ContextCompat
 
 /** The alarm of the next session reminder (spec F-15, section 7); there is only ever one. */
@@ -34,20 +33,10 @@ class SystemReminderAlarm(
     private val alarms: AlarmManager? = ContextCompat.getSystemService(context, AlarmManager::class.java)
 
     override fun schedule(atEpochMs: Long) {
-        val manager = alarms ?: return
-        val operation = ReminderIntents.alarm(context)
-        if (!exactAlarmsNeedPermission() || manager.canScheduleExactAlarms()) {
-            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atEpochMs, operation)
-        } else {
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atEpochMs, operation)
-        }
+        alarms?.setWhileIdle(AlarmManager.RTC_WAKEUP, atEpochMs, ReminderIntents.alarm(context), sdk)
     }
 
     override fun cancel() {
         alarms?.cancel(ReminderIntents.alarm(context))
     }
-
-    // Below API 31 every app may set exact alarms, and `canScheduleExactAlarms` does not exist.
-    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
-    private fun exactAlarmsNeedPermission(): Boolean = sdk >= Build.VERSION_CODES.S
 }

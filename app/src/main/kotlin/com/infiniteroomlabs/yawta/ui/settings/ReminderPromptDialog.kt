@@ -1,15 +1,12 @@
 package com.infiniteroomlabs.yawta.ui.settings
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infiniteroomlabs.yawta.R
-import com.infiniteroomlabs.yawta.alerts.NotificationPermission
+import com.infiniteroomlabs.yawta.alerts.NotificationAccess
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -27,26 +24,12 @@ fun ReminderPromptDialog(
     onAnswer: (Boolean) -> Unit,
 ) {
     if (!asking) return
-    val armed = armedAfterAMoment(PROMPT_KEY)
-    AlertDialog(
-        onDismissRequest = { onAnswer(false) },
-        title = { Text(stringResource(R.string.reminder_prompt_title)) },
-        text = {
-            Column {
-                IgnoreObscuredTouches()
-                Text(stringResource(R.string.reminder_prompt_text))
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onAnswer(true) }, enabled = armed) {
-                Text(stringResource(R.string.reminder_prompt_yes))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = { onAnswer(false) },
-            ) { Text(stringResource(R.string.reminder_prompt_no)) }
-        },
+    GuardedQuestion(
+        key = PROMPT_KEY,
+        title = R.string.reminder_prompt_title,
+        yes = Answer(R.string.reminder_prompt_yes) { onAnswer(true) },
+        no = Answer(R.string.reminder_prompt_no) { onAnswer(false) },
+        text = { Text(stringResource(R.string.reminder_prompt_text)) },
     )
 }
 
@@ -61,28 +44,36 @@ private const val PROMPT_KEY = "reminder-prompt"
  * @property onAnswer the answer to the question: true to turn reminders on.
  * @property todayRequests how many times a tap on a reminder asked for today (spec F-15); each new
  *   count brings the Plan screen back, on today.
+ * @property notAllowed whether to say that the reminders just turned on on the question will not
+ *   show, since notifications are not allowed; [onNotAllowedTold] once it was said.
+ * @property onNotAllowedTold the user was told.
  */
 class RemindersUi(
     val settings: ReminderSettingsUi = ReminderSettingsUi(),
     val asking: Boolean = false,
     val onAnswer: (Boolean) -> Unit = {},
     val todayRequests: Int = 0,
+    val notAllowed: Boolean = false,
+    val onNotAllowedTold: () -> Unit = {},
 )
 
 /**
- * The reminders' part of the shell from the process's [choices], the notification [permission] and
- * its button ([onPermission]), and the count of taps on a reminder ([todayRequests]).
+ * The reminders' part of the shell from the process's [choices], what [access] says about the
+ * notification permission for the reminders and its button ([onPermission]), and the count of taps
+ * on a reminder ([todayRequests]).
  */
 @Composable
 fun remindersUi(
     choices: ReminderChoices,
-    permission: NotificationPermission,
+    access: NotificationAccess,
     todayRequests: StateFlow<Int>,
     onPermission: () -> Unit,
 ): RemindersUi {
     val stored by choices.stored.collectAsStateWithLifecycle()
     val asking by choices.asking.collectAsStateWithLifecycle()
     val today by todayRequests.collectAsStateWithLifecycle()
+    val permission by access.reminderPermission.collectAsStateWithLifecycle()
+    val notAllowed by access.remindersNotAllowed.collectAsStateWithLifecycle()
     val settings =
         ReminderSettingsUi(
             enabled = stored.enabled,
@@ -92,5 +83,5 @@ fun remindersUi(
             onLead = choices::setLead,
             onPermission = onPermission,
         )
-    return RemindersUi(settings, asking, choices::answer, today)
+    return RemindersUi(settings, asking, choices::answer, today, notAllowed, access::notAllowedTold)
 }

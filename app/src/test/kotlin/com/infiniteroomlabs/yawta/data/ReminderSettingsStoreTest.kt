@@ -1,6 +1,7 @@
 package com.infiniteroomlabs.yawta.data
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.infiniteroomlabs.yawta.domain.schedule.ReminderId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -19,6 +20,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
+import java.time.LocalTime
 
 /**
  * The reminder settings in the settings store (spec section 6, F-13, K-22): members of the existing
@@ -153,6 +156,47 @@ class ReminderSettingsStoreTest {
     }
 
     @Test
+    fun raging_a_settings_file_over_64_kib_is_reset_and_one_at_the_limit_is_read() {
+        val head = """{"version":1,"remindersEnabled":true,"x":""""
+        val limit = 64 * 1024
+        plant(head + "a".repeat(limit - head.length - 2) + "\"}")
+        assertEquals(limit.toLong(), file.length())
+        assertTrue(store().read().reminders.enabled)
+        assertFalse(resets.pending.value)
+        scopes.end()
+
+        plant(head + "a".repeat(limit + 1 - head.length - 2) + "\"}")
+        assertEquals(limit + 1L, file.length())
+        assertFalse(store().read().reminders.enabled)
+        assertTrue(resets.pending.value)
+    }
+
+    @Test
+    fun raging_a_thousand_choices_with_the_longest_ids_are_kept_and_a_write_past_the_limit_changes_nothing() {
+        fun id(n: Int) = "p" + "$n".padStart(39, '0')
+        val choices = (1..1000).joinToString(",") { """"${id(it)}":10""" }
+        plant("""{"version":1,"setsChoice":{$choices}}""")
+        val store = store()
+        assertEquals(1000, store.read().setsChoice.size)
+
+        var stored = 1000
+        val failure =
+            runCatching {
+                while (stored < 3000) {
+                    await { store.setSetsChoice(id(stored + 1), 10) }
+                    stored++
+                }
+            }.exceptionOrNull()
+
+        assertTrue("$failure", failure is IOException)
+        assertEquals("the settings are as they were", stored, store.read().setsChoice.size)
+        assertTrue("$stored", stored > 1300)
+        scopes.end()
+        assertEquals("the next start reads the file", stored, store().read().setsChoice.size)
+        assertFalse(resets.pending.value)
+    }
+
+    @Test
     fun raging_a_switch_that_is_not_the_literal_true_is_off_and_nothing_is_reset() {
         for (value in listOf("\"true\"", "1", "null", "{}", "[true]", "false", "True")) {
             plant("""{"version":1,"remindersEnabled":$value,"reminderPromptShown":$value,"reminderLeadMinutes":45}""")
@@ -167,6 +211,66 @@ class ReminderSettingsStoreTest {
         }
         plant("""{"version":1,"remindersEnabled":true,"reminderPromptShown":true}""")
         assertEquals(ReminderSettings(enabled = true, promptShown = true), store().read().reminders)
+    }
+
+    @Test
+    fun happy_the_last_reminder_is_kept_in_the_same_file_and_turning_reminders_on_forgets_it() {
+        val first = store()
+        val last = ReminderId(LocalDate.of(2026, 12, 16), LocalTime.of(18, 0), "Lift \"A\"")
+        await { first.setReminders(true) }
+        await { first.setLastReminder(last) }
+        await { first.setReminders(true) }
+        scopes.end()
+
+        assertEquals(
+            """{"version":1,"setsChoice":{},"remindersEnabled":true,""" +
+                """"lastReminder":{"date":"2026-12-16","start":"18:00","label":"Lift \"A\""}}""",
+            file.readText(),
+        )
+        val second = store()
+        assertEquals("on already: nothing changed", last, second.read().lastReminder)
+        await { second.setReminders(false) }
+        assertNull(second.read().lastReminder)
+    }
+
+    @Test
+    fun raging_a_hostile_last_reminder_is_dropped_alone_and_nothing_is_reset() {
+        val hostile =
+            listOf(
+                "null",
+                "true",
+                "[]",
+                "{}",
+                """{"date":"2026-12-16","start":"18:00"}""",
+                """{"date":"2026-02-30","start":"18:00","label":"Lift"}""",
+                """{"date":"2026-12-16","start":"25:00","label":"Lift"}""",
+                """{"date":20261216,"start":"18:00","label":"Lift"}""",
+                """{"date":"2026-12-16","start":"18:00","label":{"a":1}}""",
+            )
+        for (value in hostile) {
+            plant("""{"version":1,"remindersEnabled":true,"lastReminder":$value}""")
+            val read = store().read()
+
+            assertNull(value, read.lastReminder)
+            assertTrue(value, read.reminders.enabled)
+            assertFalse(value, resets.pending.value)
+            scopes.end()
+        }
+    }
+
+    @Test
+    fun corner_a_reset_in_a_process_nobody_saw_is_told_by_the_next_one_and_only_once() {
+        val marker = File(folder.root, "datastore/reset")
+        plant("{")
+        val background = StoreResets(marker)
+        await { DataStoreSettingsStore.create(file, scopes.newScope(), background).current() }
+        assertTrue(background.pending.value)
+
+        val next = StoreResets(marker)
+        assertTrue("the process that did the reset is gone", next.pending.value)
+        next.shown()
+
+        assertFalse(StoreResets(marker).pending.value)
     }
 
     @Test

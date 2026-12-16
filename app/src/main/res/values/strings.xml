@@ -153,6 +153,8 @@
     <string name="reminder_prompt_text">This plan has session times. The app can show a notification before each session starts. You can change this and the time before the session in Settings.</string>
     <string name="reminder_prompt_yes">Turn on</string>
     <string name="reminder_prompt_no">Not now</string>
+    <!-- After Turn on on that question, when notifications are not allowed (a snackbar). -->
+    <string name="reminders_not_allowed">Reminders are on, but notifications are not allowed, so none is shown. You can allow them in Settings.</string>
     <!-- Settings, timers section (spec F-13). -->
     <string name="settings_timers_heading">Timers</string>
     <string name="settings_timer_sound">Alert sound</string>
@@ -186,6 +188,7 @@
     </plurals>
     <string name="import_confirm_from_share">This file was shared to this app by another app.</string>
     <string name="import_confirm_replaces">It replaces the current plan.</string>
+    <string name="import_confirm_reminders">Session reminders are on and will follow this plan.</string>
     <string name="import_confirm_action">Import</string>
     <!-- %1$s: the plan's name. -->
     <string name="import_done">Imported %1$s</string>

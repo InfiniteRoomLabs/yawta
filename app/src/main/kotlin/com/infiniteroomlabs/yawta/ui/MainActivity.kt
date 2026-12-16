@@ -3,7 +3,6 @@ package com.infiniteroomlabs.yawta.ui
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,12 +15,13 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infiniteroomlabs.yawta.AppContainer
 import com.infiniteroomlabs.yawta.YawtaApplication
 import com.infiniteroomlabs.yawta.alerts.NotificationPermission
 import com.infiniteroomlabs.yawta.alerts.ReminderIntents
+import com.infiniteroomlabs.yawta.alerts.SystemReminderNotices
+import com.infiniteroomlabs.yawta.alerts.notificationsGranted
 import com.infiniteroomlabs.yawta.ui.plan.PlanActions
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.plan.PlanViewModel
@@ -59,7 +59,10 @@ class MainActivity : ComponentActivity() {
 
     // The system's question about notifications (spec section 7); the answer is read back on start.
     private val askNotifications =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { updateNotificationState() }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            updateNotificationState()
+            container.notificationAccess.answered()
+        }
 
     // The system document picker; a null result is a cancelled pick, which imports nothing.
     private val pickPlan =
@@ -109,18 +112,25 @@ class MainActivity : ComponentActivity() {
             val sound by viewModel.timerSound.collectAsStateWithLifecycle()
             val permission by container.notificationAccess.permission.collectAsStateWithLifecycle()
             val question by container.notificationAccess.pendingQuestion.collectAsStateWithLifecycle()
-            // Spec section 7: asked in context, when the first timer of the session starts.
+            // Spec section 7: asked in context, at the first timer or when reminders are turned on.
             LaunchedEffect(question) {
                 if (question && container.notificationAccess.claimQuestion()) askForNotifications()
             }
+            val access = container.notificationAccess
             val timersUi =
                 TimersUi(
                     status = timers.status,
                     now = container.elapsedTime,
                     onStop = timers::stop,
-                    settings = TimerSettings(sound, viewModel::setTimerSound, permission, ::notificationButton),
+                    settings =
+                        TimerSettings(sound, viewModel::setTimerSound, permission) {
+                            notificationButton(access.permission.value)
+                        },
                 )
-            val reminders = remindersUi(container.reminderChoices, permission, todayRequests, ::notificationButton)
+            val reminders =
+                remindersUi(container.reminderChoices, access, todayRequests) {
+                    notificationButton(access.reminderPermission.value)
+                }
             YawtaTheme {
                 YawtaApp(state, planActions, ImportUi(imports, actions, reminders), log, timersUi)
             }
@@ -141,15 +151,12 @@ class MainActivity : ComponentActivity() {
      */
     private fun updateNotificationState() {
         val newer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        val granted =
-            !newer ||
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
         val rationale = newer && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
         container.notificationAccess.update(
             enabled = NotificationManagerCompat.from(this).areNotificationsEnabled(),
-            granted = granted,
+            granted = notificationsGranted(this),
             rationale = rationale,
+            reminderChannel = SystemReminderNotices.channelOn(this),
         )
         container.reminders.sync()
     }
@@ -162,9 +169,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Settings' button (spec F-13): the system's question while it can still show, else the system settings. */
-    private fun notificationButton() {
-        when (container.notificationAccess.permission.value) {
+    /**
+     * A button of Settings (spec F-13), for the [state] its section shows: the system's question while
+     * it can still show, else the system settings.
+     */
+    private fun notificationButton(state: NotificationPermission) {
+        when (state) {
             NotificationPermission.ALLOWED -> {}
 
             NotificationPermission.ASK -> {

@@ -31,13 +31,14 @@ import java.io.IOException
  *
  * @param settings the settings store.
  * @param scope the main-thread scope the work runs in, for the life of the process.
- * @param onTurnedOn called once the user turned reminders on: the notification permission's
- *   in-context question (spec section 7).
+ * @param onTurnedOn called once the user turned reminders on, with whether that was on the one-time
+ *   question: the notification permission's in-context question (spec section 7), and on the
+ *   question a word when reminders cannot show.
  */
 class ReminderChoices(
     private val settings: SettingsStore,
     private val scope: CoroutineScope,
-    private val onTurnedOn: () -> Unit = {},
+    private val onTurnedOn: (onQuestion: Boolean) -> Unit = {},
 ) {
     private val mutex = Mutex()
     private val shown = MutableStateFlow(false)
@@ -49,19 +50,28 @@ class ReminderChoices(
     val stored: StateFlow<ReminderSettings> =
         settings.settings.map { it.reminders }.stateIn(scope, SharingStarted.Eagerly, ReminderSettings())
 
-    /** [plan] was imported: asks, unless the plan has no session or the question was asked before. */
+    /**
+     * [plan] was imported: asks, unless the plan has no session (a question still open about the plan
+     * before it then goes), reminders are on already, or the question was asked before. The first
+     * import of a plan with a session uses the question up, also when reminders are on.
+     */
     fun imported(plan: Plan) {
-        if (!Reminders.hasSession(plan)) return
         scope.launch {
             mutex.withLock {
-                val ask =
-                    try {
-                        !settings.current().reminders.promptShown && markShown()
-                    } catch (ignored: IOException) {
-                        false
-                    }
-                if (ask) shown.value = true
+                if (Reminders.hasSession(plan)) ask() else shown.value = false
             }
+        }
+    }
+
+    private suspend fun ask() {
+        try {
+            val reminders = settings.current().reminders
+            if (!reminders.promptShown) {
+                settings.setReminderPromptShown()
+                shown.value = !reminders.enabled
+            }
+        } catch (ignored: IOException) {
+            // Not known or not stored: it asks nothing.
         }
     }
 
@@ -69,7 +79,7 @@ class ReminderChoices(
     fun answer(turnOn: Boolean) {
         if (!shown.value) return
         shown.value = false
-        if (turnOn) setEnabled(true)
+        if (turnOn) enable(true, onQuestion = true)
     }
 
     /**
@@ -77,31 +87,30 @@ class ReminderChoices(
      * once, on the caller's thread, as the user's tap does, not after the write.
      */
     fun setEnabled(on: Boolean) {
-        if (on) onTurnedOn()
-        scope.launch {
-            try {
-                settings.setReminders(on)
-            } catch (ignored: IOException) {
-                // Not stored: the switch still shows what is stored.
-            }
-        }
+        enable(on, onQuestion = false)
+    }
+
+    private fun enable(
+        on: Boolean,
+        onQuestion: Boolean,
+    ) {
+        if (on) onTurnedOn(onQuestion)
+        store { settings.setReminders(on) }
     }
 
     /** The Settings choice of the time before the session; a lead not in `Reminders.LEADS` is not stored. */
     fun setLead(minutes: Int) {
-        if (minutes !in Reminders.LEADS) return
-        scope.launch {
-            try {
-                settings.setReminderLead(minutes)
-            } catch (ignored: IOException) {
-                // Not stored: the choice still shows what is stored.
-            }
-        }
+        if (minutes in Reminders.LEADS) store { settings.setReminderLead(minutes) }
     }
 
-    /** Stores that the question was asked; true once it is stored. */
-    private suspend fun markShown(): Boolean {
-        settings.setReminderPromptShown()
-        return true
+    /** Runs [write]; one that fails stores nothing, and Settings still shows what is stored. */
+    private fun store(write: suspend () -> Unit) {
+        scope.launch {
+            try {
+                write()
+            } catch (ignored: IOException) {
+                // Nothing changed.
+            }
+        }
     }
 }

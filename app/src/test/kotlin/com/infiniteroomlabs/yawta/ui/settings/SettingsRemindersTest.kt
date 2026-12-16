@@ -1,9 +1,5 @@
 package com.infiniteroomlabs.yawta.ui.settings
 
-import android.os.SystemClock
-import android.view.InputDevice
-import android.view.MotionEvent
-import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,8 +16,6 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -35,6 +29,7 @@ import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.ui.ComponentActivityRegistration
 import com.infiniteroomlabs.yawta.ui.FontScale
 import com.infiniteroomlabs.yawta.ui.assertNoTextOverflows
+import com.infiniteroomlabs.yawta.ui.coveredThenUncoveredTap
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 import com.infiniteroomlabs.yawta.ui.timer.TimerSettings
@@ -59,7 +54,7 @@ class SettingsRemindersTest {
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(ComponentActivityRegistration()).around(compose)
 
-    private val ready =
+    private var ready =
         PlanUiState.Ready.of(
             PlanFixtures.samplePlan,
             isSample = true,
@@ -122,9 +117,24 @@ class SettingsRemindersTest {
 
     @Test
     fun edge_a_chosen_lead_is_selected_and_a_stored_lead_outside_the_list_shows_the_plans() {
-        show(reminders(chosenLead = 0))
+        // The plan's lead is 45, so neither 30 nor the sample's own can stand in for it.
+        ready = PlanUiState.Ready.of(PlanFixtures.samplePlan.copy(reminderLeadMinutes = 45), true, ready.today)
+        var chosen by mutableStateOf<Int?>(0)
+        compose.setContent {
+            YawtaTheme(darkTheme = false) {
+                SettingsScreen(ready, ImportActions(), TimerSettings(), reminders = reminders(chosenLead = chosen))
+            }
+        }
+        compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText("Reminders"))
         lead("0 minutes").performScrollTo().assertIsSelected()
-        lead("30 minutes").performScrollTo().assertIsNotSelected()
+        lead("45 minutes").performScrollTo().assertIsNotSelected()
+
+        for (none in listOf(20, null)) {
+            chosen = none
+            compose.waitForIdle()
+            lead("45 minutes").performScrollTo().assertIsSelected()
+            lead("0 minutes").performScrollTo().assertIsNotSelected()
+        }
     }
 
     @Test
@@ -198,21 +208,9 @@ class SettingsRemindersTest {
     @Test
     fun raging_the_question_does_not_take_a_tap_another_window_covers() {
         compose.setContent { YawtaTheme(darkTheme = false) { ReminderPromptDialog(true) { calls += "answer $it" } } }
-        val node = hasText("Turn on") and hasClickAction()
-        compose.waitUntil(ARMED_WAIT_MS) { compose.onAllNodes(node and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        val window = (compose.onNode(isDialog()).fetchSemanticsNode().root as View).rootView
-        val center =
-            compose
-                .onNode(node)
-                .fetchSemanticsNode()
-                .boundsInWindow.center
 
-        tap(window, center.x, center.y, MotionEvent.FLAG_WINDOW_IS_OBSCURED)
-        compose.waitForIdle()
-        assertEquals("a covered tap answers nothing", emptyList<String>(), calls)
+        compose.coveredThenUncoveredTap("Turn on") { assertEquals(emptyList<String>(), calls) }
 
-        tap(window, center.x, center.y, flags = 0)
-        compose.waitForIdle()
         assertEquals(listOf("answer true"), calls)
     }
 
@@ -237,51 +235,5 @@ class SettingsRemindersTest {
             compose.onNodeWithText("Turn on session reminders?").assertIsDisplayed()
             compose.assertNoTextOverflows()
         }
-    }
-
-    /** A finger down and up at ([x], [y]) of [window], with the motion event [flags] the system sets. */
-    private fun tap(
-        window: View,
-        x: Float,
-        y: Float,
-        flags: Int,
-    ) {
-        val down = SystemClock.uptimeMillis()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val properties = arrayOf(MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_FINGER })
-            val coords =
-                arrayOf(
-                    MotionEvent.PointerCoords().apply {
-                        this.x = x
-                        this.y = y
-                        pressure = 1f
-                        size = 1f
-                    },
-                )
-            val event =
-                MotionEvent.obtain(
-                    down,
-                    down + if (action == MotionEvent.ACTION_UP) TAP_MS else 0L,
-                    action,
-                    1,
-                    properties,
-                    coords,
-                    0,
-                    0,
-                    1f,
-                    1f,
-                    0,
-                    0,
-                    InputDevice.SOURCE_TOUCHSCREEN,
-                    flags,
-                )
-            compose.runOnIdle { window.dispatchTouchEvent(event) }
-            event.recycle()
-        }
-    }
-
-    private companion object {
-        const val ARMED_WAIT_MS = 5_000L
-        const val TAP_MS = 50L
     }
 }

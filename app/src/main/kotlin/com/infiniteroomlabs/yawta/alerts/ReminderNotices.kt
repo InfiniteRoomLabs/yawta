@@ -1,16 +1,12 @@
 package com.infiniteroomlabs.yawta.alerts
 
-import android.Manifest
 import android.app.Notification
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.plan.isolate
 import com.infiniteroomlabs.yawta.domain.schedule.Reminder
@@ -20,7 +16,10 @@ import java.time.LocalDate
 
 /** The session reminder's notification (spec F-15, section 7): one at a time, which each post replaces. */
 interface ReminderNotices {
-    /** Whether the app may post: the notification permission (API 33 and later) and its notifications on. */
+    /**
+     * Whether a reminder can show: the notification permission (API 33 and later), the app's
+     * notifications on, and the reminders' own channel not switched off in the system settings.
+     */
     fun permitted(): Boolean
 
     /** Shows [reminder], replacing a reminder that shows; nothing when the app may not post. */
@@ -29,7 +28,7 @@ interface ReminderNotices {
     /** The date of the session the reminder that shows describes, or null when none shows. */
     fun shownDate(): LocalDate?
 
-    /** Whether the reminder that shows says exactly what [reminder] would say, for the same date. */
+    /** Whether the reminder that shows describes [reminder]'s session: the same date, label, start, and summary. */
     fun shows(reminder: Reminder): Boolean
 
     /** Removes the reminder, if one shows. */
@@ -45,8 +44,10 @@ interface ReminderNotices {
  * content shows the app's own words, and the system may not turn a link or a number in the plan's
  * text into a button. A tap opens the app on today ([ReminderIntents.openToday]).
  *
- * The notification keeps the session's date as an extra, so the scheduler can tell what it describes
- * and remove it once it is no longer true of the current plan.
+ * The notification keeps what it describes as extras (the session's date, label, start, and summary as
+ * the plan has them), so the scheduler can remove it once it is no longer true of the current plan. The
+ * title is not compared: it is written another way after a change of the 12 or 24 hour format or of
+ * the language, and the reminder is as true as before.
  *
  * @param context the application context.
  */
@@ -55,41 +56,22 @@ class SystemReminderNotices(
 ) : ReminderNotices {
     private val manager = NotificationManagerCompat.from(context)
 
-    override fun permitted(): Boolean {
-        val granted =
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
-        return granted && manager.areNotificationsEnabled()
-    }
+    override fun permitted(): Boolean = mayPost(context) && channelOn(context)
 
     override fun show(reminder: Reminder) {
-        // The same check as [permitted], next to the post, where Lint looks for it.
-        val granted =
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
-        if (!granted || !manager.areNotificationsEnabled()) return
-        createChannel()
         val summary = reminder.dayType.summary
         val notification =
-            NotificationCompat
-                .Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_notification_reminder)
+            planNotice(context, CHANNEL, R.drawable.ic_notification_reminder, ReminderIntents.openToday(context))
                 .setContentTitle(titleOf(reminder))
                 .setContentText(summary)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(publicVersion())
-                .setContentIntent(ReminderIntents.openToday(context))
                 .setAutoCancel(true)
-                // The label and the summary are plan content: no button made from a link or a number.
-                .setAllowSystemGeneratedContextualActions(false)
-                .addExtras(Bundle().apply { putString(EXTRA_DATE, reminder.date.toString()) })
+                .addExtras(described(reminder))
                 .build()
-        manager.notify(NOTIFICATION_ID, notification)
+        postWhenPermitted(context, NOTIFICATION_ID, notification, ::createChannel)
     }
 
     override fun shownDate(): LocalDate? =
@@ -102,11 +84,19 @@ class SystemReminderNotices(
         }
 
     override fun shows(reminder: Reminder): Boolean {
-        val extras = shown()?.extras ?: return false
-        return extras.getString(EXTRA_DATE) == reminder.date.toString() &&
-            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == titleOf(reminder) &&
-            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() == reminder.dayType.summary
+        val shown = shown()?.extras ?: return false
+        val wanted = described(reminder)
+        return DESCRIBED.all { shown.getString(it) == wanted.getString(it) }
     }
+
+    /** The session [reminder] describes, as the plan writes it. */
+    private fun described(reminder: Reminder): Bundle =
+        Bundle().apply {
+            putString(EXTRA_DATE, reminder.date.toString())
+            putString(EXTRA_LABEL, reminder.dayType.label)
+            putString(EXTRA_START, reminder.start.toString())
+            putString(EXTRA_SUMMARY, reminder.dayType.summary)
+        }
 
     override fun cancel() {
         manager.cancel(NOTIFICATION_ID)
@@ -143,7 +133,7 @@ class SystemReminderNotices(
         )
     }
 
-    /** The channel id, the notification id, and the extra that names the session's date. */
+    /** The channel id and whether it is on, the notification id, and the extras that name the session. */
     companion object {
         /** The session reminders. */
         const val CHANNEL = "session_reminders"
@@ -153,5 +143,18 @@ class SystemReminderNotices(
 
         /** The ISO date of the session the reminder describes. */
         const val EXTRA_DATE = "com.infiniteroomlabs.yawta.extra.REMINDER_DATE"
+
+        private const val EXTRA_LABEL = "com.infiniteroomlabs.yawta.extra.REMINDER_LABEL"
+        private const val EXTRA_START = "com.infiniteroomlabs.yawta.extra.REMINDER_START"
+        private const val EXTRA_SUMMARY = "com.infiniteroomlabs.yawta.extra.REMINDER_SUMMARY"
+        private val DESCRIBED = listOf(EXTRA_DATE, EXTRA_LABEL, EXTRA_START, EXTRA_SUMMARY)
+
+        /**
+         * Whether the user left the reminders' channel on: a channel switched off in the system
+         * settings shows nothing. True while no reminder has made the channel yet.
+         */
+        fun channelOn(context: Context): Boolean =
+            NotificationManagerCompat.from(context).getNotificationChannelCompat(CHANNEL)?.importance !=
+                NotificationManagerCompat.IMPORTANCE_NONE
     }
 }

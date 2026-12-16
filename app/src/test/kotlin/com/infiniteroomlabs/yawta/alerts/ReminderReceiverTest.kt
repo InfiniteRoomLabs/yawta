@@ -9,17 +9,17 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.YawtaApplication
+import com.infiniteroomlabs.yawta.data.StoreResets
 import com.infiniteroomlabs.yawta.data.candidateOf
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
-import com.infiniteroomlabs.yawta.domain.plan.edit
-import com.infiniteroomlabs.yawta.domain.plan.str
+import com.infiniteroomlabs.yawta.domain.schedule.ReminderId
 import com.infiniteroomlabs.yawta.domain.schedule.Reminders
 import com.infiniteroomlabs.yawta.domain.timer.TimerStatus
 import com.infiniteroomlabs.yawta.ui.iso
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
+import kotlinx.serialization.json.JsonElement
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -31,6 +31,7 @@ import org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm
 import java.io.File
 import java.time.Clock
 import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -53,6 +54,13 @@ class ReminderReceiverTest {
     fun allowNotifications() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         notifications.setNotificationsEnabled(true)
+    }
+
+    // A step still running after Robolectric has torn the app down fails on it, and that failure
+    // surfaces in a later test (CLAUDE.md Gotchas): the receivers' steps end before the test does.
+    @After
+    fun drain() {
+        runBlocking { withTimeout(TIMEOUT_S * MS) { container.reminders.syncNow() } }
     }
 
     /** Runs the main looper until [done] holds; the reminders' work runs on other threads. */
@@ -85,18 +93,17 @@ class ReminderReceiverTest {
 
     private fun Notification.title(): String? = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
 
-    /** A plan whose every day has a session at [start] with [label], written as the active plan. */
+    /** A plan whose every day has a session at [start] with [label]. */
+    private fun planJson(
+        start: LocalTime,
+        label: String = "Lift",
+    ): JsonElement = PlanFixtures.everyDay(start.format(HH_MM), label)
+
+    /** The bytes of [planJson], as the active plan holds them. */
     private fun planOf(
         start: LocalTime,
         label: String = "Lift",
-    ): ByteArray {
-        val json =
-            PlanFixtures
-                .minimal()
-                .edit("/dayTypes/day/label", str(label))
-                .edit("/dayTypes/day/session", buildJsonObject { put("start", start.format(HH_MM)) })
-        return PlanFixtures.bytesOf(json)
-    }
+    ): ByteArray = PlanFixtures.bytesOf(planJson(start, label))
 
     private fun install(
         start: LocalTime,
@@ -111,6 +118,8 @@ class ReminderReceiverTest {
             withTimeout(TIMEOUT_S * MS) {
                 container.settingsStore.setReminders(true)
                 container.settingsStore.setReminderLead(lead)
+                // On since an earlier session: the state the app is in from its first step on.
+                container.settingsStore.setLastReminder(ReminderId(LocalDate.of(2020, 1, 1), LocalTime.NOON, "Earlier"))
             }
         }
     }
@@ -121,7 +130,7 @@ class ReminderReceiverTest {
 
     /** The epoch milliseconds of the next reminder of the active plan with a 15 minute lead, by the real clock. */
     private fun nextReminderMs(): Long =
-        Reminders.next(container.planStore.current(), LEAD.toInt(), Clock.systemDefaultZone())!!.at.toEpochMilli()
+        Reminders.next(container.planStore.current()!!, LEAD.toInt(), Clock.systemDefaultZone())!!.at.toEpochMilli()
 
     @Test
     fun happy_the_alarm_shows_the_reminder_that_is_due_and_sets_the_next_one() {
@@ -192,30 +201,39 @@ class ReminderReceiverTest {
 
     @Test
     fun corner_an_alarm_and_a_reminder_a_dead_process_left_go_when_reminders_are_off() {
+        // Left by a process that died: this one has not made its scheduler, which would follow the
+        // settings by itself, so only the receiver can bring them in step.
         install(dueStart(), label = "Lift")
-        turnOn()
-        send(alarm())
-        settle { reminderNotification() != null && reminderAlarm() != null }
-        runBlocking { withTimeout(TIMEOUT_S * MS) { container.settingsStore.setReminders(false) } }
+        val clock = Clock.systemDefaultZone()
+        val left = Reminders.on(container.planStore.current()!!, LEAD.toInt(), LocalDate.now(clock), clock.zone)!!
+        SystemReminderNotices(app).show(left)
+        app
+            .getSystemService(AlarmManager::class.java)
+            .set(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + HOUR_MS, ReminderIntents.alarm(app))
+        assertTrue(reminderNotification() != null && reminderAlarm() != null)
 
-        // The settings change itself brings everything in step, and so does the next broadcast.
         send(event(Intent.ACTION_BOOT_COMPLETED))
         settle { reminderNotification() == null && reminderAlarm() == null }
     }
 
     @Test
-    fun raging_boot_with_a_corrupt_plan_file_sets_the_samples_alarm_and_leaves_the_file_for_the_screen() {
+    fun raging_boot_with_a_corrupt_plan_file_removes_the_alarm_and_the_samples_comes_once_the_screen_told_the_user() {
         activePlan.parentFile?.mkdirs()
         activePlan.writeText("{ not a plan")
         turnOn(lead = 30)
+        // The alarm of the plan the file held before.
+        app
+            .getSystemService(AlarmManager::class.java)
+            .set(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + HOUR_MS, ReminderIntents.alarm(app))
 
         send(event(Intent.ACTION_BOOT_COMPLETED))
-        settle { reminderAlarm() != null }
+        settle { reminderAlarm() == null }
 
-        val sample = Reminders.next(PlanFixtures.samplePlan, 30, Clock.systemDefaultZone())!!
-        assertEquals(sample.at.toEpochMilli(), reminderAlarm()!!.triggerAtMs)
         assertTrue("the screen sets it aside and tells the user, not the receiver", activePlan.isFile)
         assertTrue(container.planStore.read().recovered)
+        settle { reminderAlarm() != null }
+        val sample = Reminders.next(PlanFixtures.samplePlan, 30, Clock.systemDefaultZone())!!
+        assertEquals(sample.at.toEpochMilli(), reminderAlarm()!!.triggerAtMs)
     }
 
     @Test
@@ -232,6 +250,10 @@ class ReminderReceiverTest {
         settle { reminderAlarm() == null }
 
         assertTrue("reset, with the one-shot message", container.storeResets.pending.value)
+        assertTrue(
+            "the next process tells it, also when this one ends before the app is opened",
+            StoreResets(File(app.filesDir, "datastore/reset")).pending.value,
+        )
         assertEquals(0, notifications.size())
     }
 
@@ -249,6 +271,26 @@ class ReminderReceiverTest {
 
         assertEquals("the receiver does not touch the timer", text, timerFile.readText())
         assertEquals(1, alarmManager.scheduledAlarms.size)
+    }
+
+    @Test
+    fun happy_a_restore_of_the_sample_brings_the_alarm_to_the_samples_next_reminder() {
+        val clock = Clock.systemDefaultZone()
+        val sample = Reminders.next(PlanFixtures.samplePlan, LEAD.toInt(), clock)!!.at
+        // A plan whose next reminder is not the sample's, so that the alarm's move proves the step.
+        val ago =
+            listOf(-60L, -120L).first { minutes ->
+                val plan = PlanFixtures.planOf(PlanFixtures.parse(planJson(dueStart(minutes))))
+                Reminders.next(plan, LEAD.toInt(), clock)!!.at != sample
+            }
+        install(dueStart(ago), label = "Lift")
+        turnOn()
+        send(event(Intent.ACTION_BOOT_COMPLETED))
+        settle { reminderAlarm()?.triggerAtMs == nextReminderMs() }
+
+        container.planStore.restoreSample()
+
+        settle { reminderAlarm()?.triggerAtMs == sample.toEpochMilli() }
     }
 
     @Test
