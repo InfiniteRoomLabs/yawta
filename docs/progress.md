@@ -155,6 +155,8 @@ The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 to Pha
 - 2026-12-15 (Phase 8): `canScheduleExactAlarms()` is true for an app that holds only `USE_EXACT_ALARM`, and an ongoing countdown notification needs no foreground service, both observed on the managed device (facts X-4 and X-8). Revoking `POST_NOTIFICATIONS` kills the app's process, so a device test can grant it and never take it back.
 - 2026-12-15 (Phase 8): the system draws a countdown notification from a wall-clock end, so a clock change leaves it wrong until it is posted again; the end alarm, on the elapsed time, does not move.
 - 2026-12-15 (Phase 8): the `cover` step writes no XML report for `domain`; `app/build/reports/kover/reportDomain.xml` on the development machine dates from 2026-12-14, so the `domain` counters of 660 of 669 lines quoted in the Phase 6 to 8 reports are stale. The floors are checked by Kover's own verify task and were never affected.
+- 2026-12-15 (Phase 8 ship): v0.6.0 was published by the release workflow on its first run; the downloaded APK passed its checksum and `mise run release:verify`. The Phase 8 merge is `9d164bd`.
+- 2026-12-15 (Phase 9 premise): the gate is green on clean `main` at `9d164bd` (690 unit tests, 13 device tests). The broadcast, boot, and daylight saving facts were read from the Android documentation (spec section 7 callout); X-6 is left to an observation by the Phase 9 implementer.
 
 ## Next action
 
