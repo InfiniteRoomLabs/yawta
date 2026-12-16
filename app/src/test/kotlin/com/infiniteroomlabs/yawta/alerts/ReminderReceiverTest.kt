@@ -145,10 +145,15 @@ class ReminderReceiverTest {
         val strangers = listOf(null, "", TimerIntents.ACTION_END, "com.infiniteroomlabs.yawta.action.REMINDER_NOW")
         for (action in strangers) send(alarm(action).putExtra("label", "Spoofed"))
         for (action in strangers + Intent.ACTION_LOCALE_CHANGED + ReminderIntents.ACTION_REMINDER) send(event(action))
-        shadowOf(Looper.getMainLooper()).idle()
-        Thread.sleep(SETTLE_MS)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("nothing was scheduled by them", null, reminderAlarm())
+        // Had a receiver acted on one of them, it would have set the alarm (a reminder is due and
+        // timely, so the alarm receiver would also have posted it) within these seconds.
+        val deadline = System.nanoTime() + Duration.ofMillis(ABSENCE_WAIT_MS).toNanos()
+        while (System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("nothing was scheduled by them", null, reminderAlarm())
+            assertEquals("nothing was posted by them", null, reminderNotification())
+            Thread.sleep(POLL_MS)
+        }
 
         // The real action with extras of its own: they are not read.
         send(
@@ -273,6 +278,7 @@ class ReminderReceiverTest {
         const val MS = 1_000L
         const val POLL_MS = 10L
         const val SETTLE_MS = 500L
+        const val ABSENCE_WAIT_MS = 5_000L
         const val LEAD = 15L
         const val HOUR_MS = 3_600_000L
         val HH_MM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")

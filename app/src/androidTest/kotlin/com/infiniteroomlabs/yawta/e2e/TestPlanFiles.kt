@@ -27,17 +27,29 @@ object TestPlanFiles {
     /** A plan with an item of two short timers (5 and 8 seconds), the same every day. */
     const val TIMERS = "timers.plan.json"
 
+    /**
+     * A plan whose every day has a session at the start the URI's `start` names (`HH:mm`), with a
+     * 15 minute lead: the provider writes that time into it, so its reminder can be a minute away.
+     */
+    const val REMINDERS = "reminders.plan.json"
+
     /** The content URI of [file], one of the constants above. */
     fun uriOf(file: String): Uri = Uri.parse("content://$AUTHORITY/$file")
 
     /** Starts the app with [file] shared to it, in a fresh task, as a file manager's share does. */
-    fun share(file: String) {
+    fun share(file: String) = share(uriOf(file))
+
+    /** Starts the app with the reminder plan shared to it, its sessions at [start] (`HH:mm`). */
+    fun shareReminderPlan(start: String) =
+        share(uriOf(REMINDERS).buildUpon().appendQueryParameter("start", start).build())
+
+    private fun share(uri: Uri) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         app.startActivity(
             Intent(Intent.ACTION_SEND)
                 .setClassName(app.packageName, MAIN_ACTIVITY)
                 .setType("application/json")
-                .putExtra(Intent.EXTRA_STREAM, uriOf(file))
+                .putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
     }

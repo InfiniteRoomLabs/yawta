@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "e2e-reminders",
+  "name": "E2E Reminder Plan",
+  "tagline": "Synthetic test plan",
+  "reminderLeadMinutes": 15,
+  "week": {
+    "monday": "day",
+    "tuesday": "day",
+    "wednesday": "day",
+    "thursday": "day",
+    "friday": "day",
+    "saturday": "day",
+    "sunday": "day"
+  },
+  "dayTypes": {
+    "day": {
+      "label": "E2E session",
+      "summary": "A synthetic session for the reminder test.",
+      "blocks": ["main"],
+      "session": { "start": "@START@" }
+    }
+  },
+  "blocks": {
+    "main": {
+      "title": "Reminder block",
+      "items": [{ "id": "one", "name": "Only item", "kind": "check" }]
+    }
+  }
+}

@@ -29,6 +29,9 @@ public class TestPlanProvider extends ContentProvider {
     private static final String SMALL = "small.plan.json";
     private static final String INVALID = "invalid.plan.json";
     private static final String TIMERS = "timers.plan.json";
+    private static final String REMINDERS = "reminders.plan.json";
+    private static final String START_PLACEHOLDER = "@START@";
+    private static final java.util.regex.Pattern START = java.util.regex.Pattern.compile("([01][0-9]|2[0-3]):[0-5][0-9]");
 
     @Override
     public boolean onCreate() {
@@ -44,18 +47,35 @@ public class TestPlanProvider extends ContentProvider {
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
         boolean known =
-                SAMPLE.equals(name) || SMALL.equals(name) || INVALID.equals(name) || TIMERS.equals(name);
+                SAMPLE.equals(name)
+                        || SMALL.equals(name)
+                        || INVALID.equals(name)
+                        || TIMERS.equals(name)
+                        || REMINDERS.equals(name);
         if (!"r".equals(mode) || !known) {
             throw new FileNotFoundException("no such plan file: " + uri);
+        }
+        // The reminder plan's session starts at the time the test asks for (HH:mm), so its
+        // reminder is a minute or two away whenever the test runs.
+        String start = uri.getQueryParameter("start");
+        if (REMINDERS.equals(name) && (start == null || !START.matcher(start).matches())) {
+            throw new FileNotFoundException("the reminder plan needs ?start=HH:mm: " + uri);
         }
         File copy = new File(getContext().getCacheDir(), name);
         try (InputStream in = getContext().getAssets().open("e2e/" + name);
                 OutputStream out = new FileOutputStream(copy)) {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
             byte[] buffer = new byte[8192];
             int read;
             while ((read = in.read(buffer)) >= 0) {
-                out.write(buffer, 0, read);
+                bytes.write(buffer, 0, read);
             }
+            byte[] content = bytes.toByteArray();
+            if (REMINDERS.equals(name)) {
+                String text = new String(content, java.nio.charset.StandardCharsets.UTF_8);
+                content = text.replace(START_PLACEHOLDER, start).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            }
+            out.write(content);
         } catch (IOException failure) {
             throw new FileNotFoundException("cannot read " + name + ": " + failure.getMessage());
         }

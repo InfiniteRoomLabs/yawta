@@ -1,7 +1,9 @@
 package com.infiniteroomlabs.yawta.ui
 
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,12 +15,18 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.infiniteroomlabs.yawta.YawtaApplication
+import com.infiniteroomlabs.yawta.e2e.TestPlanFiles
+import com.infiniteroomlabs.yawta.e2e.TestPlanFiles.confirmImport
 import com.infiniteroomlabs.yawta.e2e.TimerSetup
 import com.infiniteroomlabs.yawta.e2e.TimerSetup.importTheSharedPlan
 import com.infiniteroomlabs.yawta.e2e.TimerSetup.startTimer
 import com.infiniteroomlabs.yawta.e2e.TrackingFiles
+import com.infiniteroomlabs.yawta.ui.plan.PLAN_LIST_TAG
 import com.infiniteroomlabs.yawta.ui.settings.SETTINGS_LIST_TAG
 import com.infiniteroomlabs.yawta.ui.timer.TIMER_BAR_TAG
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,13 +39,19 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 /**
- * E2E-07 and E2E-05 (spec section 11), in that order: first with the notification permission denied,
- * on the system's own question, then with it granted. Taking the permission back kills the app's
- * process and the test with it (`TimerSetup`), so the denied case must come first; the method order
- * is fixed here, and no other class may grant the permission. The denied case fails with that
- * reason when it finds it granted.
+ * E2E-07, E2E-05, and E2E-06 (spec section 11), in that order: first with the notification
+ * permission denied, on the system's own question, then with it granted, for a timer and then for a
+ * session reminder. Taking the permission back kills the app's process and the test with it
+ * (`TimerSetup`), so the denied case must come first; the method order is fixed here (by name:
+ * `edge_a`, `edge_b`, then `happy_c`), and no other class may grant the permission. The denied case
+ * fails with that reason when it finds it granted.
  */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
@@ -62,6 +76,16 @@ class NotificationPermissionTest {
     fun leaveNothing() {
         // The shade may be open: close it before the next test looks at the screen.
         device.pressHome()
+        // No reminder alarm outlives the test: reminders off, then in step (alarm and notification gone).
+        val container =
+            (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as YawtaApplication)
+                .container
+        runBlocking {
+            withTimeout(TIMEOUT_MS) {
+                container.settingsStore.setReminders(false)
+                container.reminders.syncNow()
+            }
+        }
         TimerSetup.stopTimersAndNotifications()
         TrackingFiles.clear()
         // The permission was never granted, so clearing the answer's flags takes nothing back.
@@ -137,9 +161,54 @@ class NotificationPermissionTest {
         assertTrue(device.findObject(By.textContains("finished")).text.contains("E2E away"))
     }
 
+    @Test
+    fun happy_c_a_reminder_for_a_session_minutes_ahead_appears_and_its_tap_opens_the_app_on_today() {
+        TimerSetup.grantNotifications()
+        // Sessions every day at a start whose reminder (15 minutes ahead) is one to two minutes away.
+        val start =
+            LocalTime
+                .now()
+                .plusMinutes(LEAD_MINUTES)
+                .plusSeconds(LEAD_SLACK_S)
+                .truncatedTo(ChronoUnit.MINUTES)
+        TestPlanFiles.shareReminderPlan(start.format(DateTimeFormatter.ofPattern("HH:mm")))
+        compose.waitUntil(
+            TIMEOUT_MS,
+        ) { compose.onAllNodesWithText("Import this plan?").fetchSemanticsNodes().isNotEmpty() }
+        compose.confirmImport()
+
+        // The one-time question after the first import of a plan with a session (K-22).
+        waitForText("Turn on session reminders?")
+        val turnOn = hasText("Turn on") and hasClickAction()
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(turnOn and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(turnOn).performClick()
+        waitForText(REMINDER_PLAN)
+        // Away from today and from the Plan screen, so the tap has something to bring back.
+        val other = if (LocalDate.now().dayOfWeek == DayOfWeek.MONDAY) "Tuesday" else "Monday"
+        compose.onNode(hasContentDescription(other, substring = true)).performClick()
+        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToNode(hasText("$other's plan"))
+        compose.onNode(hasText("Settings") and hasClickAction()).performClick()
+        waitForText("Session reminders")
+        device.pressHome()
+        device.openNotification()
+
+        val reminder = device.wait(Until.findObject(By.textContains("E2E session")), REMINDER_WAIT_MS)
+        assertNotNull("the reminder appears before its session", reminder)
+        assertTrue(reminder.text.contains(" at "))
+        reminder.click()
+
+        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodesWithTag(PLAN_LIST_TAG).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToNode(hasText("Today's plan"))
+        assertEquals(0, compose.onAllNodesWithText("$other's plan").fetchSemanticsNodes().size)
+    }
+
     private companion object {
         const val PERMISSION_CONTROLLER = "com.android.permissioncontroller"
         const val TIMEOUT_MS = 30_000L
         const val QUESTION_WAIT_MS = 3_000L
+        const val REMINDER_PLAN = "E2E Reminder Plan"
+        const val LEAD_MINUTES = 16L
+        const val LEAD_SLACK_S = 30L
+        const val REMINDER_WAIT_MS = 240_000L
     }
 }

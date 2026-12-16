@@ -22,7 +22,13 @@ When you leave the app during a timer, a silent notification counts down with a 
 
 Known limit: after a force stop from the system's settings (App info, then Force stop), Android cancels the app's alarms, so a running timer does not alert until you open the app again; opening it sets the alarm again when the timer has not ended yet.
 
-Reminders arrive in a later version ([GOAL.md](GOAL.md) has the roadmap).
+## Session reminders
+
+When a plan gives its days a session time, the app can remind you before each session: one notification, "<day> at <time>" with the day's summary, at the session's start minus the time you choose before it (0, 15, 30, 45, or 60 minutes; the plan's own suggestion until you choose, else 30). Tapping it opens the app on today's plan. Reminders are off until you turn them on: after you first import a plan with session times the app asks you once, and Settings, Reminders has the switch, the time before the session, and whether notifications are allowed. Reminders need the notification permission, like the timer's alerts; turning them on asks for it under the same rules, and without it no reminder is set or shown.
+
+Only the next reminder is set at a time, and the app sets it again whenever something changes: the plan, the settings, the clock, the time zone, an update of the app, and a restart of the phone (Android clears every alarm when the phone shuts down; the app sets the reminder again once the phone is unlocked after the restart). A reminder follows the session's local time, also across a daylight saving change; a reminder that could not come on time (the phone was off) shows only until 15 minutes after its session started, and none comes twice.
+
+Known limit: after a force stop from the system's settings, Android cancels the app's alarms, and no reminder comes until you open the app again. Phone makers' battery savers can delay a reminder; the manual test MT-002 checks it on a real phone.
 
 ## Import your own plan
 
