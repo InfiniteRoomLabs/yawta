@@ -4,6 +4,7 @@ Living status doc. Read first, update at every phase boundary. Last updated: 202
 
 ## Current state
 
+- Phase 8 is done (v0.6.0): timers. One timer for the whole app, started by an item's Start button or by a set tap (the rest), shown in a bar above the navigation on every destination, kept in `files/datastore/timer.json` (at most 4096 bytes), and ended by an exact elapsed-time alarm, so it survives rotation, backgrounding, and process death, and not a reboot. `yawta.alerts` owns the alarm, `TimerReceiver` (not exported), and the notifications: a silent countdown with Stop while the app is in the background, and a finished alert, with sound only when Settings says so. The notification permission is asked when the first timer starts. The manifest requests exactly four permissions and the `build` step fails on one more or one less. On the managed device the alert came at most 1.5 seconds late, also with the process killed, in forced deep idle, and (with the process alive) after a clock change. 690 unit tests and 13 device tests; line coverage is 99 percent.
 - Phase 7 is done (v0.5.0): tracked values and the Log. A plan's `track` fields show under their item as number inputs with a unit, steps, and a "Last time" line; values carry forward from the last session, are written with the day's progress, and live in the progress store's `values` with no format change. A text the app refuses leaves the value that was stored before the edit (lead decision of 2026-12-15, spec F-20 callout; the owner may reverse it); a value the store cannot keep says "Could not be saved."; writes are applied in the order they were asked for. The Log screen lists every day with progress or values, newest first, in the Plan screen's item order. Each plan item is its own list row, so a block of 200 inputs no longer holds the screen. A day keeps at most 200 items of counts and of values. 544 unit tests and 9 device tests; line coverage is 99 percent.
 - Phase 6 is done (v0.4.0): sets and checks are tracked. `domain.progress` holds the tap, toggle, done, day progress, and next-up rules; a progress store and a settings store (Jetpack DataStore 1.3.0, JSON) keep counts by plan id, date, and item id and the sets choice per plan; the Plan screen is interactive and follows a date, time, or time zone change. A store file is at most 2 MiB and 250000 JSON values (lead decision of 2026-12-15, spec section 6, the owner may reverse it); a file the store cannot read resets with one message and never crash-loops the app; a write that would pass a limit is refused. The device tests run under the Android Test Orchestrator, so the app's process is killed between tests (E2E-03). 420 unit tests and 8 device tests; line coverage is 99 percent.
 - Phase 5 is done (v0.3.0): a plan file is imported through the system document picker from Settings or through the share sheet, one flow for both. The flow reads a bounded file off the main thread, checks it with the Phase 4 reader, shows the first problem and the count in the app's own words, asks before it replaces the active plan, and writes it atomically; Settings has its plan section with Restore sample plan, and the Plan screen shows the sample banner. 310 unit tests and 5 device tests (E2E-01, E2E-08 twice, E2E-09, the Notes load measurement); line coverage is 98 percent.
@@ -39,7 +40,7 @@ A shipped phase is identified by its pull request; the merge commit is the one `
 | 5 plan-import | SHIPPED 2026-12-15 | `phase-5/plan-import`, pull request #7 | Settings plan section, picker and share import, sample banner, v0.3.0. Reports in `docs/phases/5/reports/` |
 | 6 tracking | SHIPPED 2026-12-15 | `phase-6/tracking`, pull request #8 | Reducers, progress and settings stores, interactive Plan screen, rollover, E2E-02 and E2E-03, v0.4.0. Reports in `docs/phases/6/reports/` |
 | 7 tracked-values-log | SHIPPED 2026-12-15 | `phase-7/tracked-values-log`, pull request #9 | Tracked fields with carry-forward, the Log screen, one list row per item, v0.5.0. Reports in `docs/phases/7/reports/` |
-| 8 timers | not started | `phase-8/timers` | v0.6.0 |
+| 8 timers | SHIPPED 2026-12-15 | `phase-8/timers`, pull request #10 | One timer, the bar, the end alarm, notifications and their permission, MT-003 written, v0.6.0. Reports in `docs/phases/8/reports/` |
 | 9 reminders | not started | `phase-9/reminders` | v0.7.0 |
 | 9.1 release-script-tests | not started | `phase-9.1/release-script-tests` | Approved 2026-12-14. Patch release |
 | 9.2 emulator-manual-tests | not started | `phase-9.2/emulator-manual-tests` | Approved 2026-12-14. Patch release |
@@ -89,8 +90,14 @@ Findings of the review gates that were triaged as "not in this phase". Each belo
 | Phase 10 | At about 2 MB of stored data every start takes about 30 seconds on the emulator in a debug build and each keystroke's write about 4 seconds, and a kill then loses several seconds of edits: measure on a release build, and decide between a streaming read, a smaller file per year, or writing less often | Phase 7 QA finding 8 |
 | Phase 10 | The refusal message under a number input can sit below the fold or behind the keyboard: bring it into view; restore the focus after a rotation; review the inputs with TalkBack | Phase 7 QA finding 12; implementer open points |
 | Phase 10 | The Log's lazy list uses its own row index where the Notes screen uses the list DSL: one pattern, re-measured on the device; and the optional simplifications 14 to 19 of the Phase 7 lane | Phase 7 simplification 13 to 19 |
+| Phase 9 | A notification outlives the process that posted it: every path that forgets a reminder (turned off, plan replaced, permission lost, nothing next) also cancels what it posted or scheduled, with a test that starts from a notification already shown. When the app finds no stored timer, a killed process's end alarm stays set, fires, and does nothing; the reminder's scheduler should not copy that gap | Phase 8 QA finding 1; fix round |
+| Phase 9 | The manifest check lists exactly the timer's four permissions: `RECEIVE_BOOT_COMPLETED` joins that one list in the commit that adds the reminders | Phase 8 simplification 6 |
+| Phase 10 | Two dense but valid store files alone hold the loading screen for 77 to 107 seconds on the emulator in a debug build (no crash): decide it together with the store read row above, on a release build | Phase 8 QA finding 4 |
+| Phase 10 | Backup rules also exclude `datastore/timer.json`: a transferred timer can resume on another phone when the boot count happens to match | Phase 8 SEC advisory 5 |
+| Phase 10 | Run once below API 33: the inexact alarm fallback on API 31 and 32 (X-3 is still INFERRED), and `setTimeoutAfter` as a second guard for the countdown only if an older API handles an updated notification well. Split screen with two activities and one timer was not run either | Phase 8 QA; CR advisory 7 |
+| Phase 10 | Optional simplifications 16 to 21 and 23 of the Phase 8 lane, as the code is touched | Phase 8 simplification |
 
-The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4, Phase 5, Phase 6, and Phase 7 rows are done or were re-carried in their gates.
+The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 to Phase 8 rows are done or were re-carried in their gates.
 
 ## Waiting on the owner (not blocking any phase)
 
@@ -145,10 +152,13 @@ The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4, Phase
 - 2026-12-15 (Phase 7): a block was one lazy item, so a valid plan with 50 items of four fields composed 200 inputs in one frame: 7.5 seconds and an ANR on the emulator. Each item is now its own keyed row; the keys also keep a focused input's text when rows above it change.
 - 2026-12-15 (Phase 7 ship): v0.5.0 was published by the release workflow on its first run; the downloaded APK passed its checksum and `mise run release:verify`. The Phase 7 merge is `9613442`.
 - 2026-12-15 (Phase 8 premise): the gate is green on clean `main` at `9613442` (544 unit tests, 9 device tests). The exact alarm, notification, and boot count facts were read from the Android documentation (spec section 7 callout); X-4 and the API 35 to 37 behaviour changes are left to the Phase 8 implementer.
+- 2026-12-15 (Phase 8): `canScheduleExactAlarms()` is true for an app that holds only `USE_EXACT_ALARM`, and an ongoing countdown notification needs no foreground service, both observed on the managed device (facts X-4 and X-8). Revoking `POST_NOTIFICATIONS` kills the app's process, so a device test can grant it and never take it back.
+- 2026-12-15 (Phase 8): the system draws a countdown notification from a wall-clock end, so a clock change leaves it wrong until it is posted again; the end alarm, on the elapsed time, does not move.
+- 2026-12-15 (Phase 8): the `cover` step writes no XML report for `domain`; `app/build/reports/kover/reportDomain.xml` on the development machine dates from 2026-12-14, so the `domain` counters of 660 of 669 lines quoted in the Phase 6 to 8 reports are stale. The floors are checked by Kover's own verify task and were never affected.
 
 ## Next action
 
-Run `/goal complete everything in @GOAL.md` to ship Phase 8 (timers).
+Run `/goal complete everything in @GOAL.md` to ship Phase 9 (reminders).
 
 ## How to resume in a fresh session
 

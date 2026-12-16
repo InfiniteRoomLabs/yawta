@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-15
+
+The app now times your holds and your rests. Tap Start on an item, or finish a set, and a countdown runs at the bottom of every screen; if you leave the app, a notification shows the time left and another tells you when it is over. Session reminders come with the next release.
+
 ### Added
 
 - `domain.timer` (spec F-09, F-10, section 7): the one timer (a label, a duration of 1 to 3600 seconds, its end on the elapsed time since boot, and the boot count it started under), the remaining time as `m:ss` rounded up with 0:00 at the end, the duration of a Start button as whole minutes and the seconds left over, and what happens to a stored timer when the app starts: one from an earlier boot is discarded (when the boot count cannot be read, only one whose start would lie after now is discarded), one whose end has passed is cleared, a running one resumes. Time enters only through injected providers of the elapsed time and the boot count
