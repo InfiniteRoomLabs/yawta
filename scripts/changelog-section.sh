@@ -9,6 +9,7 @@
 #USAGE arg "<version>" help="The version without the leading v (e.g. 0.1.0), or Unreleased"
 #USAGE flag "--file <file>" default="CHANGELOG.md" help="The changelog to read, relative to the repository root or absolute"
 
+# shellcheck disable=SC2154 # the usage shebang sets usage_version from the #USAGE line above
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

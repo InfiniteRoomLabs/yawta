@@ -27,6 +27,7 @@
 #USAGE flag "--out <dir>" default="build/release" help="Where the APK and its checksum file go, relative to the repository root"
 #USAGE flag "--keystore-dir <dir>" help="A directory that must not exist yet, for the keystore while Gradle runs (default: a new temporary directory); it is removed as soon as Gradle returns"
 
+# shellcheck disable=SC2154 # the usage shebang sets usage_tag from the #USAGE line above
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

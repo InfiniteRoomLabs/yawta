@@ -39,6 +39,7 @@ ruleset_name() {
   node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).name)' "$1"
 }
 compare_ruleset() {
+  # shellcheck disable=SC2016 # the JavaScript contains template literals with ${...}; node evaluates it, not the shell
   node -e '
     const fs = require("fs");
     const want = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));

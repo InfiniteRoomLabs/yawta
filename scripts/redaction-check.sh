@@ -78,9 +78,12 @@ scan_terms() {
     [ -z "$search" ] && continue
     if [ "${#search}" -lt "$short_term_threshold" ]; then
       escaped=$(printf '%s' "$search" | sed 's/[][\.^$*+?(){}|\\]/\\&/g')
-      hit=$(printf '%s' "$content" | grep -qiE "\\b${escaped}\\b" && echo 1 || true)
+      # Here-strings, not pipes: with pipefail, `grep -q` leaving at its first
+      # match could end the printf with SIGPIPE, the pipeline would then fail,
+      # and a hit in a large file would read as no hit.
+      hit=$(grep -qiE "\\b${escaped}\\b" <<<"$content" && echo 1 || true)
     else
-      hit=$(printf '%s' "$content" | grep -qiF -- "$search" && echo 1 || true)
+      hit=$(grep -qiF -- "$search" <<<"$content" && echo 1 || true)
     fi
     if [ -n "$hit" ]; then
       echo "redaction-check: possible leak in $file (term #$i)" >&2

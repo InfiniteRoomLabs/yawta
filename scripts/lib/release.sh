@@ -1,3 +1,6 @@
+# shellcheck shell=bash
+# (the line above names the shell for the linter: a sourced file has no shebang)
+# shellcheck disable=SC2034 # release_version_name and release_version_code are the results release_version hands to the script that sourced this file
 # Shared by the release scripts (scripts/release-*.sh, scripts/changelog-section.sh).
 # Sourced, never run on its own, so it has no #USAGE line and no mise task.
 # Every function prints its reason to stderr and returns non-zero on failure.
