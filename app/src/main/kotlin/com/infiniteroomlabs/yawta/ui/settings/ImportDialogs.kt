@@ -35,11 +35,15 @@ import kotlinx.coroutines.delay
  * [ImportUiState.Restored]) is a snackbar the app shell shows, not a dialog. Every text is one of
  * the app's own resources; what the file says, apart from the plan's name in the confirmation,
  * never reaches the screen.
+ *
+ * @param remindersOn whether session reminders are on: the confirmation then says that they will
+ *   follow the new plan, whose words they show.
  */
 @Composable
 fun ImportDialogs(
     state: ImportUiState,
     actions: ImportActions,
+    remindersOn: Boolean = false,
 ) {
     when (state) {
         ImportUiState.Idle, is ImportUiState.Imported, ImportUiState.Restored -> {
@@ -55,7 +59,7 @@ fun ImportDialogs(
         }
 
         is ImportUiState.Confirm -> {
-            ConfirmDialog(state, actions)
+            ConfirmDialog(state, actions, remindersOn)
         }
 
         ImportUiState.ConfirmRestore -> {
@@ -108,7 +112,7 @@ private fun Busy(
  * place) cannot be answered by a tap that was meant for the one before.
  */
 @Composable
-private fun armedAfterAMoment(state: ImportUiState): Boolean {
+private fun armedAfterAMoment(state: Any): Boolean {
     var armed by remember(state) { mutableStateOf(false) }
     LaunchedEffect(state) {
         delay(CONFIRM_ARM_MS)
@@ -121,30 +125,60 @@ private fun armedAfterAMoment(state: ImportUiState): Boolean {
 private fun ConfirmDialog(
     state: ImportUiState.Confirm,
     actions: ImportActions,
+    remindersOn: Boolean,
 ) {
-    // Import answers only once this question has been on screen for a moment.
-    val armed = armedAfterAMoment(state)
-    AlertDialog(
-        onDismissRequest = actions.onDismiss,
-        title = { Text(stringResource(R.string.import_confirm_title)) },
+    GuardedQuestion(
+        key = state,
+        title = R.string.import_confirm_title,
+        yes = Answer(R.string.import_confirm_action, actions.onConfirm),
+        no = Answer(R.string.import_cancel, actions.onDismiss),
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                IgnoreObscuredTouches()
                 // The plan's name is the file's own text, shown as written inside its own line.
                 Text(state.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(pluralStringResource(R.plurals.import_training_days, state.trainingDays, state.trainingDays))
                 Text(pluralStringResource(R.plurals.import_item_count, state.items, state.items))
                 if (state.fromShare) Text(stringResource(R.string.import_confirm_from_share))
                 Text(stringResource(R.string.import_confirm_replaces), modifier = Modifier.padding(top = 6.dp))
+                if (remindersOn) Text(stringResource(R.string.import_confirm_reminders))
+            }
+        },
+    )
+}
+
+/** One answer to a [GuardedQuestion]: its button's [label] and what it does. */
+internal class Answer(
+    @param:StringRes val label: Int,
+    val onClick: () -> Unit,
+)
+
+/**
+ * A question whose [yes] changes something of the user's: it answers only after the question [key]
+ * has been on screen for [CONFIRM_ARM_MS], and the dialog takes no touch that another window covers.
+ * The back button and a tap outside answer [no].
+ */
+@Composable
+internal fun GuardedQuestion(
+    key: Any,
+    @StringRes title: Int,
+    yes: Answer,
+    no: Answer,
+    text: @Composable () -> Unit,
+) {
+    val armed = armedAfterAMoment(key)
+    AlertDialog(
+        onDismissRequest = no.onClick,
+        title = { Text(stringResource(title)) },
+        text = {
+            Column {
+                IgnoreObscuredTouches()
+                text()
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = actions.onConfirm,
-                enabled = armed,
-            ) { Text(stringResource(R.string.import_confirm_action)) }
+            TextButton(onClick = yes.onClick, enabled = armed) { Text(stringResource(yes.label)) }
         },
-        dismissButton = { TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.import_cancel)) } },
+        dismissButton = { TextButton(onClick = no.onClick) { Text(stringResource(no.label)) } },
     )
 }
 
@@ -158,22 +192,12 @@ private fun RestoreDialog(
     state: ImportUiState,
     actions: ImportActions,
 ) {
-    val armed = armedAfterAMoment(state)
-    AlertDialog(
-        onDismissRequest = actions.onDismiss,
-        title = { Text(stringResource(R.string.restore_title)) },
-        text = {
-            Column {
-                IgnoreObscuredTouches()
-                Text(stringResource(R.string.restore_text))
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = actions.onConfirmRestore, enabled = armed) {
-                Text(stringResource(R.string.restore_action))
-            }
-        },
-        dismissButton = { TextButton(onClick = actions.onDismiss) { Text(stringResource(R.string.import_cancel)) } },
+    GuardedQuestion(
+        key = state,
+        title = R.string.restore_title,
+        yes = Answer(R.string.restore_action, actions.onConfirmRestore),
+        no = Answer(R.string.import_cancel, actions.onDismiss),
+        text = { Text(stringResource(R.string.restore_text)) },
     )
 }
 

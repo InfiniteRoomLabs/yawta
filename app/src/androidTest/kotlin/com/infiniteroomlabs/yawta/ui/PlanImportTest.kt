@@ -48,16 +48,21 @@ class PlanImportTest {
 
     private val activeFile: File get() = File(context.filesDir, "plan/active.json")
 
+    // The settings, which remember whether the one-time reminder question was asked (Phase 9).
+    private val settingsFile: File get() = File(context.filesDir, "datastore/settings.json")
+
     // The instrumentation runs in the app's process, so a plan an earlier test imported is a file
-    // this test can remove; each test starts on the bundled sample and leaves it active.
+    // this test can remove; each test starts on the bundled sample with no settings and leaves it so.
     @Before
     fun startOnTheSample() {
         activeFile.delete()
+        settingsFile.delete()
     }
 
     @After
     fun leaveTheSample() {
         activeFile.delete()
+        settingsFile.delete()
     }
 
     private fun waitForText(text: String) =
@@ -81,6 +86,10 @@ class PlanImportTest {
         compose.waitUntil(TIMEOUT_MS) { activeFile.isFile }
         assertTrue("the plan file is stored as it was validated", activeFile.isFile)
         assertEquals(sampleBytes().toList(), activeFile.readBytes().toList())
+        // The sample has sessions, so the first import asks once about reminders (K-22); not now.
+        waitForText("Turn on session reminders?")
+        compose.onNodeWithText("Not now").performClick()
+        waitUntilGone("Turn on session reminders?")
         // The bundled sample is no longer the active plan; Settings says so once it is read again.
         navigation("Settings").performClick()
         waitForText("Imported plan")

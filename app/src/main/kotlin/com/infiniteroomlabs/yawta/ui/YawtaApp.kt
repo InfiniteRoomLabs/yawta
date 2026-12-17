@@ -39,6 +39,7 @@ import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.settings.ImportDialogs
 import com.infiniteroomlabs.yawta.ui.settings.ImportUi
 import com.infiniteroomlabs.yawta.ui.settings.ImportUiState
+import com.infiniteroomlabs.yawta.ui.settings.ReminderPromptDialog
 import com.infiniteroomlabs.yawta.ui.settings.SettingsScreen
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
 import com.infiniteroomlabs.yawta.ui.timer.TimerBar
@@ -54,7 +55,10 @@ import com.infiniteroomlabs.yawta.ui.timer.TimersUi
  * else on screen.
  *
  * @param planActions what the Plan screen can ask for.
- * @param import what the import flow shows and what it and the Settings screen can ask for.
+ * @param import what the import flow shows and what it and the Settings screen can ask for, with the
+ *   reminders: the Settings group, the one-time question an import brings (shown once no import
+ *   dialog is open) and the snackbar when reminders turned on there cannot show, and the taps on a
+ *   reminder, each of which brings back the Plan screen (spec F-15; the view model selects today).
  * @param log what the Log screen shows.
  * @param timers the timer bar's timer and the Settings screen's timer group.
  */
@@ -70,6 +74,7 @@ fun YawtaApp(
     val actions = import.actions
     var destination by rememberSaveable { mutableStateOf(Destination.PLAN) }
     val snackbar = remember { SnackbarHostState() }
+    ReminderOverlay(import, snackbar) { destination = Destination.PLAN }
     val recovered = (state as? PlanUiState.Ready)?.showRecoveredMessage == true
     val message = stringResource(R.string.data_reset)
     LaunchedEffect(recovered) {
@@ -79,42 +84,94 @@ fun YawtaApp(
         }
     }
     ImportMessage(imports, snackbar, actions.onMessageShown)
-    ImportDialogs(imports, actions)
+    ImportDialogs(imports, actions, import.reminders.settings.enabled)
     BackHandler(enabled = destination != Destination.PLAN) { destination = Destination.PLAN }
     Scaffold(
         containerColor = LocalYawtaColors.current.bg,
         snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            Column {
-                // Read here, inside the bar's own scope: a timer that starts or ends recomposes the bar.
-                val status by timers.status.collectAsStateWithLifecycle()
-                TimerBar(status, timers.now, timers.onStop)
-                NavigationBar {
-                    Destination.entries.forEach { item ->
-                        NavigationBarItem(
-                            selected = item == destination,
-                            onClick = { destination = item },
-                            icon = { Icon(painterResource(item.icon), contentDescription = null) },
-                            label = { Text(stringResource(item.label)) },
-                        )
-                    }
-                }
-            }
-        },
+        bottomBar = { BottomBars(timers, destination) { destination = it } },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             if (state !is PlanUiState.Ready) {
                 Loading()
             } else {
                 when (destination) {
-                    Destination.PLAN -> PlanScreen(state, planActions)
-                    Destination.NOTES -> NotesScreen(state.plan)
-                    Destination.LOG -> LogScreen(log)
-                    Destination.SETTINGS -> SettingsScreen(state, actions, timers.settings)
+                    Destination.PLAN -> {
+                        PlanScreen(state, planActions)
+                    }
+
+                    Destination.NOTES -> {
+                        NotesScreen(state.plan)
+                    }
+
+                    Destination.LOG -> {
+                        LogScreen(log)
+                    }
+
+                    Destination.SETTINGS -> {
+                        SettingsScreen(
+                            state,
+                            actions,
+                            timers.settings,
+                            reminders = import.reminders.settings,
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/** The timer bar above the navigation bar, with [destination] selected; [onSelect] picks another. */
+@Composable
+private fun BottomBars(
+    timers: TimersUi,
+    destination: Destination,
+    onSelect: (Destination) -> Unit,
+) {
+    Column {
+        // Read here, inside the bar's own scope: a timer that starts or ends recomposes the bar.
+        val status by timers.status.collectAsStateWithLifecycle()
+        TimerBar(status, timers.now, timers.onStop)
+        NavigationBar {
+            Destination.entries.forEach { item ->
+                NavigationBarItem(
+                    selected = item == destination,
+                    onClick = { onSelect(item) },
+                    icon = { Icon(painterResource(item.icon), contentDescription = null) },
+                    label = { Text(stringResource(item.label)) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The reminders' part of the shell (spec F-15, K-22): the one-time question, once no import dialog
+ * is open; a snackbar when reminders turned on there cannot show; and [onToday] for each new tap on a
+ * reminder.
+ */
+@Composable
+private fun ReminderOverlay(
+    import: ImportUi,
+    snackbar: SnackbarHostState,
+    onToday: () -> Unit,
+) {
+    val reminders = import.reminders
+    LaunchedEffect(reminders.todayRequests) {
+        if (reminders.todayRequests > 0) onToday()
+    }
+    val notAllowed = stringResource(R.string.reminders_not_allowed)
+    LaunchedEffect(reminders.notAllowed) {
+        if (reminders.notAllowed) {
+            snackbar.showSnackbar(notAllowed)
+            reminders.onNotAllowedTold()
+        }
+    }
+    val imports = import.state
+    val noImportDialog =
+        imports == ImportUiState.Idle || imports is ImportUiState.Imported || imports == ImportUiState.Restored
+    ReminderPromptDialog(reminders.asking && noImportDialog, reminders.onAnswer)
 }
 
 /** Shows the end of an import or of restoring the sample as a snackbar, then clears it. */

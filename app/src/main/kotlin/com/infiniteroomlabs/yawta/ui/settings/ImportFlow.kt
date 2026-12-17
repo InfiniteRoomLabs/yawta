@@ -5,6 +5,7 @@ import com.infiniteroomlabs.yawta.data.PlanCandidate
 import com.infiniteroomlabs.yawta.data.PlanImporter
 import com.infiniteroomlabs.yawta.data.PlanStore
 import com.infiniteroomlabs.yawta.data.UnreadableReason
+import com.infiniteroomlabs.yawta.domain.plan.Plan
 import com.infiniteroomlabs.yawta.domain.plan.PlanError
 import com.infiniteroomlabs.yawta.domain.plan.PlanRules
 import kotlinx.coroutines.CoroutineDispatcher
@@ -122,6 +123,8 @@ sealed interface ImportUiState {
  * @param readIo where a file is opened and read. A small view of the background threads in the
  *   app: an open that never returns cannot be ended, and parks its thread for good.
  * @param readTimeoutMs how long a read may take (see [READ_TIMEOUT_MS]).
+ * @param onImported called on [scope] with the plan an import made active, once it is written (the
+ *   one-time reminder question, spec section 7, K-22).
  */
 class ImportFlow(
     private val store: PlanStore,
@@ -129,6 +132,7 @@ class ImportFlow(
     private val scope: CoroutineScope,
     private val readIo: CoroutineDispatcher = io,
     private val readTimeoutMs: Long = READ_TIMEOUT_MS,
+    private val onImported: (Plan) -> Unit = {},
 ) {
     private val mutableState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
 
@@ -199,6 +203,7 @@ class ImportFlow(
                 val saved = write { store.replace(waiting) }
                 val done = if (saved) ImportUiState.Imported(waiting.plan.name) else ImportUiState.SaveFailed
                 if (mine == generation) mutableState.value = done
+                if (saved) onImported(waiting.plan)
             }
         }
     }

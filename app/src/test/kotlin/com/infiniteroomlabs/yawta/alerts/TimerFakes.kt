@@ -3,6 +3,8 @@ package com.infiniteroomlabs.yawta.alerts
 import com.infiniteroomlabs.yawta.data.Settings
 import com.infiniteroomlabs.yawta.data.SettingsStore
 import com.infiniteroomlabs.yawta.data.TimerStore
+import com.infiniteroomlabs.yawta.data.withReminders
+import com.infiniteroomlabs.yawta.domain.schedule.ReminderId
 import com.infiniteroomlabs.yawta.domain.timer.Timer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +42,7 @@ class FakeTimerStore(
     }
 }
 
-/** A settings store in memory. */
+/** A settings store in memory; [unreadable] makes [current] fail as an I/O error would. */
 class FakeSettingsStore(
     initial: Settings = Settings(),
 ) : SettingsStore {
@@ -49,6 +51,12 @@ class FakeSettingsStore(
 
     /** When set, a read waits until it completes, as the first read of a process waits for the disk. */
     var gate: CompletableDeferred<Unit>? = null
+
+    /** Whether [setLastReminder] fails with [IOException]. */
+    var failing = false
+
+    /** Whether [current] fails with [IOException]. */
+    var unreadable = false
 
     override val settings =
         flow {
@@ -65,6 +73,29 @@ class FakeSettingsStore(
 
     override suspend fun setTimerSound(enabled: Boolean) {
         stored.value = stored.value.copy(timerSound = enabled)
+    }
+
+    override suspend fun current(): Settings {
+        gate?.await()
+        if (unreadable) throw IOException("unreadable")
+        return stored.value
+    }
+
+    override suspend fun setReminders(enabled: Boolean) {
+        stored.value = stored.value.withReminders(enabled)
+    }
+
+    override suspend fun setLastReminder(id: ReminderId) {
+        if (failing) throw IOException("disk full")
+        stored.value = stored.value.copy(lastReminder = id)
+    }
+
+    override suspend fun setReminderLead(minutes: Int) {
+        stored.value = stored.value.copy(reminders = stored.value.reminders.copy(leadMinutes = minutes))
+    }
+
+    override suspend fun setReminderPromptShown() {
+        stored.value = stored.value.copy(reminders = stored.value.reminders.copy(promptShown = true))
     }
 }
 

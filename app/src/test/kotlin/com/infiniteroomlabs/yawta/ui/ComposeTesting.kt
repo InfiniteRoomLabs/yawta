@@ -1,5 +1,9 @@
 package com.infiniteroomlabs.yawta.ui
 
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -8,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithText
@@ -82,3 +87,71 @@ fun ComposeTestRule.confirmImport() {
 }
 
 private const val CONFIRM_WAIT_MS = 5_000L
+
+/**
+ * Waits until [button] answers, then taps it once with the flag the system sets on a touch that
+ * another window covers, runs [nothingHappened] to assert that nothing was asked for, and taps it
+ * once more without the flag.
+ */
+fun ComposeTestRule.coveredThenUncoveredTap(
+    button: String,
+    nothingHappened: () -> Unit,
+) {
+    val node = hasText(button) and hasClickAction()
+    waitUntil(CONFIRM_WAIT_MS) { onAllNodes(node and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+    // The window the dialog's content is drawn in: the system marks a touch that another window
+    // covers there, and it enters the dialog at that window's root view.
+    val window = (onNode(isDialog()).fetchSemanticsNode().root as View).rootView
+    val center = onNode(node).fetchSemanticsNode().boundsInWindow.center
+
+    tap(window, center.x, center.y, MotionEvent.FLAG_WINDOW_IS_OBSCURED)
+    waitForIdle()
+    nothingHappened()
+
+    tap(window, center.x, center.y, flags = 0)
+    waitForIdle()
+}
+
+// How long the finger stays down: a tap, well under a long press.
+private const val TAP_MS = 50L
+
+/** A finger down and up at ([x], [y]) of [window], with the motion event [flags] the system sets. */
+private fun ComposeTestRule.tap(
+    window: View,
+    x: Float,
+    y: Float,
+    flags: Int,
+) {
+    val down = SystemClock.uptimeMillis()
+    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+        val properties = arrayOf(MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_FINGER })
+        val coords =
+            arrayOf(
+                MotionEvent.PointerCoords().apply {
+                    this.x = x
+                    this.y = y
+                    pressure = 1f
+                    size = 1f
+                },
+            )
+        val event =
+            MotionEvent.obtain(
+                down,
+                down + if (action == MotionEvent.ACTION_UP) TAP_MS else 0L,
+                action,
+                1,
+                properties,
+                coords,
+                0,
+                0,
+                1f,
+                1f,
+                0,
+                0,
+                InputDevice.SOURCE_TOUCHSCREEN,
+                flags,
+            )
+        runOnIdle { window.dispatchTouchEvent(event) }
+        event.recycle()
+    }
+}

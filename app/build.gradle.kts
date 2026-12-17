@@ -463,7 +463,7 @@ abstract class CheckManifestPermissions : DefaultTask() {
         val missing = PERMISSIONS - requested.map { ManifestXml.android(it, "name") }.toSet()
         val problems =
             requested.mapNotNull { requestProblem(it, ownPermission) } +
-                missing.map { "does not request $it, which spec section 7 lists for the timer" } +
+                missing.map { "does not request $it, which spec section 7 lists for the timer or the reminders" } +
                 declared.mapNotNull { declarationProblem(it, ownPermission) } +
                 exported
                     .map { "${it.tagName} ${ManifestXml.android(it, "name")}" }
@@ -526,10 +526,10 @@ abstract class CheckManifestPermissions : DefaultTask() {
 
     private companion object {
         /**
-         * The permission table of spec section 7 as far as the app has its features
-         * (androidx.core's own permission is allowed on top): the timer's four since
-         * Phase 8. RECEIVE_BOOT_COMPLETED joins with the reminders (Phase 9); until
-         * then a request of it fails the check. The manifest requests exactly this list.
+         * The permission table of spec section 7 (androidx.core's own permission is
+         * allowed on top): the timer's four since Phase 8 and RECEIVE_BOOT_COMPLETED
+         * for the reminders since Phase 9. The manifest requests exactly this list:
+         * one more or one less fails the check.
          */
         val PERMISSIONS =
             setOf(
@@ -537,6 +537,7 @@ abstract class CheckManifestPermissions : DefaultTask() {
                 "android.permission.USE_EXACT_ALARM",
                 "android.permission.SCHEDULE_EXACT_ALARM",
                 "android.permission.VIBRATE",
+                "android.permission.RECEIVE_BOOT_COMPLETED",
             )
 
         /** Spec section 7: nothing is exported but the launcher activity. */

@@ -3,7 +3,6 @@ package com.infiniteroomlabs.yawta.ui
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,22 +15,27 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infiniteroomlabs.yawta.AppContainer
 import com.infiniteroomlabs.yawta.YawtaApplication
 import com.infiniteroomlabs.yawta.alerts.NotificationPermission
+import com.infiniteroomlabs.yawta.alerts.ReminderIntents
+import com.infiniteroomlabs.yawta.alerts.SystemReminderNotices
+import com.infiniteroomlabs.yawta.alerts.notificationsGranted
 import com.infiniteroomlabs.yawta.ui.plan.PlanActions
+import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.plan.PlanViewModel
 import com.infiniteroomlabs.yawta.ui.settings.ImportActions
 import com.infiniteroomlabs.yawta.ui.settings.ImportFlow
 import com.infiniteroomlabs.yawta.ui.settings.ImportUi
 import com.infiniteroomlabs.yawta.ui.settings.SharedPlan
 import com.infiniteroomlabs.yawta.ui.settings.isAcceptableSource
+import com.infiniteroomlabs.yawta.ui.settings.remindersUi
 import com.infiniteroomlabs.yawta.ui.settings.sharedPlanOf
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 import com.infiniteroomlabs.yawta.ui.timer.TimerSettings
 import com.infiniteroomlabs.yawta.ui.timer.TimersUi
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * The only activity: the launcher entry point that hosts the Compose UI, and the target of the
@@ -50,9 +54,15 @@ class MainActivity : ComponentActivity() {
 
     private val importFlow: ImportFlow get() = container.importFlow
 
+    // How many taps on a reminder this activity has seen; each brings back the Plan screen on today.
+    private val todayRequests = MutableStateFlow(0)
+
     // The system's question about notifications (spec section 7); the answer is read back on start.
     private val askNotifications =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { updateNotificationState() }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            updateNotificationState()
+            container.notificationAccess.answered()
+        }
 
     // The system document picker; a null result is a cancelled pick, which imports nothing.
     private val pickPlan =
@@ -102,19 +112,27 @@ class MainActivity : ComponentActivity() {
             val sound by viewModel.timerSound.collectAsStateWithLifecycle()
             val permission by container.notificationAccess.permission.collectAsStateWithLifecycle()
             val question by container.notificationAccess.pendingQuestion.collectAsStateWithLifecycle()
-            // Spec section 7: asked in context, when the first timer of the session starts.
+            // Spec section 7: asked in context, at the first timer or when reminders are turned on.
             LaunchedEffect(question) {
                 if (question && container.notificationAccess.claimQuestion()) askForNotifications()
             }
+            val access = container.notificationAccess
             val timersUi =
                 TimersUi(
                     status = timers.status,
                     now = container.elapsedTime,
                     onStop = timers::stop,
-                    settings = TimerSettings(sound, viewModel::setTimerSound, permission, ::notificationButton),
+                    settings =
+                        TimerSettings(sound, viewModel::setTimerSound, permission) {
+                            notificationButton(access.permission.value)
+                        },
                 )
+            val reminders =
+                remindersUi(container.reminderChoices, access, todayRequests) {
+                    notificationButton(access.reminderPermission.value)
+                }
             YawtaTheme {
-                YawtaApp(state, planActions, ImportUi(imports, actions), log, timersUi)
+                YawtaApp(state, planActions, ImportUi(imports, actions, reminders), log, timersUi)
             }
         }
     }
@@ -125,19 +143,22 @@ class MainActivity : ComponentActivity() {
         updateNotificationState()
     }
 
-    /** Tells the app what the system says about its notifications; only an activity can read the rationale. */
+    /**
+     * Tells the app what the system says about its notifications; only an activity can read the
+     * rationale. The reminder is then brought in step (spec F-15): this runs when the app starts,
+     * whenever it comes back (the user may have changed the permission meanwhile), and after the
+     * answer to the system's question.
+     */
     private fun updateNotificationState() {
         val newer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        val granted =
-            !newer ||
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
         val rationale = newer && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
         container.notificationAccess.update(
             enabled = NotificationManagerCompat.from(this).areNotificationsEnabled(),
-            granted = granted,
+            granted = notificationsGranted(this),
             rationale = rationale,
+            reminderChannel = SystemReminderNotices.channelOn(this),
         )
+        container.reminders.sync()
     }
 
     /** Shows the system's question; the app does not ask again in this session. */
@@ -148,9 +169,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Settings' button (spec F-13): the system's question while it can still show, else the system settings. */
-    private fun notificationButton() {
-        when (container.notificationAccess.permission.value) {
+    /**
+     * A button of Settings (spec F-13), for the [state] its section shows: the system's question while
+     * it can still show, else the system settings.
+     */
+    private fun notificationButton(state: NotificationPermission) {
+        when (state) {
             NotificationPermission.ALLOWED -> {}
 
             NotificationPermission.ASK -> {
@@ -179,8 +203,18 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
-    /** Starts the import flow for a plan shared to the app; anything else is not ours to handle. */
+    /**
+     * Starts the import flow for a plan shared to the app, or shows today for a tap on a reminder
+     * (its action only; nothing else of the intent is read); anything else is not ours to handle.
+     */
     private fun handle(intent: Intent?) {
+        if (intent?.action == ReminderIntents.ACTION_SHOW_TODAY) {
+            // A tap on a reminder (spec F-15): the Plan screen on today, whatever was shown before.
+            viewModel.refreshToday()
+            (viewModel.state.value as? PlanUiState.Ready)?.let { viewModel.selectDay(it.today) }
+            todayRequests.value += 1
+            return
+        }
         when (val shared = sharedPlanOf(intent, packageName, ::providerPackageOf)) {
             SharedPlan.None -> Unit
             SharedPlan.Unusable -> importFlow.import({ null }, fromShare = true)

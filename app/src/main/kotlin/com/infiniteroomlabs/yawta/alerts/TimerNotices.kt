@@ -1,14 +1,10 @@
 package com.infiniteroomlabs.yawta.alerts
 
-import android.Manifest
 import android.app.Notification
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.plan.isolate
 import com.infiniteroomlabs.yawta.domain.timer.ElapsedTime
@@ -105,25 +101,11 @@ class SystemTimerNotices(
     ): Notification = builder(channel).setContentTitle(context.getString(text)).build()
 
     private fun builder(channel: String): NotificationCompat.Builder =
-        NotificationCompat
-            .Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_notification_timer)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setContentIntent(TimerIntents.open(context))
-            // A label is plan content: the system must not turn a link in it into a button.
-            .setAllowSystemGeneratedContextualActions(false)
+        planNotice(context, channel, R.drawable.ic_notification_timer, TimerIntents.open(context))
 
     /** Posts [notification] when the app may: with the permission and with its notifications on. */
-    private fun post(notification: Notification) {
-        val permitted =
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
-        if (permitted && manager.areNotificationsEnabled()) {
-            createChannels()
-            manager.notify(NOTIFICATION_ID, notification)
-        }
-    }
+    private fun post(notification: Notification) =
+        postWhenPermitted(context, NOTIFICATION_ID, notification, ::createChannels)
 
     /** Creates the three timer channels; creating one that exists changes nothing the user set. */
     fun createChannels() {

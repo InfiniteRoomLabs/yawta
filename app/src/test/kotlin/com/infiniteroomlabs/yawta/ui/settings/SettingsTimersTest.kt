@@ -68,13 +68,17 @@ class SettingsTimersTest {
         compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText("Timers"))
     }
 
-    private val sound get() = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+    private val sound get() =
+        compose
+            .onNode(
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch) and hasText("Alert sound"),
+            ).performScrollTo()
 
     @Test
     fun happy_the_alert_sound_is_a_switch_that_is_off_by_default() {
         show(timers())
 
-        compose.onNodeWithText("Alert sound").assertIsDisplayed()
+        compose.onNodeWithText("Alert sound").performScrollTo().assertIsDisplayed()
         sound.assertIsOff().assertHeightIsAtLeast(48.dp).performClick()
 
         assertEquals(listOf("sound true"), calls)

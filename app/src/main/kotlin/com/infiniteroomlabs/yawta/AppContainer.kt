@@ -4,7 +4,10 @@ import android.content.Context
 import com.infiniteroomlabs.yawta.alerts.AppForeground
 import com.infiniteroomlabs.yawta.alerts.ClockSetReceiver
 import com.infiniteroomlabs.yawta.alerts.NotificationAccess
+import com.infiniteroomlabs.yawta.alerts.ReminderScheduler
 import com.infiniteroomlabs.yawta.alerts.SystemEndAlarm
+import com.infiniteroomlabs.yawta.alerts.SystemReminderAlarm
+import com.infiniteroomlabs.yawta.alerts.SystemReminderNotices
 import com.infiniteroomlabs.yawta.alerts.SystemTimerNotices
 import com.infiniteroomlabs.yawta.alerts.TimerController
 import com.infiniteroomlabs.yawta.alerts.TimerDevice
@@ -21,9 +24,13 @@ import com.infiniteroomlabs.yawta.data.StoreResets
 import com.infiniteroomlabs.yawta.data.TimerStore
 import com.infiniteroomlabs.yawta.domain.timer.ElapsedTime
 import com.infiniteroomlabs.yawta.ui.settings.ImportFlow
+import com.infiniteroomlabs.yawta.ui.settings.ReminderChoices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Clock
@@ -51,8 +58,20 @@ class AppContainer(
         PlanStore(filesDir, clock) { context.assets.open(SAMPLE_PLAN_ASSET).use { it.readBytes() } }
 
     /**
+     * The user's reminder choices (spec F-13, section 7, K-22) for the whole process, like the import
+     * flow that brings the one-time question: the Settings switch and lead, and that question.
+     * Turning reminders on asks for the notification permission in context.
+     */
+    val reminderChoices: ReminderChoices by lazy {
+        ReminderChoices(settingsStore, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) { onQuestion ->
+            notificationAccess.remindersTurnedOn(onQuestion)
+        }
+    }
+
+    /**
      * The plan import flow of the whole process (spec F-14). Every activity shows this one, so a
-     * share that starts a second activity asks about the same file in both.
+     * share that starts a second activity asks about the same file in both. A plan it imports may
+     * bring the one-time reminder question.
      */
     val importFlow: ImportFlow =
         ImportFlow(
@@ -60,10 +79,11 @@ class AppContainer(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
             // Opens that never return cannot be closed; at most this many threads wait on them.
             readIo = Dispatchers.IO.limitedParallelism(IMPORT_READ_THREADS),
+            onImported = { plan -> reminderChoices.imported(plan) },
         )
 
     /** Whether a state store was reset because it could not be read; the user is told once (spec section 6). */
-    val storeResets: StoreResets = StoreResets()
+    val storeResets: StoreResets = StoreResets(File(filesDir, RESET_FILE))
 
     // The state stores' scope lives as long as the process: DataStore allows one active store per
     // file, and a write a screen started finishes even when the screen is gone.
@@ -121,6 +141,32 @@ class AppContainer(
         }
     }
 
+    // The reminders' work reads files and waits for the stores, off the main thread.
+    private val reminderScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * The session reminders (spec F-15, section 7), made on first use: by the activity when it starts,
+     * or by a receiver when an alarm or a system event starts the process. Once made, it also brings
+     * the reminder in step whenever the active plan changes (an import, a restore of the sample, a bad
+     * file set aside) or the reminder settings change, the first values included.
+     */
+    val reminders: ReminderScheduler by lazy {
+        ReminderScheduler(
+            plan = planStore::current,
+            settings = settingsStore,
+            alarm = SystemReminderAlarm(appContext),
+            notices = SystemReminderNotices(appContext),
+            clock = clock,
+            scope = reminderScope,
+        ).also { scheduler ->
+            val reminderSettings = settingsStore.settings.map { it.reminders }.distinctUntilChanged()
+            reminderScope.launch {
+                combine(planStore.revision, planStore.setAsides, reminderSettings) { _, _, _ -> }
+                    .collect { scheduler.syncNow() }
+            }
+        }
+    }
+
     private companion object {
         /** The bundled sample plan, byte for byte `docs/reference/sample.plan.json`. */
         const val SAMPLE_PLAN_ASSET = "sample.plan.json"
@@ -132,5 +178,8 @@ class AppContainer(
         const val PROGRESS_FILE = "datastore/progress.json"
         const val SETTINGS_FILE = "datastore/settings.json"
         const val TIMER_FILE = "datastore/timer.json"
+
+        /** There while a reset of one of them was not told to the user. */
+        const val RESET_FILE = "datastore/reset"
     }
 }

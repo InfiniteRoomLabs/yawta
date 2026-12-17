@@ -140,7 +140,21 @@
     <string name="settings_plan_source_imported">Imported plan</string>
     <string name="settings_import_plan">Import plan</string>
     <string name="settings_restore_sample">Restore sample plan</string>
-    <string name="settings_later">Reminders and About arrive in a later version of the app.</string>
+    <string name="settings_later">About arrives in a later version of the app.</string>
+    <!-- Settings, reminders section (spec F-13, F-15). -->
+    <string name="settings_reminders_heading">Reminders</string>
+    <string name="settings_reminders_switch">Session reminders</string>
+    <string name="settings_reminders_switch_detail">A notification before each session of the plan starts.</string>
+    <string name="settings_reminders_lead">Before the session starts</string>
+    <string name="settings_reminders_allowed">Notifications are allowed, so reminders can be shown.</string>
+    <string name="settings_reminders_denied">Notifications are not allowed, so no reminder is shown.</string>
+    <!-- The one-time question after the first import of a plan with a session (spec section 7, K-22). -->
+    <string name="reminder_prompt_title">Turn on session reminders?</string>
+    <string name="reminder_prompt_text">This plan has session times. The app can show a notification before each session starts. You can change this and the time before the session in Settings.</string>
+    <string name="reminder_prompt_yes">Turn on</string>
+    <string name="reminder_prompt_no">Not now</string>
+    <!-- After Turn on on that question, when notifications are not allowed (a snackbar). -->
+    <string name="reminders_not_allowed">Reminders are on, but notifications are not allowed, so none is shown. You can allow them in Settings.</string>
     <!-- Settings, timers section (spec F-13). -->
     <string name="settings_timers_heading">Timers</string>
     <string name="settings_timer_sound">Alert sound</string>
@@ -174,6 +188,7 @@
     </plurals>
     <string name="import_confirm_from_share">This file was shared to this app by another app.</string>
     <string name="import_confirm_replaces">It replaces the current plan.</string>
+    <string name="import_confirm_reminders">Session reminders are on and will follow this plan.</string>
     <string name="import_confirm_action">Import</string>
     <!-- %1$s: the plan's name. -->
     <string name="import_done">Imported %1$s</string>
@@ -235,4 +250,12 @@
     <!-- The lock screen's version of the timer's notifications when it hides content. -->
     <string name="timer_public_running">Timer running</string>
     <string name="timer_public_finished">Timer finished</string>
+
+    <!-- Session reminders (spec F-15). The notification's title. %1$s: the day type's label, %2$s: the session's start time. -->
+    <string name="reminder_title">%1$s at %2$s</string>
+    <!-- The lock screen's version of the reminder when it hides content. -->
+    <string name="reminder_public">Session reminder</string>
+    <!-- The notification channel, as the system's settings list it. -->
+    <string name="channel_reminders">Session reminders</string>
+    <string name="channel_reminders_description">A notification before each session of the plan starts, when reminders are on in Settings.</string>
 </resources>

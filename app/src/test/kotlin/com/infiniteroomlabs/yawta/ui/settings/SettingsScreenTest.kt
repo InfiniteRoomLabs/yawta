@@ -103,7 +103,8 @@ class SettingsScreenTest {
     fun happy_the_screen_says_nothing_false_about_the_groups_that_arrive_later() {
         show(sample, isSample = true)
 
-        val later = "Reminders and About arrive in a later version of the app."
+        // The reminders have their group since Phase 9; only About is left.
+        val later = "About arrives in a later version of the app."
         compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText(later))
         compose.onNodeWithText(later).assertIsDisplayed()
     }
