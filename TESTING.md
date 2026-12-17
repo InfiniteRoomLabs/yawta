@@ -1,6 +1,6 @@
 # TESTING.md -- how yawta tests
 
-Referenced from `CLAUDE.md` and `README.md`. This is the single source of truth for **how we test**; the concrete steps are the ones `scripts/check.sh` runs (`fmt`, `lint`, `banned`, `test`, `cover`, `build`, `e2e`, `arch`).
+Referenced from `CLAUDE.md` and `README.md`. This is the single source of truth for **how we test**; the concrete steps are the ones `scripts/check.sh` runs (`fmt`, `lint`, `banned`, `test`, `cover`, `build`, `e2e`, `arch`); `lint` also runs shellcheck over `scripts/`, and `test` also runs the script tests (below).
 
 ## The green rule -- always run green, never ignore, never silence
 
@@ -52,6 +52,16 @@ A test of the timer bar or the shell drives the bar's clock with the Compose rul
 ## Coverage
 
 Set a floor and enforce it in the gate (`scripts/check.sh`), not in promises. Excluding files from the measurement is a design decision: flag it in the same commit and keep the excluded set tiny (an entrypoint with one statement, not "everything hard to test").
+
+## Script tests and the shell linter
+
+The scripts under `scripts/` are code that ships a release, so they have tests and a linter in the gate (Phase 9.1, spec section 10).
+
+- **The linter** is shellcheck, in the `lint` step, over every file under `scripts/` (the release scripts, `scripts/check.sh`, the sourced library, the tests and their fakes), severity style, so any finding fails. An exclusion is a `# shellcheck disable=SCnnnn # <reason>` comment beside the line (or at the top of a file, for a rule that holds for all of it), never a switch in the gate. A planted violation turns the step red; the step also fails when it finds no script to check.
+- **The tests** are plain bash (`scripts/tests/run.sh`, cases in `scripts/tests/cases/`), in the `test` step before Gradle: bats does not install through mise on Windows (spec section 10), so no framework. The runner prints `script tests: <n> ran, <n> passed, <n> failed`; the step fails when a test fails, when none ran, when a test made no assertion, and when that line does not say at least one ran and none failed. A test is a function `test_<tag>_<what>` with the tags above. `mise exec -- bash scripts/tests/run.sh [-t] [filter]` runs some of them (the filter is part of a case file's or a test's name; `-t` lists the slowest).
+- **What they run on:** the real scripts, started as mise starts them (`usage bash scripts/<name>.sh`), from a copy in a throwaway git repository under the system's temporary directory (refused when that is inside this repository) with tags and changelogs of its own, and fakes of `gh`, `java` (apksigner), `aapt2`, and `./gradlew` first on `PATH`. A fake answers from rules the test gave it and fails the test on a call nobody expected; nothing reaches GitHub, a real key, or a real build. Every `YAWTA_*`, `GH_*`, `GITHUB_*`, `ANDROID_*`, and `GIT_*` variable is removed before the tests start; the signing values are invented, and a run that prints one fails the test. The runner compares this repository's `HEAD` and `git status` before and after.
+- **Every check has a test that fails without it.** A check in a release script (a guard condition, an input, a refusal, a flag Gradle must get) is covered by a case that goes red when the check is removed; the Phase 9.1 report lists each check removed once and the test that failed. A new check in a script comes with its case in the same commit, and a case is shown to bite by removing the check once. A signed Gradle build is not in the gate (too slow): the refusals before Gradle starts are, and the part after it runs against a fake Gradle that writes a dummy APK.
+- **What they cannot see:** the removal retry for a keystore file that Windows holds open (it waits seconds), the INT and TERM traps, the mode of the keystore directory on Windows (checked on Linux), the `jq` programs the scripts hand to `gh` (the fake does not run jq), and a carriage-return strip that Git Bash's `awk` makes unnecessary on Windows (`CLAUDE.md`, Gotchas): on Linux, in CI, those cases bite.
 
 ## Manual tests
 
