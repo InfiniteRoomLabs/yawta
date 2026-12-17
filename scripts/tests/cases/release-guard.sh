@@ -162,6 +162,14 @@ test_sad_guard_refuses_a_commit_without_a_changelog() {
   guard_refuses v0.1.9 "the commit of v0.1.9 has no CHANGELOG.md"
 }
 
+test_sad_guard_refuses_an_empty_or_a_doubled_section() {
+  no_releases
+  guard_refuses v0.1.2 "has no usable [0.1.2] section"
+  expect_err "the [0.1.2] section of CHANGELOG.md at v0.1.2 is empty"
+  guard_refuses v0.1.3 "has no usable [0.1.3] section"
+  expect_err "has 2 sections for [0.1.3]"
+}
+
 test_sad_guard_refuses_an_entry_left_under_unreleased() {
   no_releases
   guard_refuses v0.1.4 "the [Unreleased] section of CHANGELOG.md at v0.1.4 is not empty"
