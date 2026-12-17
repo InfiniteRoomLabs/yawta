@@ -126,7 +126,14 @@ class NotificationPermissionTest {
         // Waited for through the rule: the app asks from its composition, which runs while the rule waits.
         val asks = runCatching { compose.waitUntil(TIMEOUT_MS) { device.hasObject(denyButton) } }.isSuccess
         assertTrue("the app asks in context when the first timer starts", asks)
-        device.findObject(denyButton).click()
+        // The system drops a tap that lands while the question still slides in (seen on a busy CI
+        // runner), and the question then stays open over the app: tap again until it is gone.
+        val answered =
+            (1..DENY_TAPS).any {
+                device.findObject(denyButton)?.click()
+                device.wait(Until.gone(denyButton), DENY_WAIT_MS)
+            }
+        assertTrue("the question closes when the user says no", answered)
         assertFalse(TimerSetup.notificationsGranted())
 
         // The timer runs and ends in the app.
@@ -219,6 +226,8 @@ class NotificationPermissionTest {
         const val PERMISSION_CONTROLLER = "com.android.permissioncontroller"
         const val TIMEOUT_MS = 30_000L
         const val QUESTION_WAIT_MS = 3_000L
+        const val DENY_TAPS = 5
+        const val DENY_WAIT_MS = 3_000L
         const val REMINDER_PLAN = "E2E Reminder Plan"
 
         // The plan's own lead, reminderLeadMinutes in reminders.plan.json.

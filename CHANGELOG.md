@@ -39,6 +39,7 @@ The app can now remind you before a session. Turn on session reminders in Settin
 ### Fixed
 
 - A state store reset in a process with no screen (a boot, an alarm, a clock change, which now read the settings file) is told the next time the app opens: the notice is kept as the empty file `files/datastore/reset` until the message was shown. Before, it was lost with that process, as it already was for the timer's alert sound in v0.6.0; a process that ends while the message shows tells it once more
+- E2E-07 answers the system's permission question by tapping until the question is gone: the system drops a tap that lands while the question still slides in, which failed one CI run
 
 ## [0.6.0] - 2026-12-15
 
