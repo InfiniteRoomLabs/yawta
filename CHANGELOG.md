@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The project imports into IntelliJ IDEA again: Gradle's own source archive, which the IDE downloads, is exempt from dependency verification like the sources jars, and `CLAUDE.md` says what else the import needs
+
 ## [0.7.0] - 2026-12-16
 
 The app can now remind you before a session. Turn on session reminders in Settings, or when the app asks after your first import, choose how long before the start you want to hear about it, and tap the notification to open today's plan. A reminder also comes back after a restart of the phone; a force stop in the system settings silences it until you open the app again.
