@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- The project imports into IntelliJ IDEA again: Gradle's own source archive, which the IDE downloads, is exempt from dependency verification like the sources jars, and `CLAUDE.md` says what else the import needs
+- The project imports into IntelliJ IDEA again: Gradle's own source archive, which the IDE downloads, is exempt from dependency verification like the sources jars, `gradle.properties` asks for the parallel import by name (taking it from `org.gradle.parallel` is deprecated, and a deprecation is an error here), and `CLAUDE.md` says what else the import needs
 
 ## [0.7.0] - 2026-12-16
 
