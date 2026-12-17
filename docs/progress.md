@@ -1,9 +1,14 @@
 # Progress
 
-Living status doc. Read first, update at every phase boundary. Last updated: 2026-12-16.
+Living status doc. Read first, update at every phase boundary. Last updated: 2026-12-17.
 
 ## Current state
 
+- Phase 9.1 is done (v0.7.1): the release scripts, the rulesets and environment scripts, and the redaction check have 168 automated tests, run in the gate's `test` step on made-up repositories with fakes for `gh`, Gradle, and the SDK tools; shellcheck runs in `lint`. Nothing in the app changed.
+- The redaction check on Windows had skipped every term without a `==>` part except the last, since Phase 0. It is repaired and tested. On 2026-12-17 the lead scanned every blob (1090), path, commit message (159), and the public pull request and release text with a separate program against all 18 terms: the only match is the commit identity the owner accepted on 2026-12-10.
+- Repository settings since 2026-12-17: immutable releases, secret scanning, push protection, Dependabot alerts, and private vulnerability reporting are on; administrators cannot bypass the rules of the `release` environment (spec 12.2 callout).
+- The owner uses v0.7.0 on an Android 17 phone and gets updates from the GitHub releases through Obtainium. They treat the app as the start of months of changes, not as finished.
+- The full gate ran green on a second machine (Linux, 8 threads) on 2026-12-17 in 657 s, against 986 s on the development machine, whose memory is suspect; Phase 9.1.1 makes that one command.
 - Phase 9 is done (v0.7.0): session reminders. `domain.schedule` computes the one next reminder from the plan, the lead, and an injected clock and zone; `yawta.alerts` keeps one wall-clock exact alarm and one notification in step with the plan, the settings, the permission, and the clock at every trigger (app start, the alarm, a settings or plan change, boot, time set, zone change, package replaced). Every trigger shows a reminder whose time has passed until 15 minutes after its session started, once (lead decision of 2026-12-16, spec F-15 callout). Reminders are off until the user turns them on, in Settings or on the one-time question after the first import. `RECEIVE_BOOT_COMPLETED` joined the manifest; both new receivers are not exported. On the managed device reminders came at most 3 seconds late, also with the process killed, in forced deep idle, after clock and zone changes, a package replace, and a reboot. 14 device tests; line coverage is 99 percent.
 - The Phase 9 fix round was green at 04:16 on 2026-12-16 and the session leading Phases 5 to 9 then went quiet; the session that led Phases 3 and 4 re-ran the gate, read the diff, and shipped it the same evening.
 - Phase 8 is done (v0.6.0): timers. One timer for the whole app, started by an item's Start button or by a set tap (the rest), shown in a bar above the navigation on every destination, kept in `files/datastore/timer.json` (at most 4096 bytes), and ended by an exact elapsed-time alarm, so it survives rotation, backgrounding, and process death, and not a reboot. `yawta.alerts` owns the alarm, `TimerReceiver` (not exported), and the notifications: a silent countdown with Stop while the app is in the background, and a finished alert, with sound only when Settings says so. The notification permission is asked when the first timer starts. The manifest requests exactly four permissions and the `build` step fails on one more or one less. On the managed device the alert came at most 1.5 seconds late, also with the process killed, in forced deep idle, and (with the process alive) after a clock change. 690 unit tests and 13 device tests; line coverage is 99 percent.
@@ -44,9 +49,10 @@ A shipped phase is identified by its pull request; the merge commit is the one `
 | 7 tracked-values-log | SHIPPED 2026-12-15 | `phase-7/tracked-values-log`, pull request #9 | Tracked fields with carry-forward, the Log screen, one list row per item, v0.5.0. Reports in `docs/phases/7/reports/` |
 | 8 timers | SHIPPED 2026-12-15 | `phase-8/timers`, pull request #10 | One timer, the bar, the end alarm, notifications and their permission, MT-003 written, v0.6.0. Reports in `docs/phases/8/reports/` |
 | 9 reminders | SHIPPED 2026-12-16 | `phase-9/reminders`, pull request #11 | The next reminder, its alarm and notification, system events, the one-time question, MT-002 and MT-004 written, v0.7.0. Reports in `docs/phases/9/reports/` |
-| 9.1 release-script-tests | not started | `phase-9.1/release-script-tests` | Approved 2026-12-14. Patch release |
+| 9.1 release-script-tests | SHIPPED 2026-12-17 | `phase-9.1/release-script-tests`, pull request #13 | 168 script tests, shellcheck in the gate, the redaction check repaired, v0.7.1. Reports in `docs/phases/9.1/reports/` |
+| 9.1.1 faster-gate | not started | `phase-9.1.1/faster-gate` | Approved 2026-12-17. No release of its own |
 | 9.2 emulator-manual-tests | not started | `phase-9.2/emulator-manual-tests` | Approved 2026-12-14. Patch release |
-| 10 hardening | not started | `phase-10/hardening` | Attended (manual tests on the phone). v1.0.0 |
+| 10 hardening | not started | `phase-10/hardening` | Scope and version changed by the owner on 2026-12-17 (`GOAL.md`, row 10). v0.8.0 |
 | 11 history-scrub | not started | `phase-11/history-scrub` | Attended. Audit only unless a leak is found |
 
 ## Carried into later phases
@@ -103,7 +109,7 @@ Findings of the review gates that were triaged as "not in this phase". Each belo
 | Phase 10 | Optional simplifications 4 and 12 to 18 of the Phase 9 lane, as the code is touched | Phase 9 simplification |
 | Phase 10 | Backup rules also decide `files/datastore/reset` and the `lastReminder` member of `settings.json`: a transferred `lastReminder` can hold back one reminder on another phone | Phase 9 ship, the lead's inference, not run |
 
-The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 to Phase 9 rows are done or were re-carried in their gates.
+The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 to Phase 9 rows are done or were re-carried in their gates. Of the Phase 10 rows, `GOAL.md` row 10 says which are in Phase 10 and which the owner moved to later on 2026-12-17.
 
 ## Waiting on the owner (not blocking any phase)
 
@@ -173,7 +179,7 @@ The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 to Pha
 
 ## Next action
 
-Run `/goal complete everything in @GOAL.md` to ship Phase 9.1 (release-script-tests).
+Run `/goal complete everything in @GOAL.md` to complete Phase 9.1.1 (faster-gate).
 
 ## How to resume in a fresh session
 

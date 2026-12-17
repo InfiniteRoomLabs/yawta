@@ -721,6 +721,8 @@ Approved by the owner on 2026-12-09. This table is the ceiling: the loop runs th
 | 10 | `phase-10/hardening` | sonnet -> opus | med | yes: the manual tests need the owner's phone | Accessibility pass, backup rules, About screen, user docs (install, update, write a plan file), all manual tests run | Section 1 success criteria all hold | v1.0.0 | none |
 | 11 | `phase-11/history-scrub` | opus -> fable | low | yes | `public-readiness` audit over the tree, the full history, and the commit messages. Because release tags cannot move (R-12), this phase rewrites nothing unless the audit finds a leak; then the owner decides how to proceed | Audit report clean, or the owner's decision recorded | none | none |
 
+> **STATE AS OF 2026-12-17** (owner). Row 9.1.1 `phase-9.1.1/faster-gate` (sonnet -> opus, low, not attended, no release of its own) is added between 9.1 and 9.2: the unit tests run once and in parallel, the full gate runs on a second machine with one command, and a local run leaves the emulator tests out only by name. Row 10 ships as **v0.8.0**, is no longer attended, and has the scope written in `GOAL.md`; MT-001 to MT-003 on the owner's phone are waived. The criteria of section 1 stay the definition of v1.0.0, which is the owner's call and has no phase now.
+>
 > **STATE AS OF 2026-12-14** (owner's approval of the rows proposed through Phase 3). Two rows are added between 9 and 10, and row 10 gains three items; `GOAL.md` has the full text.
 >
 > | Phase | Branch | Implementer -> reviewers | Effort | Attended | Delivers | Release |
