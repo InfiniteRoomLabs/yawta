@@ -4,12 +4,14 @@
 #   java --enable-native-access=ALL-UNNAMED -jar <sdk>/build-tools/<version>/lib/apksigner.jar verify --print-certs -v -Werr <apk>
 # It prints $FAKE_JAVA_DIR/output and exits with the status in $FAKE_JAVA_DIR/status.
 # Any other call is recorded in $FAKE_JAVA_DIR/unexpected and fails with 99.
-# It records each call, and which of the YAWTA_* variables (names only, never
+# It records each call, whether the keystore directory still existed, and which of the YAWTA_* variables (names only, never
 # values) were in its environment, in $FAKE_JAVA_DIR/calls and /env.
 set -u
 dir="${FAKE_JAVA_DIR:?the fake java runs only under scripts/tests/run.sh}"
 printf '%s\n' "$*" >>"$dir/calls"
 for name in $(compgen -A export); do [[ "$name" == YAWTA_* ]] && printf '%s\n' "$name" >>"$dir/env"; done
+# Whether the keystore directory (FAKE_KS_DIR, set by the test) still exists when this runs.
+[ -z "${FAKE_KS_DIR:-}" ] || { [ -e "$FAKE_KS_DIR" ] && echo present || echo gone; } >>"$dir/keystore-seen"
 jar="${3:-}"
 case "$jar" in
 */build-tools/*/lib/apksigner.jar | *\\build-tools\\*\\lib\\apksigner.jar) ;;

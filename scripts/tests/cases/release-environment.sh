@@ -33,6 +33,7 @@ test_happy_dry_run_reports_the_state_and_changes_nothing() {
   expect_out "deployment policies: none"
   expect_out "PUT $env_api with $put_body"
   expect_out "add the tag policy 'v*'"
+  expect_eq "$(grep -c '^now:' <<<"$out")" 1 "a dry run shows the state once"
   expect_no_writes
 }
 

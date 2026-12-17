@@ -25,6 +25,7 @@ build_ready() {
   printf 0 >"$t/aapt/status"
   printf ok >"$t/gradle/mode"
   ks="$t/ks"
+  export FAKE_KS_DIR="$ks"
   head_commit=$(git -C "$repo" rev-parse HEAD)
 }
 
@@ -65,6 +66,7 @@ test_happy_build_signs_checks_and_writes_the_release_files() {
   expect_call gradle ":app:assembleRelease :app:checkReleaseManifestPermissions"
   expect_call java "verify --print-certs -v -Werr"
   expect_call aapt "dump badging"
+  expect_eq "$(<"$t/aapt/keystore-seen")$(<"$t/java/keystore-seen")" "gonegone" "the keystore is gone before aapt2 and apksigner start"
   # The keystore Gradle saw: decoded, in the directory asked for, gone afterwards, private on Linux.
   expect_eq "$(<"$t/gradle/keystore-content")" "$made_up_keystore_text" "the keystore file Gradle saw"
   expect_in "$(<"$t/gradle/keystore-path")" "ks" "its directory is the one asked for"

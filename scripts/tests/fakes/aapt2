@@ -7,6 +7,8 @@ set -u
 dir="${FAKE_AAPT_DIR:?the fake aapt2 runs only under scripts/tests/run.sh}"
 printf '%s\n' "$*" >>"$dir/calls"
 for name in $(compgen -A export); do [[ "$name" == YAWTA_* ]] && printf '%s\n' "$name" >>"$dir/env"; done
+# Whether the keystore directory (FAKE_KS_DIR, set by the test) still exists when this runs.
+[ -z "${FAKE_KS_DIR:-}" ] || { [ -e "$FAKE_KS_DIR" ] && echo present || echo gone; } >>"$dir/keystore-seen"
 if [ "${1:-}" != dump ] || [ "${2:-}" != badging ] || [ -z "${3:-}" ] || [ "$#" -ne 3 ]; then
   echo "fake aapt2: unexpected call: $*" >&2
   printf '%s\n' "$*" >>"$dir/unexpected"
