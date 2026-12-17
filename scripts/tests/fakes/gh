@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# A fake `gh` for the script tests (scripts/tests/run.sh): it never reaches GitHub.
+# Every call is appended to $FAKE_GH_DIR/calls (the arguments, one line each). A
+# call is answered from $FAKE_GH_DIR/rules, one rule per line:
+#   <glob matched against all arguments joined by spaces> <TAB> <exit status> <TAB> <file under $FAKE_GH_DIR printed to stdout, or - for none>
+# The first rule that matches wins. An exit status written N@K fails with N only on the
+# K-th call the rule answers (1 is the first) and succeeds on every other. A call that no
+# rule matches is recorded in $FAKE_GH_DIR/unexpected and fails with status 99, and the
+# test fails whatever the script under test did with that status. The body of `--input -`
+# is kept in $FAKE_GH_DIR/stdin.<call number>.
+set -u
+dir="${FAKE_GH_DIR:?the fake gh runs only under scripts/tests/run.sh}"
+args="$*"
+printf '%s\n' "$args" >>"$dir/calls"
+previous=""
+for argument in "$@"; do
+  if [ "$previous" = --input ] && [ "$argument" = - ]; then
+    cat >"$dir/stdin.$(wc -l <"$dir/calls" | tr -d ' ')"
+  fi
+  previous="$argument"
+done
+rule=0
+while IFS=$'\t' read -r glob status file; do
+  rule=$((rule + 1))
+  # shellcheck disable=SC2053 # the rule's glob is meant as a pattern
+  [[ "$args" == $glob ]] || continue
+  if [[ "$status" == *@* ]]; then
+    printf 'x' >>"$dir/answered.$rule"
+    if [ "$(wc -c <"$dir/answered.$rule" | tr -d ' ')" = "${status#*@}" ]; then status=${status%@*}; else status=0; fi
+  fi
+  if [ "$file" != - ]; then
+    IFS= read -r -d '' content <"$dir/$file" || true
+    printf '%s' "$content"
+  fi
+  [ "$status" = 0 ] || echo "fake gh: failing on purpose: $args" >&2
+  exit "$status"
+done <"$dir/rules"
+echo "fake gh: unexpected call: $args" >&2
+printf '%s\n' "$args" >>"$dir/unexpected"
+exit 99

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# A fake `java` for the script tests (scripts/tests/run.sh): it stands in for
+# apksigner, which the release scripts start as
+#   java --enable-native-access=ALL-UNNAMED -jar <sdk>/build-tools/<version>/lib/apksigner.jar verify --print-certs -v -Werr <apk>
+# It prints $FAKE_JAVA_DIR/output and exits with the status in $FAKE_JAVA_DIR/status.
+# Any other call is recorded in $FAKE_JAVA_DIR/unexpected and fails with 99.
+# It records each call, and which of the YAWTA_* variables (names only, never
+# values) were in its environment, in $FAKE_JAVA_DIR/calls and /env.
+set -u
+dir="${FAKE_JAVA_DIR:?the fake java runs only under scripts/tests/run.sh}"
+printf '%s\n' "$*" >>"$dir/calls"
+for name in $(compgen -A export); do [[ "$name" == YAWTA_* ]] && printf '%s\n' "$name" >>"$dir/env"; done
+jar="${3:-}"
+case "$jar" in
+*/build-tools/*/lib/apksigner.jar | *\\build-tools\\*\\lib\\apksigner.jar) ;;
+*) jar="" ;;
+esac
+if [ "${1:-}" != --enable-native-access=ALL-UNNAMED ] || [ "${2:-}" != -jar ] || [ -z "$jar" ] || [ "${4:-}" != verify ] || [ "${5:-}" != --print-certs ] ||
+  [ "${6:-}" != -v ] || [ "${7:-}" != -Werr ] || [ -z "${8:-}" ] || [ "$#" -ne 8 ]; then
+  echo "fake java: unexpected call: $*" >&2
+  printf '%s\n' "$*" >>"$dir/unexpected"
+  exit 99
+fi
+IFS= read -r -d '' content <"$dir/output" || true
+printf '%s' "$content"
+IFS= read -r status <"$dir/status"
+exit "$status"
