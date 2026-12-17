@@ -1,9 +1,11 @@
 # Progress
 
-Living status doc. Read first, update at every phase boundary. Last updated: 2026-12-15.
+Living status doc. Read first, update at every phase boundary. Last updated: 2026-12-16.
 
 ## Current state
 
+- Phase 9 is done (v0.7.0): session reminders. `domain.schedule` computes the one next reminder from the plan, the lead, and an injected clock and zone; `yawta.alerts` keeps one wall-clock exact alarm and one notification in step with the plan, the settings, the permission, and the clock at every trigger (app start, the alarm, a settings or plan change, boot, time set, zone change, package replaced). Every trigger shows a reminder whose time has passed until 15 minutes after its session started, once (lead decision of 2026-12-16, spec F-15 callout). Reminders are off until the user turns them on, in Settings or on the one-time question after the first import. `RECEIVE_BOOT_COMPLETED` joined the manifest; both new receivers are not exported. On the managed device reminders came at most 3 seconds late, also with the process killed, in forced deep idle, after clock and zone changes, a package replace, and a reboot. 14 device tests; line coverage is 99 percent.
+- The Phase 9 fix round was green at 04:16 on 2026-12-16 and the session leading Phases 5 to 9 then went quiet; the session that led Phases 3 and 4 re-ran the gate, read the diff, and shipped it the same evening.
 - Phase 8 is done (v0.6.0): timers. One timer for the whole app, started by an item's Start button or by a set tap (the rest), shown in a bar above the navigation on every destination, kept in `files/datastore/timer.json` (at most 4096 bytes), and ended by an exact elapsed-time alarm, so it survives rotation, backgrounding, and process death, and not a reboot. `yawta.alerts` owns the alarm, `TimerReceiver` (not exported), and the notifications: a silent countdown with Stop while the app is in the background, and a finished alert, with sound only when Settings says so. The notification permission is asked when the first timer starts. The manifest requests exactly four permissions and the `build` step fails on one more or one less. On the managed device the alert came at most 1.5 seconds late, also with the process killed, in forced deep idle, and (with the process alive) after a clock change. 690 unit tests and 13 device tests; line coverage is 99 percent.
 - Phase 7 is done (v0.5.0): tracked values and the Log. A plan's `track` fields show under their item as number inputs with a unit, steps, and a "Last time" line; values carry forward from the last session, are written with the day's progress, and live in the progress store's `values` with no format change. A text the app refuses leaves the value that was stored before the edit (lead decision of 2026-12-15, spec F-20 callout; the owner may reverse it); a value the store cannot keep says "Could not be saved."; writes are applied in the order they were asked for. The Log screen lists every day with progress or values, newest first, in the Plan screen's item order. Each plan item is its own list row, so a block of 200 inputs no longer holds the screen. A day keeps at most 200 items of counts and of values. 544 unit tests and 9 device tests; line coverage is 99 percent.
 - Phase 6 is done (v0.4.0): sets and checks are tracked. `domain.progress` holds the tap, toggle, done, day progress, and next-up rules; a progress store and a settings store (Jetpack DataStore 1.3.0, JSON) keep counts by plan id, date, and item id and the sets choice per plan; the Plan screen is interactive and follows a date, time, or time zone change. A store file is at most 2 MiB and 250000 JSON values (lead decision of 2026-12-15, spec section 6, the owner may reverse it); a file the store cannot read resets with one message and never crash-loops the app; a write that would pass a limit is refused. The device tests run under the Android Test Orchestrator, so the app's process is killed between tests (E2E-03). 420 unit tests and 8 device tests; line coverage is 99 percent.
@@ -41,7 +43,7 @@ A shipped phase is identified by its pull request; the merge commit is the one `
 | 6 tracking | SHIPPED 2026-12-15 | `phase-6/tracking`, pull request #8 | Reducers, progress and settings stores, interactive Plan screen, rollover, E2E-02 and E2E-03, v0.4.0. Reports in `docs/phases/6/reports/` |
 | 7 tracked-values-log | SHIPPED 2026-12-15 | `phase-7/tracked-values-log`, pull request #9 | Tracked fields with carry-forward, the Log screen, one list row per item, v0.5.0. Reports in `docs/phases/7/reports/` |
 | 8 timers | SHIPPED 2026-12-15 | `phase-8/timers`, pull request #10 | One timer, the bar, the end alarm, notifications and their permission, MT-003 written, v0.6.0. Reports in `docs/phases/8/reports/` |
-| 9 reminders | not started | `phase-9/reminders` | v0.7.0 |
+| 9 reminders | SHIPPED 2026-12-16 | `phase-9/reminders`, pull request #11 | The next reminder, its alarm and notification, system events, the one-time question, MT-002 and MT-004 written, v0.7.0. Reports in `docs/phases/9/reports/` |
 | 9.1 release-script-tests | not started | `phase-9.1/release-script-tests` | Approved 2026-12-14. Patch release |
 | 9.2 emulator-manual-tests | not started | `phase-9.2/emulator-manual-tests` | Approved 2026-12-14. Patch release |
 | 10 hardening | not started | `phase-10/hardening` | Attended (manual tests on the phone). v1.0.0 |
@@ -96,8 +98,11 @@ Findings of the review gates that were triaged as "not in this phase". Each belo
 | Phase 10 | Backup rules also exclude `datastore/timer.json`: a transferred timer can resume on another phone when the boot count happens to match | Phase 8 SEC advisory 5 |
 | Phase 10 | Run once below API 33: the inexact alarm fallback on API 31 and 32 (X-3 is still INFERRED), and `setTimeoutAfter` as a second guard for the countdown only if an older API handles an updated notification well. Split screen with two activities and one timer was not run either | Phase 8 QA; CR advisory 7 |
 | Phase 10 | Optional simplifications 16 to 21 and 23 of the Phase 8 lane, as the code is touched | Phase 8 simplification |
+| Phase 10 | Reminders, left open on purpose: the notification permission state shows in two Settings groups (once would do); the app does not listen for the exact-alarm permission broadcast, so on Android 12 a permission switched on later counts from the next trigger; nothing of the reminders ran below API 37 (add them to the one run below API 33) | Phase 9 fix round |
+| Phase 10 | Optional simplifications 4 and 12 to 18 of the Phase 9 lane, as the code is touched | Phase 9 simplification |
+| Phase 10 | Backup rules also decide `files/datastore/reset` and the `lastReminder` member of `settings.json`: a transferred `lastReminder` can hold back one reminder on another phone | Phase 9 ship, the lead's inference, not run |
 
-The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 to Phase 8 rows are done or were re-carried in their gates.
+The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 to Phase 9 rows are done or were re-carried in their gates.
 
 ## Waiting on the owner (not blocking any phase)
 
@@ -106,6 +111,7 @@ The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 to Pha
 - The Phase 3 QA lane ran a cleanup that removed `.worktrees/` in the development clone without first confirming it had created it. Git showed no linked worktree; if the owner kept anything there, it is gone (Phase 3 QA finding 12).
 - F-07 as written: with a stored count above the shown circles (stored 3, the sets option now 2), the first tap on circle 2 sets the count to 2 and nothing on screen changes; the second tap takes it to 1. Changing that is a spec change (Phase 6 CR advisory 8).
 - Lead decisions of 2026-12-15 the owner may reverse: the store file limit of 2 MiB and 250000 values (spec section 6); a refused text restores the value stored before the edit, and the value range is 0 up to and including 100000 where F-20 says "below" (spec F-20 callouts); a day keeps at most 200 items of counts and of values.
+- Lead decision of 2026-12-16 the owner may reverse: a reminder whose time passed (phone off, or the app opened just then) is still shown at the next trigger, once, until 15 minutes after the session started (spec F-15 callout).
 - F-20's line "No earlier session is logged." shows whenever the first field has no earlier value, also when the Log lists earlier sessions (for example after a field's key was renamed); "No earlier value is logged." would be truer, and it is the spec's wording (Phase 7 CR advisory 10).
 - Publishing the signing certificate's SHA-256 somewhere outside the repository, so a downloader has a second source for it (Phase 3 CR advisory 10).
 
@@ -157,10 +163,12 @@ The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 to Pha
 - 2026-12-15 (Phase 8): the `cover` step writes no XML report for `domain`; `app/build/reports/kover/reportDomain.xml` on the development machine dates from 2026-12-14, so the `domain` counters of 660 of 669 lines quoted in the Phase 6 to 8 reports are stale. The floors are checked by Kover's own verify task and were never affected.
 - 2026-12-15 (Phase 8 ship): v0.6.0 was published by the release workflow on its first run; the downloaded APK passed its checksum and `mise run release:verify`. The Phase 8 merge is `9d164bd`.
 - 2026-12-15 (Phase 9 premise): the gate is green on clean `main` at `9d164bd` (690 unit tests, 13 device tests). The broadcast, boot, and daylight saving facts were read from the Android documentation (spec section 7 callout); X-6 is left to an observation by the Phase 9 implementer.
+- 2026-12-16 (Phase 9): a manifest receiver that is not exported gets boot completed, time set, time zone changed, and package replaced with the app's process not running (facts X-5 and X-6 CONFIRMED on the managed device). The boot broadcast arrived more than a minute after the restart, so a reminder due in between is late by that much.
+- 2026-12-16 (Phase 9): a background broadcast that reads a 2 MiB settings file took 21 seconds; the settings file is limited to 64 KiB (spec section 6).
 
 ## Next action
 
-Run `/goal complete everything in @GOAL.md` to ship Phase 9 (reminders).
+Run `/goal complete everything in @GOAL.md` to ship Phase 9.1 (release-script-tests).
 
 ## How to resume in a fresh session
 

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+
+The app can now remind you before a session. Turn on session reminders in Settings, or when the app asks after your first import, choose how long before the start you want to hear about it, and tap the notification to open today's plan. A reminder also comes back after a restart of the phone; a force stop in the system settings silences it until you open the app again.
+
 ### Added
 
 - The next session reminder in `domain.schedule` (spec F-15): from the plan's week, the sessions' start times, the lead, and an injected clock and zone, the one reminder due strictly after now and the session it describes (its date, the day type's label and summary, the start time), or none when no day of the week has a session. A session's start is placed on the timeline the way `ZonedDateTime.of` does it, so a start time that a daylight saving change skips moves later by the gap and one it repeats counts once, at its first occurrence: one reminder for every session, never none and never two. The reminder is the lead in real minutes before that start, so a session at midnight with a 30 minute lead is reminded of the evening before and across a daylight saving change, and still describes its own day. The lead is the user's when it is one of 0, 15, 30, 45, or 60 minutes, else the plan's `reminderLeadMinutes`, else 30; a reminder is shown only until 15 minutes after its session started. The next reminder and the latest one due at or before now are searched over the same days, eight either way of today, so a start that a daylight saving gap moves past midnight is not missed
