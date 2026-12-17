@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Work items are tracked in beads (`bd`). The issue database is private and stays out of this repository: the two `.beads` files that name its server are gitignored, so each clone creates its own by running the setup once. Nothing in the app changes.
+
 ## [0.7.1] - 2026-12-17
 
 Nothing in the app changes in this release. It adds automated tests for the scripts that build, check, and publish yawta, and it is the first release that GitHub locks once it is published, so its files cannot be replaced.
