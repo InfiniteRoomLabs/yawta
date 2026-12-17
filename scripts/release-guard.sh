@@ -22,6 +22,7 @@
 #USAGE flag "--main <ref>" default="origin/main" help="The ref the tagged commit must be on"
 #USAGE flag "--releases <file>" help="A file listing the tags of the existing releases, one per line, instead of asking GitHub (relative to the repository root or absolute)"
 
+# shellcheck disable=SC2154 # the usage shebang sets usage_tag from the #USAGE line above
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

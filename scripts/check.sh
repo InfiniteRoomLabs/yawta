@@ -36,8 +36,42 @@ run_fmt() {
   gradle ktlintCheck
 }
 
+# The shell linter: shellcheck over every file under scripts/ (the gate's own script, the
+# release scripts, the sourced library, the script tests and their fakes), warnings as
+# errors (any finding fails; the lowest severity is style). The shell is named
+# (--shell=bash), since the `usage` shebang and the sourced files name none; -x follows
+# `source` and --source-path=SCRIPTDIR finds the library from each script's own directory.
+# An exclusion is a `# shellcheck disable=SCnnnn # reason` comment next to the line it
+# is for, never a switch here. A planted violation turns this step red (TESTING.md).
+run_shellcheck() {
+  local files=() file
+  while IFS= read -r file; do
+    [ -f "$file" ] && files+=("$file")
+  done < <(git ls-files --cached --others --exclude-standard -- scripts | sort -u)
+  if [ "${#files[@]}" -eq 0 ]; then
+    echo "lint: found no script under scripts/ to check; this step fails rather than passes on nothing"
+    return 1
+  fi
+  # Nothing outside this line can relax it: SHELLCHECK_OPTS would be prepended to it, and
+  # without --norc a .shellcheckrc in any directory above a script, the user's own one, or
+  # the linter's keys in an .editorconfig (read since 0.12.0) would add exclusions.
+  env -u SHELLCHECK_OPTS shellcheck --norc -x --shell=bash --source-path=SCRIPTDIR --severity=style "${files[@]}"
+  # Every exclusion names its codes and says why; none switches off all of them.
+  local bare
+  bare=$(grep -nHE '#[[:space:]]*shellcheck[[:space:]]+disable=' "${files[@]}" |
+    grep -vE '#[[:space:]]*shellcheck[[:space:]]+disable=SC[0-9]{4}(,SC[0-9]{4})*[[:space:]]+#[[:space:]]*[^[:space:]]' |
+    grep -vE '^scripts/check\.sh:[0-9]+:# An exclusion is a ' || true)
+  if [ -n "$bare" ]; then
+    echo "$bare"
+    echo "lint: a shellcheck exclusion without its codes and a '# reason' after them (TESTING.md)"
+    return 1
+  fi
+  echo "lint: shellcheck 0 findings in ${#files[@]} scripts"
+}
+
 run_lint() {
   echo "== lint =="
+  run_shellcheck
   # --continue: report detekt and both Lint variants even when one fails.
   if ! gradle --continue detekt :app:lintDebug :app:lintRelease; then
     # Lint prints only a variant's first error to the console; the text
@@ -85,7 +119,7 @@ run_banned() {
   local silencers='(Ignore|Disabled|Suppress|SdkSuppress|RequiresDevice|FlakyTest|CustomFilter)'
   hits=$(printf '%s\n' "$files" | while IFS= read -r f; do
     [ -f "$f" ] || continue
-    grep -nHE "@([[:alnum:]_]+:)?(\\[[^]]*)?([[:alnum:]_]+\\.)*$silencers|assume[A-Z][[:alnum:]]*[[:space:]]*\\(|AssumptionViolatedException|import[[:space:]].*\\.$silencers[[:space:]]+as[[:space:]]|typealias[[:space:]].*$silencers|noinspection|tools:ignore" "$f" |
+    grep -nHE "@([[:alnum:]_]+:)?(\\[[^]]*)?([[:alnum:]_]+\\.)*$silencers|assume[A-Z][[:alnum:]]*[[:space:]]*\\(|AssumptionViolatedException|import[[:space:]].*\\.${silencers}[[:space:]]+as[[:space:]]|typealias[[:space:]].*$silencers|noinspection|tools:ignore" "$f" |
       grep -vE "$issue_link" || true
   done)
   banned_report "silenced test or suppression without a link to an issue of this repository on the same line" "$hits"
@@ -144,12 +178,29 @@ run_banned() {
   echo "banned: clean"
 }
 
+# The script tests (scripts/tests/run.sh): the release scripts against fakes of gh, Gradle,
+# apksigner, and aapt2, on throwaway repositories. The step fails when a test fails, when
+# none ran, and when the runner did not say that tests ran and passed (a runner replaced
+# by an empty script would otherwise pass). The output goes to a file, then to the screen.
+run_script_tests() {
+  local log=build/gate/script-tests.log status=0
+  mkdir -p build/gate
+  bash scripts/tests/run.sh >"$log" 2>&1 || status=$?
+  cat "$log"
+  [ "$status" -eq 0 ] || return "$status"
+  if ! grep -Eq '^script tests: [1-9][0-9]* ran, [0-9]+ passed, 0 failed' "$log"; then
+    echo "test: the script tests did not report at least one test run and none failed; this step fails rather than passes on nothing"
+    return 1
+  fi
+}
+
 # --rerun: the build cache would otherwise restore the result files of an
 # earlier run with the same inputs, and the step would pass without running a
 # test (Phase 6 QA saw `FROM-CACHE`); the cache key covers only the inputs
 # Gradle knows of (the Lint gotcha in CLAUDE.md is one it did not).
 run_test() {
   echo "== test =="
+  run_script_tests
   gradle :app:testDebugUnitTest --rerun
 }
 
@@ -253,7 +304,7 @@ e2e_expected_tests() {
 # itself when there is no result file, and when a test is written in Java, which the reading of
 # the sources above does not see.
 e2e_every_test_ran() {
-  local expected results java file cls name missing=""
+  local expected results java file cls name testcase missing=""
   java=$(grep -rlE --include='*.java' '@([[:alnum:]_]+\.)*Test([[:space:](]|$)' app/src/androidTest 2>/dev/null || true)
   if [ -n "$java" ]; then
     echo "e2e: device tests are Kotlin: this rule reads only Kotlin sources, so a test in Java could be left out unseen. Move the test to app/src/androidTest/kotlin:"
@@ -273,7 +324,10 @@ e2e_every_test_ran() {
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     while read -r cls name; do
-      if ! grep -F "<testcase name=\"$name\" classname=\"$cls\"" "$file" | grep -q '/>[[:space:]]*$'; then
+      # A here-string, not a pipe: `grep -q` leaving early could end the first
+      # grep with SIGPIPE, and pipefail would then call a present test missing.
+      testcase=$(grep -F "<testcase name=\"$name\" classname=\"$cls\"" "$file" || true)
+      if ! grep -q '/>[[:space:]]*$' <<<"$testcase"; then
         missing="${missing}  ${file##*/}: $cls#$name"$'\n'
       fi
     done <<<"$expected"

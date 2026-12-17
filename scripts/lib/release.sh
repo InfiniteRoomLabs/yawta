@@ -1,12 +1,15 @@
+# shellcheck shell=bash
+# (the line above names the shell for the linter: a sourced file has no shebang)
+# shellcheck disable=SC2034 # release_version_name and release_version_code are the results release_version hands to the script that sourced this file
 # Shared by the release scripts (scripts/release-*.sh, scripts/changelog-section.sh).
 # Sourced, never run on its own, so it has no #USAGE line and no mise task.
 # Every function prints its reason to stderr and returns non-zero on failure.
 
 # The Build Tools whose apksigner verifies a signed APK. scripts/android-sdk.sh
 # installs them and checks lib/apksigner.jar against its pinned SHA-256 on every
-# run; app/build.gradle.kts names the same version. No gate step reads this
-# line, so a Build Tools bump that misses it fails only the release build
-# (CLAUDE.md, Gotchas).
+# run; app/build.gradle.kts names the same version. The script tests
+# (scripts/tests/cases/build-tools.sh) fail when the three differ (CLAUDE.md,
+# Gotchas).
 release_build_tools_version=37.0.0
 
 # release_version <tag>: checks that <tag> is a release tag and sets

@@ -6,9 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-17
+
+Nothing in the app changes in this release. It adds automated tests for the scripts that build, check, and publish yawta, and it is the first release that GitHub locks once it is published, so its files cannot be replaced.
+
+### Added
+
+- Tests for the release scripts, in the `test` step (`scripts/tests/`, plain bash because bats does not install through mise on Windows): `release-guard`, `release-build`, `release-verify`, `release-environment`, `rulesets`, `changelog-section`, and `scripts/lib/release.sh` run as mise runs them, on a throwaway git repository outside this one, with a fake `gh`, `java` (apksigner), `aapt2`, and `./gradlew` first on `PATH`, made-up signing values, and no way to reach GitHub, the real key, or this working tree. They cover each refusal of the Phase 3 failure tables on its own (every guard condition, version order across major, minor, and patch, a CRLF release list, a missing, empty, doubled, and dateless changelog section and a non-empty `[Unreleased]`, each signing input missing or blank by name and never by value, a wrong certificate digest, a failed `gh` read, a ruleset that differs only in the order of its rules, a dirty tree), and the gate prints how many ran and fails when none did.
+- shellcheck 0.12.0 (pinned in `mise.toml` and `mise.lock` for linux-x64 and windows-x64) runs in the `lint` step over every file under `scripts/`, warnings as errors; an exclusion is a comment beside its line with its reason.
+- A test that fails when the Build Tools version differs between `app/build.gradle.kts`, `scripts/android-sdk.sh`, and `scripts/lib/release.sh`.
+
+### Changed
+
+- `scripts/android-sdk.sh` writes the Build Tools version once (`build_tools_version`); the package and the apksigner path are built from it.
+- The script tests are isolated from the machine: a guard stops any script whose own shell finds a `gh` or `java` that is not the fake, a real `gh` has no login and no host, every run that may write names a made-up repository, and a test whose job died or a case file that did not load fails the run. The `lint` step runs shellcheck with `--norc` and without `SHELLCHECK_OPTS`, and fails on an exclusion without its codes and a reason.
+
+### Removed
+
+- The `release:version` task and `scripts/release-version.sh`: `scripts/lib/release.sh` serves both scripts that need the version (`release-guard`, `release-build`), and the release workflow never used the task.
+
 ### Fixed
 
+- `scripts/redaction-check.sh` could read a hit in a large file as no hit: it piped the file into `grep -q` under `pipefail`, and `grep` leaving at its first match could end the `printf` with SIGPIPE and fail the pipeline (found by shellcheck, SC2337). The same shape in the `e2e` check of `scripts/check.sh` could call a test that ran missing. Neither reads through a pipe any more.
 - The project imports into IntelliJ IDEA again: Gradle's own source archive, which the IDE downloads, is exempt from dependency verification like the sources jars, `gradle.properties` asks for the parallel import by name (taking it from `org.gradle.parallel` is deprecated, and a deprecation is an error here), and `CLAUDE.md` says what else the import needs
+- `scripts/redaction-check.sh` skipped terms on Windows: the term list had CR LF line ends, and every term without a `==>` part but the last ended in CR and never matched. It also read a failed `grep` or a failed temporary file as "no hit"; both now end the check as "not clean" (exit 2).
+- The release scripts no longer go on when `git status` fails (`release-build.sh`, `rulesets.sh`), and `rulesets.sh` stops when reading or setting the merge settings fails. `release-build.sh` switches `xtrace` and `verbose` off before it reads a signing input, so an inherited `SHELLOPTS=xtrace` cannot print one.
 
 ## [0.7.0] - 2026-12-16
 

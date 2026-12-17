@@ -31,6 +31,7 @@ api="repos/$repo/environments/$environment"
 
 # The environment's settings as a PUT body: the custom deployment policies
 # switched on, and whatever wait timer and required reviewers it has now.
+# shellcheck disable=SC2016 # $rules is a jq variable; gh evaluates this expression, not the shell
 body_jq='(.protection_rules // []) as $rules
   | {deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}
   + ([$rules[] | select(.type == "wait_timer") | {wait_timer}] | first // {})

@@ -8,6 +8,7 @@
 #USAGE arg "<apk>" help="The APK to check"
 #USAGE flag "--expected <digest>" help="The expected certificate SHA-256 (default: the YAWTA_CERT_SHA256 environment variable)"
 
+# shellcheck disable=SC2154 # the usage shebang sets usage_apk from the #USAGE line above
 set -euo pipefail
 
 # `mise run` starts tasks in the repository root; a relative APK path is

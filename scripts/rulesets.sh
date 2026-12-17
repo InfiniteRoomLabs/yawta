@@ -39,6 +39,7 @@ ruleset_name() {
   node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).name)' "$1"
 }
 compare_ruleset() {
+  # shellcheck disable=SC2016 # the JavaScript contains template literals with ${...}; node evaluates it, not the shell
   node -e '
     const fs = require("fs");
     const want = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
@@ -70,7 +71,8 @@ files=(.github/rulesets/*.json)
 echo "rulesets: repository $repo$([ "$dry_run" = true ] && echo ', dry run: nothing is changed')"
 commit=$(git rev-parse HEAD)
 branch=$(git rev-parse --abbrev-ref HEAD)
-if [ -n "$(git status --porcelain)" ]; then
+dirty=$(git status --porcelain) || fail "cannot read the state of the working tree"
+if [ -n "$dirty" ]; then
   [ "$dry_run" = true ] ||
     fail "the working tree differs from commit $commit ($branch); commit or remove the changes, so the rulesets applied are the ones in a commit"
   echo "rulesets: the files in the working tree, which differs from commit $commit ($branch); an apply refuses that"
@@ -103,12 +105,16 @@ for file in "${files[@]}"; do
 done
 
 settings='{allow_merge_commit, allow_squash_merge, allow_rebase_merge, delete_branch_on_merge}'
-echo "settings now:  $(gh api "repos/$repo" --jq "$settings")"
+# A command substitution inside echo's arguments hides its status (echo's own is what
+# set -e sees), so each call is assigned first and checked.
+settings_now=$(gh api "repos/$repo" --jq "$settings") || fail "cannot read the merge settings of $repo"
+echo "settings now:  $settings_now"
 echo 'settings want: {"allow_merge_commit":true,"allow_squash_merge":false,"allow_rebase_merge":false,"delete_branch_on_merge":true}'
 if [ "$dry_run" != true ]; then
-  echo "settings set:  $(gh api --method PATCH "repos/$repo" \
+  settings_set=$(gh api --method PATCH "repos/$repo" \
     -F allow_merge_commit=true -F allow_squash_merge=false -F allow_rebase_merge=false -F delete_branch_on_merge=true \
-    --jq "$settings")"
+    --jq "$settings") || fail "cannot set the merge settings of $repo"
+  echo "settings set:  $settings_set"
   echo "rulesets now:"
   gh api --paginate "repos/$repo/rulesets?includes_parents=false" --jq '.[] | "  \(.name) (id \(.id)): \(.target), \(.enforcement)"'
 fi

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# A fake Gradle wrapper for the script tests (scripts/tests/run.sh): the test's
+# throwaway repository holds it as ./gradlew, so release-build.sh never starts a
+# real build. It records its arguments, which signing variables it sees (names
+# only, plus the keystore file's content, which the test made up), and writes a
+# dummy APK as $FAKE_GRADLE_DIR/mode says: ok (default), fail (exit 1), or no-apk.
+set -u
+dir="${FAKE_GRADLE_DIR:?the fake gradlew runs only under scripts/tests/run.sh}"
+mode=ok
+[ ! -f "$dir/mode" ] || IFS= read -r mode <"$dir/mode" || true # the mode file has no final newline: read says 1 at its end
+printf '%s\n' "$*" >>"$dir/calls"
+for name in $(compgen -A export); do [[ "$name" == YAWTA_* ]] && printf '%s\n' "$name" >>"$dir/env"; done
+# What the keystore file holds while Gradle runs, and that it is there at all.
+if [ -n "${YAWTA_KEYSTORE_FILE:-}" ] && [ -f "$YAWTA_KEYSTORE_FILE" ]; then
+  printf '%s\n' "$YAWTA_KEYSTORE_FILE" >"$dir/keystore-path"
+  IFS= read -r -d '' content <"$YAWTA_KEYSTORE_FILE" || true
+  printf '%s' "$content" >"$dir/keystore-content"
+  # The access modes of the keystore's directory and of the file (meaningful on Linux).
+  printf '%s %s\n' "$(stat -c %a "${YAWTA_KEYSTORE_FILE%/*}" 2>/dev/null || echo ?)" "$(stat -c %a "$YAWTA_KEYSTORE_FILE" 2>/dev/null || echo ?)" >"$dir/keystore-mode"
+fi
+case "$mode" in
+fail) exit 1 ;;
+no-apk) exit 0 ;;
+*)
+  mkdir -p app/build/outputs/apk/release
+  printf 'a made-up apk\n' >app/build/outputs/apk/release/app-release.apk
+  ;;
+esac

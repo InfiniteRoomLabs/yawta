@@ -59,11 +59,14 @@ android_cli_sha256_windows=ab6e6a17a700c377561d0e34ddfd14703ce12edc9434224033bfd
 
 # <package path>@<version>. The platform matches compileSdk in
 # app/build.gradle.kts (release 37, minor API level 2); its version is the
-# package revision. The Build Tools match buildToolsVersion there and
-# release_build_tools_version in scripts/lib/release.sh.
+# package revision. The Build Tools version is written once in this script
+# and again in buildToolsVersion (app/build.gradle.kts) and
+# release_build_tools_version (scripts/lib/release.sh); the script tests
+# (scripts/tests/cases/build-tools.sh) fail when the three differ.
+build_tools_version=37.0.0
 build_packages=(
   "platforms/android-37.2@2"
-  "build-tools/37.0.0@37.0.0"
+  "build-tools/$build_tools_version@$build_tools_version"
   "platform-tools@37.0.3"
 )
 # What the `e2e` gate step's Gradle managed device runs on
@@ -75,9 +78,11 @@ device_packages=(
   "system-images/android-37.0/default/x86_64@6"
 )
 
-# lib/apksigner.jar of build-tools 37.0.0 (build-tools_r37_linux.zip and
-# build-tools_r37_windows.zip, each checked against the SHA-1 the index lists).
-apksigner_jar="build-tools/37.0.0/lib/apksigner.jar"
+# lib/apksigner.jar of the Build Tools above, as read from build-tools 37.0.0
+# (build-tools_r37_linux.zip and build-tools_r37_windows.zip, each checked
+# against the SHA-1 the index lists); a new Build Tools version needs a new
+# apksigner_sha256.
+apksigner_jar="build-tools/$build_tools_version/lib/apksigner.jar"
 apksigner_sha256=2defad215d7ff52968a409cde528cdaef7918b115e276b8e3378ca7a178e4180
 
 sdk_packages=("${build_packages[@]}")

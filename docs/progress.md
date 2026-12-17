@@ -1,9 +1,14 @@
 # Progress
 
-Living status doc. Read first, update at every phase boundary. Last updated: 2026-12-16.
+Living status doc. Read first, update at every phase boundary. Last updated: 2026-12-17.
 
 ## Current state
 
+- Phase 9.1 is done (v0.7.1): the release scripts, the rulesets and environment scripts, and the redaction check have 168 automated tests, run in the gate's `test` step on made-up repositories with fakes for `gh`, Gradle, and the SDK tools; shellcheck runs in `lint`. Nothing in the app changed.
+- The redaction check on Windows had skipped every term without a `==>` part except the last, since Phase 0. It is repaired and tested. On 2026-12-17 the lead scanned every blob (1090), path, commit message (159), and the public pull request and release text with a separate program against all 18 terms: the only match is the commit identity the owner accepted on 2026-12-10.
+- Repository settings since 2026-12-17: immutable releases, secret scanning, push protection, Dependabot alerts, and private vulnerability reporting are on; administrators cannot bypass the rules of the `release` environment (spec 12.2 callout).
+- The owner uses v0.7.0 on an Android 17 phone and gets updates from the GitHub releases through Obtainium. They treat the app as the start of months of changes, not as finished.
+- The full gate ran green on a second machine (Linux, 8 threads) on 2026-12-17 in 657 s, against 986 s on the development machine, whose memory is suspect; Phase 9.1.1 makes that one command.
 - Phase 9 is done (v0.7.0): session reminders. `domain.schedule` computes the one next reminder from the plan, the lead, and an injected clock and zone; `yawta.alerts` keeps one wall-clock exact alarm and one notification in step with the plan, the settings, the permission, and the clock at every trigger (app start, the alarm, a settings or plan change, boot, time set, zone change, package replaced). Every trigger shows a reminder whose time has passed until 15 minutes after its session started, once (lead decision of 2026-12-16, spec F-15 callout). Reminders are off until the user turns them on, in Settings or on the one-time question after the first import. `RECEIVE_BOOT_COMPLETED` joined the manifest; both new receivers are not exported. On the managed device reminders came at most 3 seconds late, also with the process killed, in forced deep idle, after clock and zone changes, a package replace, and a reboot. 14 device tests; line coverage is 99 percent.
 - The Phase 9 fix round was green at 04:16 on 2026-12-16 and the session leading Phases 5 to 9 then went quiet; the session that led Phases 3 and 4 re-ran the gate, read the diff, and shipped it the same evening.
 - Phase 8 is done (v0.6.0): timers. One timer for the whole app, started by an item's Start button or by a set tap (the rest), shown in a bar above the navigation on every destination, kept in `files/datastore/timer.json` (at most 4096 bytes), and ended by an exact elapsed-time alarm, so it survives rotation, backgrounding, and process death, and not a reboot. `yawta.alerts` owns the alarm, `TimerReceiver` (not exported), and the notifications: a silent countdown with Stop while the app is in the background, and a finished alert, with sound only when Settings says so. The notification permission is asked when the first timer starts. The manifest requests exactly four permissions and the `build` step fails on one more or one less. On the managed device the alert came at most 1.5 seconds late, also with the process killed, in forced deep idle, and (with the process alive) after a clock change. 690 unit tests and 13 device tests; line coverage is 99 percent.
@@ -44,9 +49,10 @@ A shipped phase is identified by its pull request; the merge commit is the one `
 | 7 tracked-values-log | SHIPPED 2026-12-15 | `phase-7/tracked-values-log`, pull request #9 | Tracked fields with carry-forward, the Log screen, one list row per item, v0.5.0. Reports in `docs/phases/7/reports/` |
 | 8 timers | SHIPPED 2026-12-15 | `phase-8/timers`, pull request #10 | One timer, the bar, the end alarm, notifications and their permission, MT-003 written, v0.6.0. Reports in `docs/phases/8/reports/` |
 | 9 reminders | SHIPPED 2026-12-16 | `phase-9/reminders`, pull request #11 | The next reminder, its alarm and notification, system events, the one-time question, MT-002 and MT-004 written, v0.7.0. Reports in `docs/phases/9/reports/` |
-| 9.1 release-script-tests | not started | `phase-9.1/release-script-tests` | Approved 2026-12-14. Patch release |
+| 9.1 release-script-tests | SHIPPED 2026-12-17 | `phase-9.1/release-script-tests`, pull request #13 | 168 script tests, shellcheck in the gate, the redaction check repaired, v0.7.1. Reports in `docs/phases/9.1/reports/` |
+| 9.1.1 faster-gate | not started | `phase-9.1.1/faster-gate` | Approved 2026-12-17. No release of its own |
 | 9.2 emulator-manual-tests | not started | `phase-9.2/emulator-manual-tests` | Approved 2026-12-14. Patch release |
-| 10 hardening | not started | `phase-10/hardening` | Attended (manual tests on the phone). v1.0.0 |
+| 10 hardening | not started | `phase-10/hardening` | Scope and version changed by the owner on 2026-12-17 (`GOAL.md`, row 10). v0.8.0 |
 | 11 history-scrub | not started | `phase-11/history-scrub` | Attended. Audit only unless a leak is found |
 
 ## Carried into later phases
@@ -76,6 +82,7 @@ Findings of the review gates that were triaged as "not in this phase". Each belo
 | Phase 10 | With the backup rules: exclude `plan/active.json.bad` and `plan/active-*.json.tmp` (a temporary file a killed import leaves; swept only after a later write) from cloud backup and device transfer | Phase 4 SEC advisory 7; Phase 5 SEC advisory 10 |
 | Phase 10 | Measure the first start in a fresh process with the largest valid plans on a non-debuggable (release) build, and decide whether the parse needs work: QA measured 10 to 14.5 seconds to the plan's name on the emulator in a debuggable build (1 to 2 seconds warm), and `NotesLoadTest` now bounds it at 30 seconds | Phase 5 QA finding 5; SEC advisory 8 |
 | Phase 10 | Import: on API 35 and later, require `ComponentCaller.checkContentUriPermission(uri, FLAG_GRANT_READ_URI_PERMISSION)` for a shared URI (caller from `getCurrentCaller()` in `onCreate` and `onNewIntent(Intent, ComponentCaller)`; treat `IllegalArgumentException` and `SecurityException` as unusable), so the app reads only what the sender could read; needs a test with a real sender, and the `ClipData` rule of Phase 5 is the stand-in until then | Phase 5 SEC advisory 4; QA finding 10 |
+| Phase 10 | The release jobs of `release.yml` install shellcheck too (`mise.toml [tools]` is shared with the gate); the `build` job holds the signing secrets and never runs it, but a tool it does not use is still downloaded there. Give the release jobs only the tools they run (or install by name), without touching what the gate pins | Phase 9.1 SEC advisory 6 |
 | Phase 10 | At font scale 2.0 on a 320 dp wide screen the navigation labels "Notes" and "Settings" break inside the word (nothing is clipped): `labelMedium` is 15 sp display bold for the week strip, and the navigation bar takes its labels from the same slot. A style of its own for the week strip or a smaller label, with a `YawtaApp` test at that size (Phase 5 QA saw "Setting" / "s" on the 1080 x 1920, 420 dpi emulator too, both themes) | Phase 4 QA finding 6; CR advisory 7; Phase 5 QA finding 13 |
 | Phase 9.2 | With the Files app automation: share a plan from the Files app, so the grant path a file manager takes (read access granted to the one file, which also makes its provider visible to the app) is tested; E2E-08 and E2E-09 name the test APK's exported provider with no grant, and Phase 5 checked the grant path by hand only | Phase 5 CR advisory 5 (b); QA finding 11 |
 | Phase 6 | Left from the Phase 5 code review, none blocking: an `Invalid` import result can carry no error (make that state unrepresentable or handle it); `PlanStore` reads the wall clock instead of an injected provider (spec section 9: time enters only through injected providers); one test that cannot fail and one view model test whose name does not say what it checks; the labels of `ui -> android` and `ui -> domain` in the architecture model; `active.json.bad` is not overwritten by the next import although spec section 6 says it is; the Restore sample plan question lives outside the import flow's state | Phase 5 CR advisories 4, 7, 8, 9, 10, 11 |
@@ -102,11 +109,11 @@ Findings of the review gates that were triaged as "not in this phase". Each belo
 | Phase 10 | Optional simplifications 4 and 12 to 18 of the Phase 9 lane, as the code is touched | Phase 9 simplification |
 | Phase 10 | Backup rules also decide `files/datastore/reset` and the `lastReminder` member of `settings.json`: a transferred `lastReminder` can hold back one reminder on another phone | Phase 9 ship, the lead's inference, not run |
 
-The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 to Phase 9 rows are done or were re-carried in their gates.
+The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 to Phase 9 rows are done or were re-carried in their gates. Of the Phase 10 rows, `GOAL.md` row 10 says which are in Phase 10 and which the owner moved to later on 2026-12-17.
 
 ## Waiting on the owner (not blocking any phase)
 
-- Repository security settings that only the settings pages offer: immutable releases, secret scanning and push protection, and turning off the `release` environment's admin bypass (Phase 3 SEC advisories 3 and 8).
+- Done on 2026-12-17 (the lead, with the owner's approval; the admin bypass by the owner): immutable releases, secret scanning and push protection, Dependabot alerts, private vulnerability reporting, and the `release` environment's admin bypass turned off (Phase 3 SEC advisories 3 and 8; spec section 12.2 callout). Nothing is left open here from that list.
 - The commits carry the owner's name and a no-reply address derived from a personal account name; with v0.1.0 tagged the history can no longer be rewritten (R-12). Recorded as accepted, since the owner chose that identity on 2026-12-10 (Phase 3 SEC advisory 4).
 - The Phase 3 QA lane ran a cleanup that removed `.worktrees/` in the development clone without first confirming it had created it. Git showed no linked worktree; if the owner kept anything there, it is gone (Phase 3 QA finding 12).
 - F-07 as written: with a stored count above the shown circles (stored 3, the sets option now 2), the first tap on circle 2 sets the count to 2 and nothing on screen changes; the second tap takes it to 1. Changing that is a spec change (Phase 6 CR advisory 8).
@@ -166,9 +173,13 @@ The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 to Pha
 - 2026-12-16 (Phase 9): a manifest receiver that is not exported gets boot completed, time set, time zone changed, and package replaced with the app's process not running (facts X-5 and X-6 CONFIRMED on the managed device). The boot broadcast arrived more than a minute after the restart, so a reminder due in between is late by that much.
 - 2026-12-16 (Phase 9): a background broadcast that reads a 2 MiB settings file took 21 seconds; the settings file is limited to 64 KiB (spec section 6).
 
+- 2026-12-16 (Phase 9 ship): v0.7.0 was published by the release workflow on its first run; the downloaded APK passed its checksum and `mise run release:verify`. The Phase 9 merge is `c89d0fe`.
+- 2026-12-16: pull request #12 (merge `43a1687`) lets IntelliJ IDEA import the project (`CLAUDE.md` Gotchas); no release of its own, it ships with v0.7.1.
+- 2026-12-17 (Phase 9.1 premise): CI is green on `main` at `43a1687`; the local premise gate was skipped on purpose (lead decision: the owner asked for a low load on the development machine, and nothing but build settings changed since the last local green run). shellcheck 0.12.0 (published 2026-12-03) and bats 1.14.0 (2026-07-21) are the newest stable releases, both in the mise registry, with no published security advisory in either repository; whether bats runs in Git Bash through mise is left to the Phase 9.1 implementer.
+
 ## Next action
 
-Run `/goal complete everything in @GOAL.md` to ship Phase 9.1 (release-script-tests).
+Run `/goal complete everything in @GOAL.md` to complete Phase 9.1.1 (faster-gate).
 
 ## How to resume in a fresh session
 

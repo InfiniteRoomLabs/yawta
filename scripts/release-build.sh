@@ -27,7 +27,12 @@
 #USAGE flag "--out <dir>" default="build/release" help="Where the APK and its checksum file go, relative to the repository root"
 #USAGE flag "--keystore-dir <dir>" help="A directory that must not exist yet, for the keystore while Gradle runs (default: a new temporary directory); it is removed as soon as Gradle returns"
 
+# shellcheck disable=SC2154 # the usage shebang sets usage_tag from the #USAGE line above
 set -euo pipefail
+# An inherited SHELLOPTS=xtrace (or verbose) would print every command with its expanded
+# arguments, the signing inputs included, as soon as step 1 reads them. Switch both off
+# before anything reads an input.
+set +xv
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
@@ -52,7 +57,8 @@ unset value
 # Gradle reads to Gradle alone. (YAWTA_CERT_SHA256 is public.)
 export -n YAWTA_KEYSTORE_B64 YAWTA_KEYSTORE_PASSWORD YAWTA_KEY_ALIAS YAWTA_KEY_PASSWORD
 release_version "$usage_tag" || fail "not a release tag"
-[ -z "$(git status --porcelain)" ] || fail "the working tree is not clean; a release is built from a committed tree only"
+dirty=$(git status --porcelain) || fail "cannot read the state of the working tree"
+[ -z "$dirty" ] || fail "the working tree is not clean; a release is built from a committed tree only"
 commit=$(git rev-parse HEAD)
 if tagged=$(git rev-parse --verify --quiet "refs/tags/$usage_tag^{commit}"); then
   [ "$tagged" = "$commit" ] || fail "$usage_tag names $tagged, but HEAD is $commit"

@@ -37,7 +37,20 @@ if [ -z "$terms_raw" ]; then
   exit 0
 fi
 
+# A resolver on Windows (Python) ends its lines with CR LF; mapfile -t keeps the CR, and a
+# term that ends in one never matches (every term but the last, unless a "==>" part cut it).
+terms_raw=${terms_raw//$'\r'/}
 mapfile -t terms <<<"$terms_raw"
+
+# Each file is written once to a temporary file and grep reads that: grep's status 1 is "no
+# hit", anything else (grep failed, or the file could not be written) is an error, never
+# "clean". (A here-string larger than the pipe buffer also goes through a temporary file,
+# but bash's failure to write it reads as status 1, "no hit".)
+scan_file=$(mktemp) || {
+  echo "redaction-check: cannot make a temporary file; not clean" >&2
+  exit 2
+}
+trap 'rm -f "$scan_file"' EXIT
 
 # Short terms (< 8 chars) are ordinary-English-word collision risks; require
 # word boundaries for those. Longer terms are specific enough that a
@@ -71,21 +84,36 @@ content_of() {
 found=0
 
 scan_terms() {
-  local file="$1" content="$2" i term search escaped hit
+  local file="$1" content="$2" i term search escaped rc
+  printf '%s\n' "$content" >"$scan_file" || {
+    echo "redaction-check: cannot write $file to a temporary file; not clean" >&2
+    exit 2
+  }
   for i in "${!terms[@]}"; do
     term="${terms[$i]}"
     search="${term%%==>*}"
     [ -z "$search" ] && continue
     if [ "${#search}" -lt "$short_term_threshold" ]; then
       escaped=$(printf '%s' "$search" | sed 's/[][\.^$*+?(){}|\\]/\\&/g')
-      hit=$(printf '%s' "$content" | grep -qiE "\\b${escaped}\\b" && echo 1 || true)
+      # A file, not a pipe: with pipefail, `grep -q` leaving at its first match
+      # could end the writer with SIGPIPE, and a hit would read as no hit.
+      rc=0
+      grep -qiE "\\b${escaped}\\b" "$scan_file" || rc=$?
     else
-      hit=$(printf '%s' "$content" | grep -qiF -- "$search" && echo 1 || true)
+      rc=0
+      grep -qiF -- "$search" "$scan_file" || rc=$?
     fi
-    if [ -n "$hit" ]; then
+    case "$rc" in
+    0)
       echo "redaction-check: possible leak in $file (term #$i)" >&2
       found=1
-    fi
+      ;;
+    1) ;;
+    *)
+      echo "redaction-check: grep failed (status $rc) on $file; not clean" >&2
+      exit 2
+      ;;
+    esac
   done
 }
 
