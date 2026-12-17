@@ -166,6 +166,10 @@ The Phase 3 rows above are done (Phase 3 gate and fix round). The Phase 4 to Pha
 - 2026-12-16 (Phase 9): a manifest receiver that is not exported gets boot completed, time set, time zone changed, and package replaced with the app's process not running (facts X-5 and X-6 CONFIRMED on the managed device). The boot broadcast arrived more than a minute after the restart, so a reminder due in between is late by that much.
 - 2026-12-16 (Phase 9): a background broadcast that reads a 2 MiB settings file took 21 seconds; the settings file is limited to 64 KiB (spec section 6).
 
+- 2026-12-16 (Phase 9 ship): v0.7.0 was published by the release workflow on its first run; the downloaded APK passed its checksum and `mise run release:verify`. The Phase 9 merge is `c89d0fe`.
+- 2026-12-16: pull request #12 (merge `43a1687`) lets IntelliJ IDEA import the project (`CLAUDE.md` Gotchas); no release of its own, it ships with v0.7.1.
+- 2026-12-17 (Phase 9.1 premise): CI is green on `main` at `43a1687`; the local premise gate was skipped on purpose (lead decision: the owner asked for a low load on the development machine, and nothing but build settings changed since the last local green run). shellcheck 0.12.0 (published 2026-12-03) and bats 1.14.0 (2026-07-21) are the newest stable releases, both in the mise registry, with no published security advisory in either repository; whether bats runs in Git Bash through mise is left to the Phase 9.1 implementer.
+
 ## Next action
 
 Run `/goal complete everything in @GOAL.md` to ship Phase 9.1 (release-script-tests).
