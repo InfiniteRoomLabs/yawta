@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - `scripts/android-sdk.sh` writes the Build Tools version once (`build_tools_version`); the package and the apksigner path are built from it.
+- The script tests are isolated from the machine: a guard stops any script whose own shell finds a `gh` or `java` that is not the fake, a real `gh` has no login and no host, every run that may write names a made-up repository, and a test whose job died or a case file that did not load fails the run. The `lint` step runs shellcheck with `--norc` and without `SHELLCHECK_OPTS`, and fails on an exclusion without its codes and a reason.
 
 ### Removed
 
@@ -24,6 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `scripts/redaction-check.sh` could read a hit in a large file as no hit: it piped the file into `grep -q` under `pipefail`, and `grep` leaving at its first match could end the `printf` with SIGPIPE and fail the pipeline (found by shellcheck, SC2337). The same shape in the `e2e` check of `scripts/check.sh` could call a test that ran missing. Both use a here-string now.
 - The project imports into IntelliJ IDEA again: Gradle's own source archive, which the IDE downloads, is exempt from dependency verification like the sources jars, `gradle.properties` asks for the parallel import by name (taking it from `org.gradle.parallel` is deprecated, and a deprecation is an error here), and `CLAUDE.md` says what else the import needs
+- `scripts/redaction-check.sh` skipped terms on Windows: the term list had CR LF line ends, and every term without a `==>` part but the last ended in CR and never matched. It also read a failed `grep` or a failed temporary file as "no hit"; both now end the check as "not clean" (exit 2).
+- The release scripts no longer go on when `git status` fails (`release-build.sh`, `rulesets.sh`), and `rulesets.sh` stops when reading or setting the merge settings fails. `release-build.sh` switches `xtrace` and `verbose` off before it reads a signing input, so an inherited `SHELLOPTS=xtrace` cannot print one.
 
 ## [0.7.0] - 2026-12-16
 

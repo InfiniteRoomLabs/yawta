@@ -197,3 +197,13 @@ test_happy_guard_takes_a_releases_file_relative_to_the_repository_root() {
   expect_status 0
   expect_err "greater than every existing release (1)"
 }
+
+test_edge_guard_passes_a_changelog_without_an_unreleased_heading() {
+  no_releases
+  guard_passes v0.1.10
+}
+
+test_edge_guard_passes_an_unreleased_heading_that_holds_only_a_subheading() {
+  no_releases
+  guard_passes v0.1.11
+}

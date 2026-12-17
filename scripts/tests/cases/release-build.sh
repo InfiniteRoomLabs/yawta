@@ -8,14 +8,14 @@
 
 tag=v0.5.0 # names HEAD in the throwaway repository
 
-# build_ready: a repository of its own, the SDK fakes, the five inputs, and an APK that
-# passes every check; $ks is where the keystore goes.
 # badging <code> <name>: what the fake aapt2 prints (after the three attributes aapt2 prints
 # before them, and with one after them, as the real one does).
 badging() {
   printf "package: name='com.example.made.up' versionCode='%s' versionName='%s' platformBuildVersionName='17'\n" "$1" "$2" >"$t/aapt/badging"
 }
 
+# build_ready: a repository of its own, the SDK fakes, the five inputs, and an APK that
+# passes every check; $ks is where the keystore goes.
 build_ready() {
   own_repo
   fake_sdk
@@ -31,7 +31,7 @@ build_ready() {
 
 run_build() { run_script release-build "${1:-$tag}" --keystore-dir "$ks" "${@:2}"; }
 
-# build_refused <message part>: the build stopped before Gradle started.
+# refused_before_gradle <message part>: the build stopped before Gradle started.
 refused_before_gradle() {
   expect_status 1
   expect_err "release-build: $1"
@@ -50,6 +50,7 @@ test_happy_build_signs_checks_and_writes_the_release_files() {
   expect_status 0
   expect_out "release-build: version 0.5.0, version code 5000, commit $head_commit"
   expect_err "release-build: removed the keystore directory"
+  expect_eq "$(grep -c 'removed the keystore directory' <<<"$err")" 1 "the removal is reported once"
   expect_out "release-build: wrote build/release/yawta-0.5.0.apk and build/release/yawta-0.5.0.apk.sha256 (SHA-256 "
   expect_out "certificate SHA-256: $digest_lower"
   # The files: Gradle's APK, and a checksum file `sha256sum -c` reads.
@@ -58,18 +59,16 @@ test_happy_build_signs_checks_and_writes_the_release_files() {
   (cd "$repo/build/release" && sha256sum -c yawta-0.5.0.apk.sha256 >/dev/null 2>&1)
   expect_eq "$?" 0 "sha256sum -c reads the checksum file"
   # What Gradle was asked for.
-  expect_call gradle "--no-daemon --no-configuration-cache --no-build-cache --console=plain --warning-mode=fail"
-  expect_call gradle "--dependency-verification strict"
-  expect_call gradle "-Pkotlin.compiler.execution.strategy=in-process"
-  expect_call gradle "-Pyawta.signed=true"
-  expect_call gradle "-Pyawta.versionName=0.5.0 -Pyawta.versionCode=5000 -Pyawta.commit=$head_commit"
-  expect_call gradle ":app:assembleRelease :app:checkReleaseManifestPermissions"
+  # The whole command line, so an extra flag (a -Pyawta.signed=false after the true) or task shows.
+  expect_eq "$(<"$t/gradle/calls")" "--no-daemon --no-configuration-cache --no-build-cache --console=plain --warning-mode=fail --dependency-verification strict -Pkotlin.compiler.execution.strategy=in-process -Pyawta.signed=true -Pyawta.versionName=0.5.0 -Pyawta.versionCode=5000 -Pyawta.commit=$head_commit :app:assembleRelease :app:checkReleaseManifestPermissions" "the one Gradle call"
   expect_call java "verify --print-certs -v -Werr"
   expect_call aapt "dump badging"
   expect_eq "$(<"$t/aapt/keystore-seen")$(<"$t/java/keystore-seen")" "gonegone" "the keystore is gone before aapt2 and apksigner start"
   # The keystore Gradle saw: decoded, in the directory asked for, gone afterwards, private on Linux.
   expect_eq "$(<"$t/gradle/keystore-content")" "$made_up_keystore_text" "the keystore file Gradle saw"
-  expect_in "$(<"$t/gradle/keystore-path")" "ks" "its directory is the one asked for"
+  keystore_seen=$(<"$t/gradle/keystore-path")
+  keystore_seen=${keystore_seen//\\//}
+  expect_eq "${keystore_seen##*/ks/}" "release.p12" "the keystore is release.p12 in the directory asked for"
   expect_no_path "$ks"
   if [ "$(uname -s)" = Linux ]; then
     expect_eq "$(<"$t/gradle/keystore-mode")" "700 600" "mode of the directory and the file (umask 077)"
@@ -133,7 +132,7 @@ test_sad_build_names_the_one_input_that_is_missing_or_blank() {
   local forms=("unset" "" "   " $'\t' $'\r\n')
   local i
   for i in 0 1 2 3 4; do
-    build_ready
+    signing_env
     if [ "${forms[$i]}" = unset ]; then unset "${names[$i]}"; else export "${names[$i]}=${forms[$i]}"; fi
     run_build
     refused_before_gradle "empty or not set: ${names[$i]}; a release build needs all of"
@@ -145,7 +144,7 @@ test_sad_build_names_the_inputs_that_are_missing_in_the_order_it_lists_them() {
   unset YAWTA_KEY_ALIAS YAWTA_CERT_SHA256
   run_build
   refused_before_gradle "empty or not set: YAWTA_KEY_ALIAS, YAWTA_CERT_SHA256; a release build needs all of"
-  build_ready
+  signing_env
   unset YAWTA_KEYSTORE_B64 YAWTA_KEYSTORE_PASSWORD YAWTA_KEY_ALIAS YAWTA_KEY_PASSWORD YAWTA_CERT_SHA256
   run_build
   refused_before_gradle "empty or not set: YAWTA_KEYSTORE_B64, YAWTA_KEYSTORE_PASSWORD, YAWTA_KEY_ALIAS, YAWTA_KEY_PASSWORD, YAWTA_CERT_SHA256; a release build needs all of"
@@ -319,4 +318,32 @@ test_corner_build_takes_the_expected_digest_in_keytools_form_with_the_apksigner_
   run_build
   expect_status 0
   expect_file "$repo/build/release/yawta-0.5.0.apk"
+}
+
+test_raging_build_refuses_a_tree_git_cannot_read() {
+  build_ready
+  printf 'changed\n' >>"$repo/CHANGELOG.md"
+  printf 'not an index' >"$repo/.git/index"
+  run_build
+  refused_before_gradle "cannot read the state of the working tree"
+}
+
+test_raging_build_under_an_inherited_xtrace_prints_no_secret() {
+  # SHELLOPTS=xtrace in the environment makes every bash start with `set -x`; without
+  # `set +xv` at the top of the script, the trace holds the five inputs it reads. The
+  # variable cannot be set in this shell (it is read-only), so usage is started through env.
+  build_ready
+  status=0
+  # shellcheck disable=SC2034 # status is read by expect_status (lib.sh)
+  (cd "$repo" && env SHELLOPTS=xtrace usage bash scripts/release-build.sh "$tag" --keystore-dir "$ks") >"$t/out" 2>"$t/err" </dev/null || status=$?
+  slurp "$t/out" out
+  slurp "$t/err" err
+  expect_status 0
+  # The control: the trace was on in the shell the script started in (the runner's guard is
+  # read first), so a script that did not switch it off would have printed its inputs.
+  expect_err "script_tests_guard=ran"
+  local secret
+  for secret in "${secret_values[@]}"; do
+    expect_no_output "$secret"
+  done
 }

@@ -4,7 +4,8 @@
 # (bats does not install through mise on Windows).
 #
 # What it tests: scripts/release-guard.sh, release-build.sh, release-verify.sh,
-# release-environment.sh, rulesets.sh, changelog-section.sh, and scripts/lib/release.sh,
+# release-environment.sh, rulesets.sh, changelog-section.sh, redaction-check.sh (with a made-up
+# term resolver), and scripts/lib/release.sh,
 # each started as a mise task starts it (`usage bash scripts/<name>.sh`), plus the
 # places the Build Tools version is written in (cases/build-tools.sh).
 #
@@ -15,10 +16,17 @@
 #   - the scripts run on a throwaway git repository in a new directory under the
 #     system's temporary directory (refused when that is inside this repository),
 #     with a copy of scripts/ and tags of its own;
-#   - every YAWTA_*, GH_*, GITHUB_*, and GIT_* variable that can matter is removed
-#     first and the tests set their own made-up values; git reads no configuration of
-#     the machine;
-#   - before and after, the real repository's HEAD and `git status --porcelain` are
+#   - every YAWTA_*, GH_*, GITHUB_*, FAKE_*, ANDROID_*, E2E_*, GIT_*, usage_*, USAGE_*, and REDACTION_*
+#     variable (REDACTION_TERMS_RESOLVER names the real term list), MISE_ORIGINAL_CWD, BASH_ENV, ENV, CDPATH, XDG_CONFIG_HOME, and the proxy
+#     variables are removed first and the tests set their own made-up values; git reads no
+#     configuration of the machine;
+#   - a guard that bash reads before each script's first line (BASH_ENV) stops the script
+#     unless gh and java are the fakes in its own shell, and a probe proves the guard runs
+#     before any test does;
+#   - a real gh that is reached anyway finds no login, a host that does not resolve, and a
+#     token that is not one; every run that may write names a made-up repository;
+#   - before and after, the real repository's HEAD, branches, tags, stash, local configuration,
+#     and `git status --porcelain` are
 #     compared; a difference fails the run.
 # Nothing here is a switch of a release script: the scripts have no test mode.
 #
@@ -44,19 +52,35 @@ for tool in usage git node base64 sha256sum realpath; do
 done
 
 # --- a clean environment -------------------------------------------------------------
-# No inherited signing input, token, or git setting reaches a script under test.
+# No inherited signing input, token, git setting, usage argument, or shell start-up file
+# reaches a script under test. usage keeps an inherited usage_* variable of a flag that was
+# not given; bash reads the file BASH_ENV names before a script's first line; CDPATH turns
+# the scripts' `cd scripts/..` into another directory; gh reads its login from
+# XDG_CONFIG_HOME; a proxy sees every request.
 while IFS= read -r name; do
   unset "$name"
-done < <(env | sed -n 's/^\(\(YAWTA_\|GH_\|GITHUB_\|FAKE_\|MISE_ORIGINAL_CWD\|ANDROID_\|E2E_\|GIT_\)[A-Za-z0-9_]*\)=.*/\1/p')
-unset TMPDIR
+done < <(env | sed -n 's/^\(\(YAWTA_\|GH_\|GITHUB_\|FAKE_\|MISE_ORIGINAL_CWD\|ANDROID_\|E2E_\|GIT_\|usage_\|USAGE_\|USAGECLI_\|REDACTION_\)[A-Za-z0-9_]*\)=.*/\1/p')
+unset TMPDIR BASH_ENV ENV CDPATH XDG_CONFIG_HOME SHELLCHECK_OPTS \
+  HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy
 # `usage bash <script>` looks `bash` up in the Windows system directory first, which holds
-# the WSL launcher, not Git Bash; name the bash that runs this file.
-if command -v cygpath >/dev/null 2>&1; then USAGE_SHELL_BASH=$(cygpath -w "$BASH") && export USAGE_SHELL_BASH; fi
+# the WSL launcher, not Git Bash; name the bash that runs this file, on every system.
+if command -v cygpath >/dev/null 2>&1; then USAGE_SHELL_BASH=$(cygpath -w "$BASH"); else USAGE_SHELL_BASH=$BASH; fi
+export USAGE_SHELL_BASH
 
 run_dir=$(mktemp -d)
-case "$(cd "$run_dir" && pwd)/" in
-"$repo_root"/*)
-  echo "script tests: the temporary directory $run_dir is inside the repository; set TMPDIR elsewhere" >&2
+# Compared in one spelling: under Git Bash /tmp is a mount, so a temporary directory inside
+# the repository could read as /tmp/... and pass a comparison of the logical paths.
+if command -v cygpath >/dev/null 2>&1; then
+  run_real=$(cygpath -m "$run_dir") && root_real=$(cygpath -m "$repo_root")
+else
+  run_real=$(cd "$run_dir" && pwd -P) && root_real=$(cd "$repo_root" && pwd -P)
+fi || {
+  echo "script tests: cannot resolve the temporary directory or the repository" >&2
+  exit 2
+}
+case "$run_real/" in
+"$root_real"/*)
+  echo "script tests: the temporary directory $run_dir is inside the repository; point the system's temporary directory elsewhere (TEMP and TMP on Windows; /tmp on Linux, since TMPDIR is removed above)" >&2
   exit 2
   ;;
 esac
@@ -66,6 +90,10 @@ mkdir -p "$run_dir/bin" "$run_dir/home"
 # The directory of the throwaway repository and the git setup for every git call.
 export HOME="$run_dir/home"
 export GIT_CONFIG_NOSYSTEM=1
+# A git started inside the run directory never looks for a repository above it, so a
+# throwaway copy that lost its .git could not make a script act on another repository.
+GIT_CEILING_DIRECTORIES=$(dirname "$run_dir")
+export GIT_CEILING_DIRECTORIES
 export GIT_CONFIG_GLOBAL="$run_dir/gitconfig"
 cat >"$GIT_CONFIG_GLOBAL" <<EOF
 [user]
@@ -93,15 +121,85 @@ export PATH="$run_dir/bin:$PATH"
   exit 2
 }
 
+# A real gh that is reached anyway cannot reach or log in to github.com: an empty
+# configuration directory, a host that does not resolve, and a token that is not one.
+mkdir -p "$run_dir/gh-config"
+export GH_CONFIG_DIR="$run_dir/gh-config" GH_HOST=script-tests.invalid GH_TOKEN=script-tests-not-a-token GH_ENTERPRISE_TOKEN=script-tests-not-a-token
+
+# The guard: every bash the tests start reads this file before its script's first line (a
+# non-interactive bash reads BASH_ENV), and it stops the script unless gh and java are the
+# fakes in that very shell. The check above sees only this shell's PATH; a start-up file, a
+# test, or a shell that usage starts elsewhere could change a script's.
+guard="$run_dir/guard.sh"
+cat >"$guard" <<EOF
+script_tests_guard=ran
+hash gh java 2>/dev/null
+if ! [ "\${BASH_CMDS[gh]:-}" -ef "$run_dir/bin/gh" ] || ! [ "\${BASH_CMDS[java]:-}" -ef "$run_dir/bin/java" ]; then
+  echo "script tests: gh or java is not the fake in the shell of \${BASH_SOURCE[1]:-\$0}; it is stopped before its first line" >&2
+  : >>"$run_dir/guard-tripped"
+  exit 97
+fi
+EOF
+export BASH_ENV="$guard"
+
+# One probe, started exactly as run_in starts a script under test, before any test: the
+# guard ran in its shell, a usage flag arrived, and the fake gh answered. A usage or shell
+# that loses the environment (a bash under WSL gets neither BASH_ENV nor PATH) stops the
+# run here, before any script under test could reach a gh that is not the fake.
+mkdir -p "$run_dir/probe/gh"
+# shellcheck disable=SC2016 # the probe's lines are expanded by the probe's shell, not this one
+printf '%s\n' '#!/usr/bin/env -S usage bash' '#USAGE flag "--probe <probe>"' \
+  '[ "${usage_probe:-}" = ok ] && [ "${script_tests_guard:-}" = ran ] && gh probe' >"$run_dir/probe/probe.sh"
+printf 'probe\t0\t-\n' >"$run_dir/probe/gh/rules"
+(cd "$run_dir/probe" && FAKE_GH_DIR="$run_dir/probe/gh" usage bash probe.sh --probe ok) </dev/null >"$run_dir/probe/out" 2>&1
+probe_status=$?
+if [ "$probe_status" -ne 0 ] || ! grep -qx probe "$run_dir/probe/gh/calls" 2>/dev/null || [ -e "$run_dir/guard-tripped" ]; then
+  echo "script tests: a script started through usage did not run guarded with the fake gh (status $probe_status): $(tr '\n' '|' <"$run_dir/probe/out")" >&2
+  exit 2
+fi
+
 # shellcheck source=lib.sh
 source scripts/tests/lib.sh
 # shellcheck source=../lib/release.sh
 source scripts/lib/release.sh
 
-repo=$repo_root # replaced by the throwaway repository before any test runs
-real_repo=$repo_root
-real_state() { printf '%s\n%s\n' "$(git -C "$real_repo" rev-parse HEAD)" "$(git -C "$real_repo" status --porcelain)"; }
-state_before=$(real_state)
+repo=/nonexistent/script-tests-repo # each test sets the throwaway repository; nothing outside a test may use it
+# The real repository's HEAD, branches, tags, stash, local configuration, and status; fails
+# when git does, so two failed reads never compare equal. (Remote refs are left out: a fetch
+# in another shell may move them.)
+real_state() {
+  git -C "$repo_root" rev-parse HEAD && git -C "$repo_root" for-each-ref refs/heads refs/tags &&
+    git -C "$repo_root" stash list && git -C "$repo_root" config --local --list && git -C "$repo_root" status --porcelain
+}
+state_before=$(real_state) || {
+  echo "script tests: git cannot read the state of this repository, so the run could not see a test change it" >&2
+  exit 2
+}
+
+# Every release script has a case file of its name and is copied into the throwaway
+# repository, and no case file is missing: a new script without tests, or a deleted case
+# file, stops the run instead of passing with fewer tests.
+template_scripts="release-guard release-build release-verify release-environment rulesets changelog-section redaction-check"
+for name in $template_scripts build-tools release-version; do
+  [ -f "scripts/tests/cases/$name.sh" ] || {
+    echo "script tests: scripts/tests/cases/$name.sh is missing" >&2
+    exit 2
+  }
+done
+for script in scripts/release-*.sh; do
+  name=${script##*/}
+  name=${name%.sh}
+  if [[ " $template_scripts " != *" $name "* ]] || [ ! -f "scripts/tests/cases/$name.sh" ]; then
+    echo "script tests: $script has no case file scripts/tests/cases/$name.sh or is not in template_scripts of run.sh" >&2
+    exit 2
+  fi
+done
+for case_file in scripts/tests/cases/*; do
+  [[ "$case_file" == *.sh ]] || {
+    echo "script tests: $case_file is in scripts/tests/cases but is not a .sh case file, so no test of it would run" >&2
+    exit 2
+  }
+done
 
 # --- the throwaway repository --------------------------------------------------------
 # Built once, with one `git fast-import` and no process per file or commit (process starts
@@ -112,6 +210,7 @@ state_before=$(real_state)
 #   main: no section for 0.1.1 [v0.1.1]; an empty 0.1.2 [v0.1.2]; a doubled 0.1.3 [v0.1.3];
 #   an entry under Unreleased [v0.1.4]; CRLF [v0.1.5]; a heading without a date [v0.1.6];
 #   two Unreleased headings [v0.1.7]; CRLF and an entry under Unreleased [v0.1.8];
+#   no Unreleased heading [v0.1.10]; an Unreleased heading with only a subheading [v0.1.11];
 #   a good section for each of 13 versions [v0.0.9 ... v2100.0.0; v0.3.0 is annotated];
 #   tip: also a section 0.1.1, which the tag v0.1.1 predates [v0.5.0]; origin/main is the tip.
 template="$run_dir/template"
@@ -156,7 +255,7 @@ build_template() {
   : >"$stream"
   st_commit refs/heads/main "base: no changelog"
   base=$mark
-  for name in release-guard release-build release-verify release-environment rulesets changelog-section; do
+  for name in $template_scripts; do
     IFS= read -r -d '' content <"$repo_root/scripts/$name.sh" || true
     st_file 100644 "scripts/$name.sh" "$content"
   done
@@ -208,6 +307,15 @@ build_template() {
   crlf
   st_changelog refs/heads/main "CRLF and an entry under Unreleased"
   st_tag v0.1.8
+  # No Unreleased heading at all, and an Unreleased heading holding only a subheading: both pass.
+  sect 0.1.10 2026-01-10 "$good"
+  printf -v REPLY '# Changelog\n\n%s\n' "$REPLY"
+  st_changelog refs/heads/main "no Unreleased heading"
+  st_tag v0.1.10
+  sect 0.1.11 2026-01-11 "$good"
+  printf -v REPLY '# Changelog\n\n## [Unreleased]\n\n### Added\n\n%s\n' "$REPLY"
+  st_changelog refs/heads/main "Unreleased holds only a subheading"
+  st_tag v0.1.11
 
   for version in "${versions[@]}"; do
     sect "$version" 2026-01-10 "$good"
@@ -293,15 +401,33 @@ run_test() {
     printf '%s' "$text" >"$run_dir/failures.$2"
   fi
   rm -rf "$t"
+  # The last step: a test without this file did not finish (its job was killed or never
+  # started) and counts as failed, not as passed.
+  : >"$run_dir/done.$2"
 }
 
 for case_file in scripts/tests/cases/*.sh; do
   case_name=$(basename "$case_file" .sh)
   # shellcheck source=/dev/null
-  source "$case_file"
+  source "$case_file" || {
+    echo "script tests: $case_file failed while it was read (status $?)" >&2
+    exit 2
+  }
   selected=()
   all_tests=$(compgen -A function test_)
+  # Every test the file declares is defined: a file that stops early (a parse error, a
+  # top-level return) or declares one name twice would otherwise drop tests without a red.
+  declared=$(grep -c '^test_[A-Za-z0-9_]*()' "$case_file")
+  defined=$(wc -w <<<"$all_tests")
+  if [ "$declared" -eq 0 ] || [ "$declared" -ne "$defined" ]; then
+    echo "FAILED: $case_file declares $declared tests and defines $defined; each test needs a name of its own and the whole file must load"
+    failed=$((failed + 1))
+  fi
   for fn in $all_tests; do
+    if ! [[ "$fn" =~ ^test_(happy|sad|raging|edge|corner)_ ]]; then
+      echo "FAILED $fn: a test's name is test_<happy|sad|raging|edge|corner>_<what> (TESTING.md)"
+      failed=$((failed + 1))
+    fi
     if [ -z "$filter" ] || [[ "$case_name" == *"$filter"* ]] || [[ "$fn" == *"$filter"* ]]; then
       selected+=("$fn")
     fi
@@ -320,8 +446,12 @@ for case_file in scripts/tests/cases/*.sh; do
   wait
   active=0
   for fn in ${selected[@]+"${selected[@]}"}; do
-    [ "$show_times" -eq 0 ] || cat "$run_dir/duration.$first" >>"$run_dir/durations"
-    if [ -s "$run_dir/failures.$first" ]; then
+    [ "$show_times" -eq 0 ] || cat "$run_dir/duration.$first" >>"$run_dir/durations" 2>/dev/null
+    if [ ! -e "$run_dir/done.$first" ]; then
+      failed=$((failed + 1))
+      echo "FAILED $fn"
+      echo "    the test did not finish: its job was killed or could not start"
+    elif [ -s "$run_dir/failures.$first" ]; then
       failed=$((failed + 1))
       echo "FAILED $fn"
       cat "$run_dir/failures.$first"
@@ -343,13 +473,18 @@ if [ -n "$(g status --porcelain)" ] || [ "$(g for-each-ref)" != "$refs_before" ]
   failed=$((failed + 1))
 fi
 
-state_after=$(real_state)
-if [ "$state_before" != "$state_after" ]; then
-  echo "FAILED: the tests changed the real repository (HEAD or git status differs from before the run)"
+if [ -e "$run_dir/guard-tripped" ]; then
+  echo "FAILED: a script under test found a gh or java that is not the fake and was stopped (see 'script tests:' lines above)"
+  failed=$((failed + 1))
+fi
+
+if ! state_after=$(real_state) || [ "$state_before" != "$state_after" ]; then
+  echo "FAILED: the tests changed the real repository (its HEAD, branches, tags, stash, local configuration, or status differs from before the run), or git could not read it"
   failed=$((failed + 1))
 fi
 
 [ "$show_times" -eq 0 ] || sort -rn "$run_dir/durations" | head -n 25 | sed 's/^/  ms: /'
+[ "$(uname -s)" = Linux ] || echo "script tests: on $(uname -s), not Linux: the keystore mode is not checked and the carriage-return strips are not shown to be needed (TESTING.md); CI runs those"
 echo "script tests: $ran ran, $passed passed, $failed failed ($((SECONDS - started)) s)"
 if [ "$ran" -eq 0 ]; then
   echo "script tests: none ran${filter:+ (filter "$filter")}; a gate that runs no test is a failed gate" >&2

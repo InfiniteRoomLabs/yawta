@@ -7,7 +7,7 @@
 set -u
 dir="${FAKE_GRADLE_DIR:?the fake gradlew runs only under scripts/tests/run.sh}"
 mode=ok
-[ ! -f "$dir/mode" ] || IFS= read -r mode <"$dir/mode"
+[ ! -f "$dir/mode" ] || IFS= read -r mode <"$dir/mode" || true # the mode file has no final newline: read says 1 at its end
 printf '%s\n' "$*" >>"$dir/calls"
 for name in $(compgen -A export); do [[ "$name" == YAWTA_* ]] && printf '%s\n' "$name" >>"$dir/env"; done
 # What the keystore file holds while Gradle runs, and that it is there at all.

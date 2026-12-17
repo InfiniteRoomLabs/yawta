@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034 # the made-up values and digests below are used by the case files that source this one
-# shellcheck disable=SC2154 # t, repo, template, run_dir, repo_root, out, err, status, and the made-up values come from scripts/tests/run.sh and lib.sh, which source this file
+# shellcheck disable=SC2154 # t, repo, template, run_dir, repo_root, out, err, status, and the made-up values come from scripts/tests/run.sh, which sources this file
 # Helpers of the script tests, sourced by scripts/tests/run.sh and the case files
 # under scripts/tests/cases/. Not a script of its own: no shebang, no mise task.
 #
@@ -90,6 +90,11 @@ expect_no_calls() { # <fake>: it was not called at all
   note_assert
   [ ! -s "$t/$1/calls" ] || note_failure "expected no call of the fake $1; calls: $(tr '\n' '|' <"$t/$1/calls" | cut -c1-300)"
 }
+# expect_no_writes: gh was asked for no write (PUT, POST, PATCH, DELETE), in either spelling.
+expect_no_writes() {
+  expect_no_call gh "--method"
+  expect_no_call gh "-X "
+}
 
 # slurp <file> <variable>: the file's text in the variable without its trailing line ends, the
 # way $(<file) gives it, but with no process (a command substitution forks, and forks are slow).
@@ -102,7 +107,7 @@ slurp() {
 
 # --- running what is under test -------------------------------------------------
 
-# Names (not values) of the variables of the made-up signing inputs of a test;
+# The values of the made-up signing inputs of a test (never real ones);
 # run_in fails the test when any of their values shows in the output.
 secret_values=()
 
@@ -149,7 +154,8 @@ own_repo() {
 gh_rule() {
   local file=-
   if [ "$3" != - ]; then
-    file="out.$(wc -l <"$t/gh/rules" | tr -d ' ')"
+    gh_outputs=$((${gh_outputs:-0} + 1))
+    file="out.$gh_outputs"
     printf '%b' "$3" >"$t/gh/$file"
   fi
   printf '%s\t%s\t%s\n' "$1" "$2" "$file" >>"$t/gh/rules"
@@ -174,16 +180,18 @@ apksigner_says() {
   printf '%s' "$1" >"$t/java/status"
 }
 
-# apksigner_ok <digest...>: a verified APK with one signer per digest given
-# (the same digest printed again for each scheme, as apksigner -v does).
+# apksigner_ok <digest...>: a verified APK with one signer per digest given, in the line
+# shapes apksigner 37 -v prints for the release APK (v2 signing: "V2 Signer: ..." lines, no
+# "Signer #1" form), with a public key digest that must not be taken for the certificate's.
 apksigner_ok() {
-  local text='Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\n'
+  local text='Verifies\nVerified using v1 scheme (JAR signing): false\nVerified using v2 scheme (APK Signature Scheme v2): true\nVerified using v3 scheme (APK Signature Scheme v3): false\n'
   local digest
   text+="Number of signers: $#\n"
   for digest in "$@"; do
-    text+="Signer #1 certificate DN: CN=Made Up Name, O=Made Up\n"
-    text+="Signer #1 certificate SHA-256 digest: $digest\n"
-    text+="Signer #1 certificate SHA-1 digest: 0000\n"
+    text+="V2 Signer: certificate DN: CN=Made Up Name, O=Made Up\n"
+    text+="V2 Signer: certificate SHA-256 digest: $digest\n"
+    text+="V2 Signer: certificate SHA-1 digest: 0000\n"
+    text+="V2 Signer: public key SHA-256 digest: $digest_pubkey\n"
   done
   apksigner_says 0 "$text"
 }
@@ -212,3 +220,4 @@ signing_env() {
 digest_lower=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 digest_keytool="01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF"
 digest_other=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+digest_pubkey=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee

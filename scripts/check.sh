@@ -52,7 +52,20 @@ run_shellcheck() {
     echo "lint: found no script under scripts/ to check; this step fails rather than passes on nothing"
     return 1
   fi
-  shellcheck -x --shell=bash --source-path=SCRIPTDIR --severity=style "${files[@]}"
+  # Nothing outside this line can relax it: SHELLCHECK_OPTS would be prepended to it, and
+  # without --norc a .shellcheckrc in any directory above a script, the user's own one, or
+  # the linter's keys in an .editorconfig (read since 0.12.0) would add exclusions.
+  env -u SHELLCHECK_OPTS shellcheck --norc -x --shell=bash --source-path=SCRIPTDIR --severity=style "${files[@]}"
+  # Every exclusion names its codes and says why; none switches off all of them.
+  local bare
+  bare=$(grep -nHE '#[[:space:]]*shellcheck[[:space:]]+disable=' "${files[@]}" |
+    grep -vE '#[[:space:]]*shellcheck[[:space:]]+disable=SC[0-9]{4}(,SC[0-9]{4})*[[:space:]]+#[[:space:]]*[^[:space:]]' |
+    grep -vE '^scripts/check\.sh:[0-9]+:# An exclusion is a ' || true)
+  if [ -n "$bare" ]; then
+    echo "$bare"
+    echo "lint: a shellcheck exclusion without its codes and a '# reason' after them (TESTING.md)"
+    return 1
+  fi
   echo "lint: shellcheck 0 findings in ${#files[@]} scripts"
 }
 

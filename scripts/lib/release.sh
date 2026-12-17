@@ -7,9 +7,9 @@
 
 # The Build Tools whose apksigner verifies a signed APK. scripts/android-sdk.sh
 # installs them and checks lib/apksigner.jar against its pinned SHA-256 on every
-# run; app/build.gradle.kts names the same version. No gate step reads this
-# line, so a Build Tools bump that misses it fails only the release build
-# (CLAUDE.md, Gotchas).
+# run; app/build.gradle.kts names the same version. The script tests
+# (scripts/tests/cases/build-tools.sh) fail when the three differ (CLAUDE.md,
+# Gotchas).
 release_build_tools_version=37.0.0
 
 # release_version <tag>: checks that <tag> is a release tag and sets
