@@ -46,6 +46,12 @@ expect_not_in() { # <text> <needle> <what>
 }
 
 expect_out() { expect_in "$out" "$1" "stdout"; }
+# expect_raw_out <text>: stdout is exactly this, line ends and all (`$out` has none at its end).
+expect_raw_out() {
+  local raw
+  IFS= read -r -d '' raw <"$t/out" || true
+  expect_eq "$raw" "$1" "stdout, byte for byte"
+}
 expect_err() { expect_in "$err" "$1" "stderr"; }
 expect_no_out() { expect_not_in "$out" "$1" "stdout"; }
 expect_no_err() { expect_not_in "$err" "$1" "stderr"; }

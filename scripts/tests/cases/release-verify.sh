@@ -183,6 +183,9 @@ test_edge_certificate_check_reads_apksigner_output_with_carriage_returns() {
   make_apk
   apksigner_says 0 "Verifies\r\nNumber of signers: 1\r\nSigner #1 certificate SHA-256 digest: $digest_lower\r\n"
   certificate_passes "$digest_lower"
+  # The last line ends in a carriage return with no line feed: Git Bash's tools keep that one.
+  apksigner_says 0 "Verifies\nSigner #1 certificate SHA-256 digest: $digest_lower\nNumber of signers: 1\r"
+  certificate_passes "$digest_lower"
 }
 
 # --- the script: scripts/release-verify.sh (task release:verify) ----------------------------

@@ -29,6 +29,10 @@ EOF
   call changelog_section 0.2.0 "$t/c.md"
   expect_status 0
   expect_eq "$out" $'### Fixed\n\n- two' "the body stops at the next heading and loses the blank lines around it"
+  expect_raw_out $'### Fixed\n\n- two\n'
+  printf '## [0.2.0] - 2026-01-02\n\n\n- two\n\n\n## [0.1.0] - 2026-01-01\n\n- one\n' >"$t/d.md"
+  call changelog_section 0.2.0 "$t/d.md"
+  expect_raw_out $'- two\n'
   call changelog_section 0.1.0 "$t/c.md"
   expect_eq "$out" $'### Added\n\n- one' "the last section runs to the end of the file"
 }
@@ -170,6 +174,19 @@ test_edge_changelog_section_reads_a_file_with_crlf_line_ends() {
   call changelog_section Unreleased "$t/c.md"
   expect_status 1
   expect_err "is empty"
+}
+
+test_corner_changelog_section_reads_a_heading_that_ends_in_a_carriage_return_at_the_end_of_the_file() {
+  # A carriage return with no line feed after it is not a CRLF pair, so Git Bash's tools keep it
+  # (they drop the CR of a CRLF): this is the form of the case that shows the strip on Windows too.
+  printf '## [Unreleased]\r' >"$t/c.md"
+  call changelog_section Unreleased "$t/c.md"
+  expect_status 1
+  expect_err "the [Unreleased] section of $t/c.md is empty"
+  printf '## [0.1.0] - 2026-01-01\r' >"$t/c.md"
+  call changelog_section 0.1.0 "$t/c.md"
+  expect_status 1
+  expect_err "the [0.1.0] section of $t/c.md is empty"
 }
 
 test_corner_changelog_section_reads_a_last_line_without_a_line_end() {
