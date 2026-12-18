@@ -36,7 +36,7 @@ ANDROID_USER_HOME = "{{config_root}}/.android-user"
 LIKEC4_VERSION = "1.59.2"
 
 [tasks.check]
-description = "The gate: fmt, lint, banned, test, cover, build, e2e, arch; `mise run check -- <step>` for one; fails on a dirty tree"
+description = "The gate: fmt, lint, banned, test, cover, build, e2e, arch; `mise run check -- <step>` for one; fails on a dirty tree. `-- --no-e2e` leaves the emulator out: NOT a full gate, exit status 3"
 run = "scripts/check.sh"
 
 [tasks.gradle]

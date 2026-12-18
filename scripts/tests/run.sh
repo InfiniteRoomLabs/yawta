@@ -5,7 +5,8 @@
 #
 # What it tests: scripts/release-guard.sh, release-build.sh, release-verify.sh,
 # release-environment.sh, rulesets.sh, changelog-section.sh, redaction-check.sh (with a made-up
-# term resolver), hooks-install.sh, and scripts/lib/release.sh,
+# term resolver), hooks-install.sh, scripts/lib/release.sh, and the
+# gate's driver and result reader (scripts/lib/gate.sh, with stub steps),
 # each started as a mise task starts it (`usage bash scripts/<name>.sh`), the git hooks under
 # scripts/hooks, started by git in the throwaway repository, plus the
 # places the Build Tools version is written in (cases/build-tools.sh).
@@ -18,7 +19,7 @@
 #     system's temporary directory (refused when that is inside this repository),
 #     with a copy of scripts/ and tags of its own;
 #   - every YAWTA_*, GH_*, GITHUB_*, FAKE_*, ANDROID_*, E2E_*, GIT_*, usage_*, USAGE_*, and REDACTION_*
-#     variable (REDACTION_TERMS_RESOLVER names the real term list), MISE_ORIGINAL_CWD, BASH_ENV, ENV, CDPATH, XDG_CONFIG_HOME, and the proxy
+#     variable (REDACTION_TERMS_RESOLVER names the real term list), CI, MISE_ORIGINAL_CWD, BASH_ENV, ENV, CDPATH, XDG_CONFIG_HOME, and the proxy
 #     variables are removed first and the tests set their own made-up values; git reads no
 #     configuration of the machine;
 #   - a guard that bash reads before each script's first line (BASH_ENV) stops the script
@@ -61,7 +62,7 @@ done
 while IFS= read -r name; do
   unset "$name"
 done < <(env | sed -n 's/^\(\(YAWTA_\|GH_\|GITHUB_\|FAKE_\|MISE_ORIGINAL_CWD\|ANDROID_\|E2E_\|GIT_\|usage_\|USAGE_\|USAGECLI_\|REDACTION_\)[A-Za-z0-9_]*\)=.*/\1/p')
-unset TMPDIR BASH_ENV ENV CDPATH XDG_CONFIG_HOME SHELLCHECK_OPTS \
+unset TMPDIR BASH_ENV ENV CDPATH XDG_CONFIG_HOME SHELLCHECK_OPTS CI \
   HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy
 # `usage bash <script>` looks `bash` up in the Windows system directory first, which holds
 # the WSL launcher, not Git Bash; name the bash that runs this file, on every system.
@@ -183,7 +184,7 @@ state_before=$(real_state) || {
 template_scripts="release-guard release-build release-verify release-environment rulesets changelog-section redaction-check hooks-install"
 # The git hooks (scripts/hooks) go into the throwaway repository too, as executable files.
 template_hooks="redact-hook pre-commit pre-merge-commit commit-msg pre-push"
-for name in $template_scripts build-tools release-version; do
+for name in $template_scripts build-tools release-version gate; do
   [ -f "scripts/tests/cases/$name.sh" ] || {
     echo "script tests: scripts/tests/cases/$name.sh is missing" >&2
     exit 2
@@ -262,8 +263,10 @@ build_template() {
     IFS= read -r -d '' content <"$repo_root/scripts/$name.sh" || true
     st_file 100644 "scripts/$name.sh" "$content"
   done
-  IFS= read -r -d '' content <"$repo_root/scripts/lib/release.sh" || true
-  st_file 100644 scripts/lib/release.sh "$content"
+  for name in release gate; do
+    IFS= read -r -d '' content <"$repo_root/scripts/lib/$name.sh" || true
+    st_file 100644 "scripts/lib/$name.sh" "$content"
+  done
   for name in $template_hooks; do
     IFS= read -r -d '' content <"$repo_root/scripts/hooks/$name" || true
     st_file 100755 "scripts/hooks/$name" "$content"
