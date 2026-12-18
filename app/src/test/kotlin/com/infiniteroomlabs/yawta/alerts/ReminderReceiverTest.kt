@@ -125,8 +125,13 @@ class ReminderReceiverTest {
     }
 
     /** A session start whose reminder, with a 15 minute lead, was due [ago] minutes ago and is timely. */
-    private fun dueStart(ago: Long = 5): LocalTime =
-        LocalTime.now(Clock.systemDefaultZone()).truncatedTo(ChronoUnit.MINUTES).plusMinutes(LEAD - ago)
+    private fun dueStart(
+        ago: Long = 5,
+        now: LocalTime = minuteNow(),
+    ): LocalTime = now.plusMinutes(LEAD - ago)
+
+    /** One reading of the clock's minute; a test that needs more than one start takes it once and passes it on. */
+    private fun minuteNow(): LocalTime = LocalTime.now(Clock.systemDefaultZone()).truncatedTo(ChronoUnit.MINUTES)
 
     /** The epoch milliseconds of the next reminder of the active plan with a 15 minute lead, by the real clock. */
     private fun nextReminderMs(): Long =
@@ -278,12 +283,15 @@ class ReminderReceiverTest {
         val clock = Clock.systemDefaultZone()
         val sample = Reminders.next(PlanFixtures.samplePlan, LEAD.toInt(), clock)!!.at
         // A plan whose next reminder is not the sample's, so that the alarm's move proves the step.
+        // One reading of the minute for both starts: two readings that straddled a minute made the
+        // plan that was installed another one than the plan that was checked against the sample.
+        val now = minuteNow()
         val ago =
             listOf(-60L, -120L).first { minutes ->
-                val plan = PlanFixtures.planOf(PlanFixtures.parse(planJson(dueStart(minutes))))
+                val plan = PlanFixtures.planOf(PlanFixtures.parse(planJson(dueStart(minutes, now))))
                 Reminders.next(plan, LEAD.toInt(), clock)!!.at != sample
             }
-        install(dueStart(ago), label = "Lift")
+        install(dueStart(ago, now), label = "Lift")
         turnOn()
         send(event(Intent.ACTION_BOOT_COMPLETED))
         settle { reminderAlarm()?.triggerAtMs == nextReminderMs() }

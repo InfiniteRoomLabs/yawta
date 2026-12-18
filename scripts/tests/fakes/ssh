@@ -17,6 +17,8 @@ dir="${FAKE_SSH_DIR:?the fake ssh runs only under scripts/tests/run.sh}"
 # path (C:/...), which cannot go into a PATH: use the path as this shell spells it.
 if command -v cygpath >/dev/null 2>&1; then dir=$(cygpath -u "$dir"); fi
 printf '%s\n' "$*" >>"$dir/calls"
+# The names (never the values) of the variables of secrets, tokens, and settings it was given.
+env | sed -n 's/^\(\(GH\|GITHUB\|YAWTA\|REDACTION\|GATE\|BW\|BEADS\|BD\|FNOX\)_[A-Za-z0-9_]*\)=.*/\1/p' >>"$dir/env-names"
 while [ $# -gt 0 ]; do
   case "$1" in
   -o) shift 2 ;;

@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Work items are tracked in beads (`bd`). The issue database is private and stays out of this repository: the two `.beads` files that name its server are gitignored, so each clone creates its own by running the setup once. Nothing in the app changes.
 - Git hooks that run the redaction check at every commit, merge commit, and push (`scripts/hooks`; `mise run hooks` turns them on in a clone, once). The push hook reads every commit the remote does not have yet: its message, every file version it brings, and the file names.
 - `mise run redact -- --commits <range>` checks every commit of a range, and `--message-file <file>` a commit message.
+- An identity guard in the redaction check, where a term list is configured: a commit whose author or committer address does not end in `@users.noreply.github.com` is refused (a committer of `noreply@github.com`, GitHub's own merges, is accepted in a commit already made). The message names the commit and never prints the address; a push reads only the commits the remote does not have yet. Give each clone `git config --local user.email <id>+<login>@users.noreply.github.com` (`mise run hooks` says when it has none).
 
 ### Changed
 
@@ -25,6 +26,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `mise run hooks` now installs copies of the hook files (as in the committed `HEAD`) into the clone's git directory and points the clone's `core.hooksPath` at them, where it pointed at `scripts/hooks`: a branch that added `post-checkout` or another hook file ran it on `git switch`, `gh pr checkout`, or `git fetch`, before anyone had read it. Run `mise run hooks` again in every clone, and again after `scripts/hooks` changes (`mise run hooks -- --check` reports a missing or stale copy).
+- The redaction check passed a commit whose staged term was in a configured but unusable term list (a missing or failing resolver, no term, blank lines only, a label only); it now ends "not clean" (exit 2). It also read only file names that a commit made new objects of, so a rename, a new empty file, a moved directory, or a copy of an existing file's bytes was passed unread, and a pushed branch or tag name was never read; both are read now. An inherited `xtrace` no longer prints the terms.
+- The unit test step passed a run that left tests out: a skipped test, a test of `app/src/test` with no result (a build filter, a Robolectric `@Config(minSdk = ...)` no SDK satisfies). It now fails and names them. A step of `scripts/check.sh` that calls `exit 0` or fails with 3 can no longer end a run as a pass.
+- `mise run check:remote` is hardened: it refuses a log path git tracks, a clone with a local mise file, a clone whose tree is dirty before it moves it, keeps ssh from forwarding or inheriting setting and secret variables, and believes a pass only when "all OK" is the line right before the verdict. `mise run kpi` no longer repeats `bd`'s error text, which can name the private issue server, and `kpi --phase <typo>` says there is no such phase and fails.
 - The redaction check on a range (`--range`, now another name for `--commits`) compared only the range's two ends, so it missed what one commit added and a later one took out again.
 - The redaction check passed over a staged file whose name holds a character outside ASCII, and over an added line that begins with `++`.
 - A script test that could fail without a defect: its stand-in for `base64` could exit before its input was written.

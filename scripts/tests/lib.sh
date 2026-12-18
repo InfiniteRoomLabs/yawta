@@ -99,10 +99,10 @@ expect_no_writes() {
 # slurp <file> <variable>: the file's text in the variable without its trailing line ends, the
 # way $(<file) gives it, but with no process (a command substitution forks, and forks are slow).
 slurp() {
-  local text=""
-  IFS= read -r -d '' text <"$1" || true
-  while [[ "$text" == *$'\n' ]]; do text=${text%$'\n'}; done
-  printf -v "$2" '%s' "$text"
+  local slurped=""
+  IFS= read -r -d '' slurped <"$1" || true
+  while [[ "$slurped" == *$'\n' ]]; do slurped=${slurped%$'\n'}; done
+  printf -v "$2" '%s' "$slurped"
 }
 
 # --- running what is under test -------------------------------------------------
@@ -234,9 +234,12 @@ crlf_terms=$'qamadeupfirst91\r\nqamadeupmiddle91\r\nqamadeupother91==>a made-up 
 zero_id=0000000000000000000000000000000000000000
 
 # redact_setup <terms text>: a copy of the repository, a resolver that prints the text as it
-# is, and a fake uv first on PATH for the next redact_run.
+# is, and a fake uv first on PATH for the next redact_run. The copy's own user.email is a
+# made-up no-reply address (the runner's global one, script-tests@example.invalid, is what the
+# identity guard refuses), so the commits a test makes pass it; a test of the guard changes it.
 redact_setup() {
   own_repo
+  git -C "$repo" config user.email made-up-person@users.noreply.github.com
   mkdir -p "$t/tools/bin"
   printf '%s' "$1" >"$t/tools/terms.txt"
   # shellcheck disable=SC2016 # the resolver's line is expanded by the resolver's shell
@@ -332,12 +335,6 @@ expect_remote_call() { # <file> <needle>
   note_assert
   remote_calls "$1"
   [[ "$calls" == *"$2"* ]] || note_failure "expected '$2' in the second machine's $1; it holds: ${calls:0:300}"
-}
-expect_no_remote_call() { # <file> <needle>
-  local calls
-  note_assert
-  remote_calls "$1"
-  [[ "$calls" != *"$2"* ]] || note_failure "expected no '$2' in the second machine's $1"
 }
 
 # --- the issue database (kpi.sh) --------------------------------------------------------------

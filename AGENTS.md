@@ -20,7 +20,7 @@ Native Android companion for a weekly workout plan: today's session, set trackin
 - Secrets come from `fnox exec -- <cmd>`; never read, echo, or log a value.
 - Releases: the signing key and the `release` environment's secrets are the owner's. Never run a signed build with the real key, read a keystore, or print a variable whose name starts with `YAWTA_`; `docs/release.md` is the runbook, and a `v*` tag is never moved or deleted.
 - `main` takes changes only through pull requests (rulesets in `.github/rulesets/`); a new script under `scripts/` needs the executable bit (`git update-index --chmod=+x`) or Linux CI stops with exit code 126.
-- Git hooks (`scripts/hooks`, turned on once per clone with `mise run hooks`) run the redaction check at every commit, merge commit, and push. They work in any harness; never pass `--no-verify`, and read a pull request's title and text yourself, since no hook sees them.
+- Git hooks (`scripts/hooks`, copied into the clone's git directory by `mise run hooks`, once per clone and again after `scripts/hooks` changes) run the redaction check at every commit, merge commit, and push. They work in any harness; never pass `--no-verify`. No hook sees a pull request's title and text, a release's notes, or an issue comment: read those yourself. A commit or push still starts the checked-out tree's `scripts/redaction-check.sh` and `mise.toml`, so never check out an outside branch in a working clone; read an outside pull request in its diff.
 
 ## The gate
 

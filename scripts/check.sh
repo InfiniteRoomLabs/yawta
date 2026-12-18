@@ -208,10 +208,7 @@ run_script_tests() {
 # in them, or a failed one, fails and names it.
 unit_results=app/build/test-results/testDebugUnitTest
 
-# unit_tests_read <gradle log>: what a run of the unit tests must show, wherever it was run.
-unit_tests_read() {
-  gate_unit_task_ran "$1" && gate_unit_results "$unit_results"
-}
+unit_sources=app/src/test
 
 # `test` alone runs the script tests and the unit tests without coverage. In a whole gate
 # (gate_full=1) the unit tests are not run here: they run once, with coverage, in the
@@ -231,11 +228,7 @@ run_test() {
   # Output to a file, not a pipe: a Gradle daemon started here would hold a pipe open.
   gradle :app:testDebugUnitTest --rerun >"$log" 2>&1 || status=$?
   cat "$log"
-  if [ "$status" -ne 0 ]; then
-    gate_unit_results "$unit_results" || true
-    return "$status"
-  fi
-  unit_tests_read "$log"
+  gate_unit_verdict "$status" "$log" "$unit_results" "$unit_sources"
 }
 
 # The deprecation messages Kover 0.9.11 prints on Gradle 9.9.3, exactly
@@ -276,11 +269,7 @@ run_cover() {
     status=1
   fi
   # A failed or empty test run is named (and fails) even when Gradle's own status was 0.
-  if [ "$status" -ne 0 ]; then
-    gate_unit_results "$unit_results" || true
-  else
-    unit_tests_read "$log" || status=1
-  fi
+  gate_unit_verdict "$status" "$log" "$unit_results" "$unit_sources" || status=$?
   [ "$status" -eq 0 ] || forget_configuration
   return "$status"
 }
@@ -390,34 +379,10 @@ e2e_every_test_ran() {
 # result files. Prints each failed test, its failure message, and the stack
 # frames in this app's own code (the line that failed).
 e2e_print_failures() {
-  find "$e2e_results" -type f -name 'TEST-*.xml' -exec awk '
-    function attr(name,   v) {
-      v = $0
-      if (!sub(".*[[:space:]]" name "=\"", "", v)) return ""
-      sub(/".*/, "", v)
-      return v
-    }
-    function show(s) {
-      if (sub(/<\/(failure|error)>.*/, "", s)) body = 0
-      if (s == "" || s ~ /^[[:space:]]+\.\.\. [0-9]+ more/) return
-      if (s ~ /^[[:space:]]+at / && s !~ /^[[:space:]]+at com\.infiniteroomlabs\./) return
-      sub(/^[[:space:]]+/, "  ", s)
-      gsub(/&lt;/, "<", s); gsub(/&gt;/, ">", s); gsub(/&quot;/, "\"", s)
-      gsub(/&apos;/, "\047", s); gsub(/&amp;/, "\\&", s)
-      print "    " s
-    }
-    /<testcase[[:space:]]/ { test = attr("classname") "." attr("name") }
-    /<(failure|error)[[:space:]>\/]/ {
-      print "e2e: FAILED " test
-      if ($0 ~ /<(failure|error)[^>]*\/>/) { show(attr("message")); next }
-      body = 1
-      line = $0
-      sub(/.*<(failure|error)[^>]*>/, "", line)
-      show(line)
-      next
-    }
-    body { show($0) }
-  ' {} + 2>/dev/null || true
+  local files=()
+  mapfile -t files < <(find "$e2e_results" -type f -name 'TEST-*.xml' 2>/dev/null)
+  # awk given no file would read standard input.
+  [ "${#files[@]}" -eq 0 ] || gate_print_failures e2e "${files[@]}"
 }
 
 # e2e_test <task>: one instrumented test task on an empty result directory.

@@ -35,15 +35,17 @@ fail() {
 command -v bd >/dev/null 2>&1 || fail "bd is not installed or not on PATH; it reads the issue database through it"
 
 # bd_select <header the answer starts with> <query>: the rows of a SELECT as CSV without the
-# header and without carriage returns; fails with bd's own message when bd cannot answer. A
+# header and without carriage returns; fails, without bd's own message, when bd cannot answer. A
 # query that is not a plain SELECT is refused here: this script never writes.
 bd_select() {
   local header=$1 query=$2 answer first
   if [[ "$query" != SELECT\ * ]] || [[ "$query" == *\;* ]]; then
     fail "internal error: only one SELECT is ever sent to the database"
   fi
-  if ! answer=$(bd sql --csv "$query" 2>&1); then
-    fail "bd cannot read the issue database: $(printf '%s' "$answer" | tr -d '\r' | head -n 1)"
+  # bd's own messages stay out of the output: a connection error can name the private issue
+  # server (CLAUDE.md, beads), and a warning on its standard error is not part of the rows.
+  if ! answer=$(bd sql --csv "$query" 2>/dev/null); then
+    fail "bd cannot read the issue database; run \`bd sql 'SELECT 1'\` by hand to see why, and do not paste its message anywhere public"
   fi
   answer=$(printf '%s\n' "$answer" | tr -d '\r')
   first=${answer%%$'\n'*}
@@ -130,7 +132,7 @@ table=$(awk -F, '
     note(ph); red[ph SUBSEP cause]++
     next
   }
-  $1 == "O" { kind = clean($3); cnt[kind]++; age = $4 + 0; total++; if (age > oldest[kind]) oldest[kind] = age; if (age > oldest_all) oldest_all = age; sum += age; next }
+  $1 == "O" { kind = clean($3); cnt[kind]++; age = $4 + 0; total++; if (age > oldest_all) oldest_all = age; sum += age; next }
   END {
     for (i = 1; i <= n; i++) {
       ph = order[i]
@@ -141,7 +143,7 @@ table=$(awk -F, '
       if (meta[ph] && !issues_of[ph]) { f = "-"; dc = "-"; op = "-" } else { f = out[ph SUBSEP "fixed"] + 0; dc = out[ph SUBSEP "declined"] + 0; op = out[ph SUBSEP "open"] + 0 }
       printf "%s\t%-9s %-11s %7s%s %6s %6s %6s  %7d %6d %7d %6d\n", (ph == "(none)" ? "zzzz" : ph), ph, (ph in status ? status[ph] : "-"), d, lanes, f, dc, op, red[ph SUBSEP "machine"] + 0, red[ph SUBSEP "flaky-test"] + 0, red[ph SUBSEP "ci-flake"] + 0, red[ph SUBSEP "defect"] + 0
     }
-    printf "OWNER\t%d\t%d\t%d\t%d\t%d\t%d\n", total + 0, cnt["owner-action"] + 0, cnt["owner-decision"] + 0, oldest_all + 0, (total ? int(sum / total + 0.5) : 0), oldest["owner-action"] + 0
+    printf "OWNER\t%d\t%d\t%d\t%d\t%d\n", total + 0, cnt["owner-action"] + 0, cnt["owner-decision"] + 0, oldest_all + 0, (total ? int(sum / total + 0.5) : 0)
   }
 ' <<<"$rows")
 
@@ -149,13 +151,18 @@ if [ "$(grep -vc '^OWNER' <<<"$table" || true)" -eq 0 ]; then
   fail "the issue database answered, but holds no phase issue (a label phase:<n>) and nothing else to count"
 fi
 
+phase_rows=$({ grep -v '^OWNER' <<<"$table" || true; } | LC_ALL=C sort -t "$(printf '\t')" -k1,1V |
+  awk -F '\t' -v want="$want_phase" 'want == "" || $1 == want' | cut -f2-)
+if [ -n "$want_phase" ] && [ -z "$phase_rows" ]; then
+  fail "no such phase: $want_phase (a phase is an issue labelled phase:<n>; run without --phase to see them)"
+fi
 printf '%-9s %-11s %7s %7s %7s %7s %7s %6s %6s %6s  %7s %6s %7s %6s\n' phase status days CR SIM SEC QA fixed decl open machine flaky ci-flake defect
-{ grep -v '^OWNER' <<<"$table" || true; } | LC_ALL=C sort -t "$(printf '\t')" -k1,1V |
-  awk -F '\t' -v want="$want_phase" 'want == "" || $1 == want' | cut -f2-
+printf '%s\n' "$phase_rows"
 owner_line=$(grep '^OWNER' <<<"$table" | cut -f2-)
-IFS=$'\t' read -r o_total o_action o_decision o_oldest o_mean _ <<<"$owner_line"
+IFS=$'\t' read -r o_total o_action o_decision o_oldest o_mean <<<"$owner_line"
 echo
 echo "CR, SIM, SEC, QA: findings of the code-review, simplify, security, and qa lanes, as blocking+advisory."
 echo "fixed, decl, open: what became of the findings that are issues (- where the counts come from the phase issue's metadata alone)."
 echo "machine, flaky, ci-flake, defect: red gate runs by cause. days: claim to close (* from the issue's creation, nobody claimed it; - not started)."
+echo "days of Phases 0 to 9.1: those issues were filed after the phases ran, so their days are the issue's creation to its close, not the phase's."
 echo "waiting on the owner: ${o_total:-0} open (owner-action ${o_action:-0}, owner-decision ${o_decision:-0}); oldest ${o_oldest:-0} days, average ${o_mean:-0} days"

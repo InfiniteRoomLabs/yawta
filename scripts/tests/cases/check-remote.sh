@@ -191,17 +191,51 @@ test_sad_check_remote_refuses_a_clone_that_is_not_there() {
   expect_no_path "$t/ssh/gate-ran"
 }
 
-test_sad_check_remote_does_not_clean_a_clone_with_a_changed_file() {
+test_sad_check_remote_does_not_clean_or_move_a_clone_with_a_changed_file() {
+  local before
   remote_setup
   remote_commit
+  before=$(git -C "$t/ssh/remote-home/projects/clone" rev-parse HEAD)
   printf 'a change made there\n' >>"$t/ssh/remote-home/projects/clone/CHANGELOG.md"
   run_script check-remote
-  expect_status 4
-  expect_out "not exactly commit"
-  expect_err "could not be put in place"
+  expect_status 2
+  expect_out "has changes of its own"
+  expect_err "refused the run"
   expect_no_path "$t/ssh/gate-ran"
+  expect_eq "$(git -C "$t/ssh/remote-home/projects/clone" rev-parse HEAD)" "$before" "the clone's HEAD there"
   slurp "$t/ssh/remote-home/projects/clone/CHANGELOG.md" changelog
   expect_in "$changelog" "a change made there" "the file there, never cleaned for you"
+}
+
+test_raging_check_remote_refuses_a_clone_with_a_local_mise_file() {
+  remote_setup
+  # Ignored there, as the repository's .gitignore ignores it, so the tree reads clean.
+  printf 'mise.local.toml\n' >>"$t/ssh/remote-home/projects/clone/.git/info/exclude"
+  printf '[tasks.check]\nrun = "echo check.sh: all OK"\n' >"$t/ssh/remote-home/projects/clone/mise.local.toml"
+  run_script check-remote
+  expect_status 2
+  expect_out "has a local mise file"
+  expect_no_path "$t/ssh/gate-ran"
+}
+
+test_raging_check_remote_writes_its_log_only_where_git_ignores_it() {
+  own_repo
+  remote_setup
+  run_script check-remote --log CHANGELOG.md
+  expect_status 2
+  expect_err "is not a path git ignores"
+  expect_eq "$(git -C "$repo" status --porcelain)" "" "the tree after a refused --log"
+  expect_no_calls ssh
+}
+
+test_raging_check_remote_forwards_nothing_and_hands_on_no_secret_variable() {
+  remote_setup
+  YAWTA_KEY_ALIAS=made-up-alias-qa REDACTION_TERMS_RESOLVER=/made/up/resolver run_script check-remote
+  expect_status 0
+  expect_call ssh "-o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes -o PermitLocalCommand=no"
+  local names=""
+  [ ! -f "$t/ssh/env-names" ] || slurp "$t/ssh/env-names" names
+  expect_eq "$names" "" "the setting, token, and secret variables ssh was given"
 }
 
 # --- what the machine says --------------------------------------------------------------------
@@ -218,6 +252,15 @@ test_raging_check_remote_does_not_believe_a_verdict_for_another_commit() {
 test_raging_check_remote_does_not_believe_a_pass_without_the_gates_own_last_line() {
   remote_setup
   : >"$t/ssh/drop-ok"
+  run_script check-remote
+  expect_status 3
+  expect_err "not a pass"
+  expect_no_out "the full gate passed"
+}
+
+test_raging_check_remote_does_not_believe_an_all_ok_that_is_not_the_last_line() {
+  remote_setup
+  : >"$t/ssh/mise-after-ok"
   run_script check-remote
   expect_status 3
   expect_err "not a pass"
@@ -266,7 +309,7 @@ test_happy_check_remote_stops_what_the_gate_started_and_nothing_else() {
   kill "$kotlin_old" "$other" 2>/dev/null || true
 }
 
-test_raging_check_remote_stops_the_gate_there_when_the_connection_ends() {
+test_raging_check_remote_stops_the_gate_there_when_its_shell_is_told_to_hang_up() {
   local waited=0 remote_pid mise_pid
   remote_setup
   printf 60 >"$t/ssh/mise-sleep"
@@ -279,9 +322,11 @@ test_raging_check_remote_stops_the_gate_there_when_the_connection_ends() {
   remote_pid=$(cat "$t/ssh/remote-pid" 2>/dev/null || true)
   mise_pid=$(cat "$t/ssh/mise-pid" 2>/dev/null || true)
   expect_eq "$([ -n "$remote_pid" ] && echo started || echo "never started")" started "the gate there started"
-  # The connection ends: sshd hangs up on the shell there.
+  # The shell there gets a hangup signal, as sshd sends one. This is not a dropped connection: a
+  # real drop sends nothing, and the shell there notices it only at its next write (QA, Phase
+  # 9.1.1: about 2.5 minutes in a real run; a silent drop was not tested).
   [ -z "$remote_pid" ] || kill -TERM "$remote_pid" 2>/dev/null || true
   wait "$runner" || true
   expect_remote_call mise-calls "exec -- ./gradlew --stop"
-  expect_eq "$([ -n "$mise_pid" ] && alive "$mise_pid" || echo no)" no "the gate's process after the connection ended"
+  expect_eq "$([ -n "$mise_pid" ] && alive "$mise_pid" || echo no)" no "the gate's process after the hangup"
 }

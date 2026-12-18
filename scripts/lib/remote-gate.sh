@@ -33,10 +33,10 @@ remote_gate_refuse() {
   exit 2
 }
 
-# remote_gate_pids <pattern>: the process ids of the processes whose command line matches,
-# one per line (pgrep never lists itself).
+# remote_gate_pids <pattern>: the process ids of this user's processes whose command line
+# matches, one per line (pgrep never lists itself). Another user's processes are not ours to stop.
 remote_gate_pids() {
-  pgrep -f -- "$1" 2>/dev/null || true
+  pgrep -u "$(id -u)" -f -- "$1" 2>/dev/null || true
 }
 
 # Command lines that mean "something heavy is running": a gate, a Gradle daemon or a wrapper
@@ -87,8 +87,8 @@ remote_gate_stop_new() {
   kill -KILL "${mine[@]}" 2>/dev/null || true
 }
 
-# The cleanup: the gate's process group (when the connection dropped or the run was
-# interrupted), the Gradle daemon (through the wrapper, which is how it was started), the
+# The cleanup: the gate's process group (when this shell gets HUP, INT, or TERM; a connection
+# that drops is noticed only at this shell's next write, which can be minutes later), the Gradle daemon (through the wrapper, which is how it was started), the
 # daemons and the emulator that were not there before, the scratch directory.
 remote_gate_cleanup() {
   trap - EXIT HUP INT TERM
@@ -116,6 +116,13 @@ remote_gate_main() {
   cd "$gate_dir" || remote_gate_refuse "cannot enter the clone directory"
   gate_root=$PWD
   remote_gate_busy
+  # A clone whose tree is dirty is refused before anything moves it (a checkout would carry a
+  # change along), and so is one with a local mise file: its [tasks] or [env] would replace or
+  # change the gate the commit defines.
+  [ -z "$(git status --porcelain)" ] || remote_gate_refuse "the clone there has changes of its own; it is never cleaned for you"
+  if [ -n "$(git ls-files --others --ignored --exclude-standard -- '*mise*.toml' '.mise*' '.config/*mise*' 2>/dev/null)" ]; then
+    remote_gate_refuse "the clone there has a local mise file, which could replace or change the gate; remove it there"
+  fi
   gate_kotlin_before=$(remote_gate_pids "$gate_pattern_kotlin")
 
   trap remote_gate_cleanup EXIT

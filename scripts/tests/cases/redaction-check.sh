@@ -184,17 +184,71 @@ test_edge_redaction_check_says_the_term_list_is_not_configured_without_a_resolve
   REDACTION_TERMS_RESOLVER='' PATH="$t/tools/bin:$PATH" run_script redaction-check
   expect_status 0
   expect_out "redaction-check: term list not configured"
-  REDACTION_TERMS_RESOLVER="$t/tools/no-such-resolver.sh" PATH="$t/tools/bin:$PATH" run_script redaction-check
-  expect_status 0
-  expect_out "redaction-check: term list not configured"
 }
 
-test_edge_redaction_check_says_so_when_the_resolver_prints_no_terms() {
-  redact_setup ""
+test_sad_redaction_check_is_not_clean_when_the_resolver_it_names_is_missing() {
+  redact_setup "$crlf_terms"
   redact_stage "text with qamadeupfirst91 in it"
+  REDACTION_TERMS_RESOLVER="$t/tools/no-such-resolver.sh" PATH="$t/tools/bin:$PATH" run_script redaction-check
+  expect_status 2
+  expect_err "REDACTION_TERMS_RESOLVER is set but names no readable file; not clean"
+  expect_no_out "redaction-check: clean"
+  expect_no_output "no-such-resolver"
+}
+
+test_sad_redaction_check_is_not_clean_when_the_resolver_prints_no_terms() {
+  local list
+  for list in "" $'\r\n' $'\n\n'; do
+    redact_setup "$list"
+    redact_stage "text with qamadeupfirst91 in it"
+    redact_run
+    expect_status 2
+    expect_err "the term resolver printed no term; not clean"
+    expect_no_out "redaction-check: clean"
+  done
+}
+
+test_sad_redaction_check_is_not_clean_when_the_resolver_fails() {
+  redact_setup "$crlf_terms"
+  printf '%s\n' 'exit 3' >"$t/tools/resolver.sh"
+  redact_stage "nothing to see here"
   redact_run
+  expect_status 2
+  expect_err "the term resolver failed"
+  expect_no_out "redaction-check: clean"
+}
+
+test_raging_redaction_check_is_not_clean_when_a_term_has_an_empty_search_part() {
+  redact_setup $'qamadeupfirst91\r\n==>a made-up label\r\n'
+  redact_stage "nothing to see here"
+  redact_run
+  expect_status 2
+  expect_err "the term list has a line with an empty search part; not clean"
+}
+
+test_edge_redaction_check_holds_the_list_to_its_expected_length() {
+  redact_setup "$crlf_terms"
+  redact_stage "nothing to see here"
+  REDACTION_TERMS_MIN=5 redact_run
   expect_status 0
-  expect_out "redaction-check: no redaction terms configured"
+  expect_out "redaction-check: clean"
+  REDACTION_TERMS_MIN=6 redact_run
+  expect_status 2
+  expect_err "the term resolver printed 5 terms, fewer than REDACTION_TERMS_MIN; not clean"
+  REDACTION_TERMS_MIN=five redact_run
+  expect_status 2
+  expect_err "REDACTION_TERMS_MIN is not a number"
+}
+
+test_raging_redaction_check_prints_no_term_under_an_inherited_trace() {
+  # SHELLOPTS cannot be assigned in this shell (bash keeps it read-only); env hands it to the
+  # bash that usage starts, which then traces every line, as `bash -x` would.
+  redact_setup "$crlf_terms"
+  redact_stage "nothing to see here"
+  call env -C "$repo" SHELLOPTS=xtrace REDACTION_TERMS_RESOLVER="$t/tools/resolver.sh" PATH="$t/tools/bin:$PATH" usage bash scripts/redaction-check.sh
+  expect_status 0
+  expect_out "redaction-check: clean"
+  expect_no_output "qamadeup"
 }
 
 test_edge_redaction_check_says_when_git_does_not_run_the_hooks() {
@@ -203,7 +257,13 @@ test_edge_redaction_check_says_when_git_does_not_run_the_hooks() {
   redact_run
   expect_status 0
   expect_err "note: git does not run the hooks of scripts/hooks in this clone"
+  # The old way, the tree's directory as core.hooksPath, is not an installation any more.
   git -C "$repo" config core.hooksPath scripts/hooks
+  redact_run
+  expect_status 0
+  expect_err "note: git does not run the hooks of scripts/hooks in this clone"
+  run_script hooks-install
+  expect_status 0
   redact_run
   expect_status 0
   expect_no_err "git does not run the hooks"
@@ -269,12 +329,12 @@ test_edge_redaction_check_leaves_the_names_of_author_and_committer_alone() {
   # The committer and tagger of the throwaway repository is "Script Tests", with the address
   # below: a term that is in a commit's or a tag's own lines and nowhere else is not this
   # check's subject. (The control: the same term in a message is found.)
-  redact_setup $'Script Tests\r\nscript-tests@example.invalid\r\n'
+  redact_setup $'Script Tests\r\nmade-up-person@users.noreply.github.com\r\n'
   redact_remote
   redact_commit "nothing to see here" "a made-up commit"
   git -C "$repo" tag -a made-up-tag -m "a made-up tag"
   call git -C "$repo" cat-file tag made-up-tag
-  expect_in "$out" "tagger Script Tests <script-tests@example.invalid>" "the tag's own lines"
+  expect_in "$out" "tagger Script Tests <made-up-person@users.noreply.github.com>" "the tag's own lines"
   printf 'refs/tags/made-up-tag %s refs/tags/made-up-tag %s\n' "$(git -C "$repo" rev-parse made-up-tag)" "$zero_id" >"$t/refs"
   redact_run --commits HEAD~1..HEAD
   expect_status 0
@@ -282,7 +342,7 @@ test_edge_redaction_check_leaves_the_names_of_author_and_committer_alone() {
   redact_run --pre-push origin --pushed-refs "$t/refs"
   expect_status 0
   expect_out "redaction-check: clean (commits to publish: 1, file versions: 1)"
-  redact_commit "nothing here either" "a message that names script-tests@example.invalid"
+  redact_commit "nothing here either" "a message that names made-up-person@users.noreply.github.com"
   redact_run --commits HEAD~1..HEAD
   expect_status 1
   expect_err "(term #1)"
@@ -446,4 +506,105 @@ test_sad_redaction_check_stops_without_the_pushed_refs_or_with_two_things_to_rea
   expect_status 2
   expect_err "--range is the older name of --commits"
   expect_no_out "redaction-check: clean"
+}
+
+# --- the identity guard (a term list is configured) ---------------------------------------------
+# The throwaway repository's own user.email is a made-up no-reply address (redact_setup); a test of
+# the guard changes it to one that is not. No address is ever in the output.
+
+test_sad_redaction_check_refuses_the_next_commit_when_its_author_or_committer_is_not_a_noreply_address() {
+  redact_setup "$crlf_terms"
+  redact_stage "nothing to see here"
+  git -C "$repo" config user.email made-up-real-person@example.invalid
+  redact_run
+  expect_status 1
+  expect_err "identity: the author or committer address of the commit being made does not end in @users.noreply.github.com"
+  expect_no_out "redaction-check: clean"
+  expect_no_output "made-up-real-person"
+  # Only the author is not a no-reply address (a made-up --author, as git commit gives it).
+  git -C "$repo" config user.email made-up-person@users.noreply.github.com
+  GIT_AUTHOR_EMAIL=made-up-author@example.invalid redact_run
+  expect_status 1
+  expect_err "the commit being made"
+  expect_no_output "made-up-author"
+  # And only the committer.
+  GIT_COMMITTER_EMAIL=made-up-committer@example.invalid redact_run
+  expect_status 1
+  expect_no_output "made-up-committer"
+  # The control: a no-reply address passes.
+  redact_run
+  expect_status 0
+  expect_out "redaction-check: clean (staged files: 1)"
+}
+
+test_sad_redaction_check_refuses_a_commit_of_a_range_by_its_id_and_never_prints_the_address() {
+  redact_setup "$crlf_terms"
+  redact_commit "nothing to see here" "a made-up commit"
+  git -C "$repo" config user.email made-up-real-person@example.invalid
+  redact_commit "nothing here either" "another made-up commit" other.txt
+  git -C "$repo" config user.email made-up-person@users.noreply.github.com
+  redact_commit "and nothing here" "a third made-up commit" third.txt
+  redact_run --commits HEAD~3..HEAD
+  expect_status 1
+  expect_err "the author or committer address of commit $(git -C "$repo" rev-parse --short=10 HEAD~1)"
+  expect_no_err "commit $(git -C "$repo" rev-parse --short=10 HEAD) "
+  expect_no_err "commit $(git -C "$repo" rev-parse --short=10 HEAD~2) "
+  expect_no_out "redaction-check: clean"
+  expect_no_output "made-up-real-person"
+  redact_run --commits HEAD~1..HEAD
+  expect_status 0
+  expect_out "redaction-check: clean (commits: 1, file versions: 1)"
+}
+
+test_edge_redaction_check_takes_githubs_own_committer_in_a_commit_already_made_and_not_in_the_next_one() {
+  redact_setup "$crlf_terms"
+  GIT_COMMITTER_EMAIL=noreply@github.com redact_commit "nothing to see here" "a made-up merge by the web flow"
+  redact_run --commits HEAD~1..HEAD
+  expect_status 0
+  expect_out "redaction-check: clean (commits: 1, file versions: 1)"
+  # An author of that address is not a user's no-reply address.
+  GIT_AUTHOR_EMAIL=noreply@github.com redact_commit "nothing here either" "a made-up commit" other.txt
+  redact_run --commits HEAD~1..HEAD
+  expect_status 1
+  expect_err "the author or committer address of commit"
+  # The commit being made takes only the users.noreply form.
+  redact_stage "a third file"
+  GIT_COMMITTER_EMAIL=noreply@github.com redact_run
+  expect_status 1
+}
+
+test_sad_redaction_check_reads_only_the_commits_a_push_publishes_for_the_identity() {
+  redact_setup "$crlf_terms"
+  git -C "$repo" config user.email made-up-real-person@example.invalid
+  redact_commit "nothing to see here" "a made-up commit the remote has"
+  redact_remote
+  git -C "$repo" config user.email made-up-person@users.noreply.github.com
+  redact_commit "nothing here either" "a made-up commit to publish" other.txt
+  printf 'refs/heads/main %s refs/heads/main %s\n' "$(git -C "$repo" rev-parse HEAD)" "$(git -C "$repo" rev-parse origin/main)" >"$t/refs"
+  redact_run --pre-push origin --pushed-refs "$t/refs"
+  expect_status 0
+  expect_out "redaction-check: clean (commits to publish: 1, file versions: 1)"
+  # The same commit, made by an address that is not a no-reply one, is refused before it is published.
+  git -C "$repo" reset -q --hard HEAD~1
+  git -C "$repo" config user.email made-up-real-person@example.invalid
+  redact_commit "nothing here either" "a made-up commit to publish" other.txt
+  printf 'refs/heads/main %s refs/heads/main %s\n' "$(git -C "$repo" rev-parse HEAD)" "$(git -C "$repo" rev-parse origin/main)" >"$t/refs"
+  redact_run --pre-push origin --pushed-refs "$t/refs"
+  expect_status 1
+  expect_err "the author or committer address of commit $(git -C "$repo" rev-parse --short=10 HEAD)"
+  expect_no_output "made-up-real-person"
+}
+
+test_edge_redaction_check_does_not_guard_the_identity_where_no_term_list_is_configured() {
+  own_repo
+  git -C "$repo" config user.email made-up-real-person@example.invalid
+  redact_stage "nothing to see here"
+  run_script redaction-check
+  expect_status 0
+  expect_out "term list not configured"
+  expect_no_output "identity"
+  redact_commit "nothing to see here" "a made-up commit" other.txt
+  run_script redaction-check --commits HEAD~1..HEAD
+  expect_status 0
+  expect_no_output "identity"
 }

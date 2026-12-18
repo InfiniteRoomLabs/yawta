@@ -86,6 +86,21 @@ test_happy_kpi_limits_the_table_to_one_phase_on_request() {
   expect_out "waiting on the owner: 3 open"
 }
 
+test_sad_kpi_says_there_is_no_such_phase_and_fails() {
+  kpi_fixture
+  run_script kpi --phase 9.1.2
+  expect_status 1
+  expect_err "kpi: no such phase: 9.1.2"
+  expect_eq "$out" "" "what was printed"
+}
+
+test_happy_kpi_says_what_the_days_of_the_early_phases_are() {
+  kpi_fixture
+  run_script kpi
+  expect_status 0
+  expect_out "days of Phases 0 to 9.1: those issues were filed after the phases ran"
+}
+
 test_edge_kpi_reads_answers_that_end_their_lines_with_crlf() {
   kpi_fixture
   : >"$t/bd/crlf"
@@ -107,8 +122,10 @@ test_sad_kpi_fails_and_says_so_when_bd_cannot_connect() {
   : >"$t/bd/unreachable"
   run_script kpi
   expect_status 1
-  expect_err "kpi: bd cannot read the issue database"
-  expect_err "connection refused"
+  expect_err "kpi: bd cannot read the issue database; run"
+  # bd's own message can name the issue server: it is never repeated.
+  expect_no_output "connection refused"
+  expect_no_output "dial tcp"
   expect_eq "$out" "" "what was printed"
 }
 

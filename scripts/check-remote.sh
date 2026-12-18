@@ -19,11 +19,17 @@
 # there refused: a gate is already running); 3 the machine is out of reach, the connection
 # broke, or the run gave no verdict; 4 the commit that arrived there was not this one.
 #
+# A dropped connection: the run here ends at once (exit status 3, "no verdict"), but the far
+# side is not told. In QA's run (the ssh client killed as `cover` began) the gate and its Gradle
+# daemon ran on for about 2.5 minutes, until the next write to the closed connection, and then
+# cleaned up; a silent drop (no close) was not tested, and nothing there watches for one. Look
+# at the machine (`ssh`, then `pgrep`) before the next run, which is refused while one runs.
+#
 # What the verdict is worth: the second machine's own word. A broken or hostile machine can
 # print "all OK"; this checks that the run named this commit and printed the gate's own last
 # line, and a pull request's `check` in CI is the independent second look. The gate of a
 # merge is CI's (CLAUDE.md); this is the one to run before pushing.
-#USAGE flag "--log <file>" default="build/gate/remote.log" help="Where the log of the run is written, relative to the repository root"
+#USAGE flag "--log <file>" default="build/gate/remote.log" help="Where the log of the run is written, relative to the repository root; a path git ignores"
 
 set -euo pipefail
 
@@ -55,27 +61,38 @@ if [ -n "$dirty" ]; then
 fi
 head=$(git rev-parse --verify 'HEAD^{commit}') || fail 2 "HEAD is not a commit"
 
-work=$(mktemp -d)
+# Everything before ssh fails with 2, "not run": status 1 is the gate's own failure there.
+work=$(mktemp -d) || fail 2 "cannot make a temporary directory; nothing was sent"
 trap 'rm -rf "$work"' EXIT
 git bundle create "$work/head.bundle" HEAD >/dev/null 2>&1 || fail 2 "cannot make a git bundle of HEAD"
-base64 <"$work/head.bundle" | tr -d '\r\n' >"$work/payload"
+base64 <"$work/head.bundle" | tr -d '\r\n' >"$work/payload" || fail 2 "cannot encode the bundle; nothing was sent"
 bytes=$(wc -c <"$work/payload" | tr -d ' ')
 
 log="${usage_log:-build/gate/remote.log}"
-mkdir -p "$(dirname "$log")"
+# The log holds the remote user's paths: only a path git ignores, never a tracked file.
+git check-ignore -q -- "$log" || fail 2 "the log $log is not a path git ignores (it holds the second machine's paths); nothing was sent"
+mkdir -p "$(dirname "$log")" || fail 2 "cannot make the directory of the log; nothing was sent"
 {
   printf 'gate_dir=%q\ngate_head=%q\ngate_payload_bytes=%q\n' "$dir" "$head" "$bytes"
   cat scripts/lib/remote-gate.sh
-  printf 'remote_gate_main\n'
+  # Should remote_gate_main ever return, the shell there stops instead of reading the bundle as
+  # commands. One line: bash reads a whole line before it runs it, so the bundle starts right after
+  # it (an `exit 3` on a line of its own would be read by remote_gate_main as the bundle's first bytes).
+  printf '\nremote_gate_main; exit 3\n'
   cat "$work/payload"
-} >"$work/stream"
+} >"$work/stream" || fail 2 "cannot write what is sent; nothing was sent"
 
 echo "check:remote: sending commit $head (${bytes} bytes of bundle) to the second machine; the full gate runs there at low priority"
 echo "check:remote: the log is $log"
 # Not -t: no terminal, so nothing there waits for a prompt. BatchMode: no password prompt
 # either. The keepalive ends a run on a dead connection instead of hanging.
+# No forwarding of the agent, X11, or ports, and no local command, whatever the ssh configuration
+# says; and no variable that names a secret, a token, or the setting goes along (SendEnv).
+ssh_env=()
+while IFS= read -r name; do ssh_env+=(-u "$name"); done < <(env | sed -n 's/^\(\(GH\|GITHUB\|YAWTA\|REDACTION\|BW\|BEADS\|BD\|GATE\|FNOX\)_[A-Za-z0-9_]*\)=.*/\1/p')
 set +e
-ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 \
+env ${ssh_env[@]+"${ssh_env[@]}"} ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 \
+  -o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes -o PermitLocalCommand=no \
   "$host" bash -s <"$work/stream" 2>&1 | tee "$log"
 # ssh is the first command of the pipeline; tee's status is not the run's.
 status=${PIPESTATUS[0]}
@@ -101,8 +118,10 @@ if [ "$verdict_status" -ne 0 ]; then
   echo "check:remote: the gate FAILED on the second machine (exit status $verdict_status) for commit $head; the log is $log" >&2
   exit 1
 fi
-# A passing gate ends with its own last line; a verdict of 0 without it is not believed.
-if [ "$status" -ne 0 ] || [ "$(grep -c '^check\.sh: all OK$' "$log")" -lt 1 ]; then
+# A passing gate ends with its own last line, right before the verdict; a verdict of 0 without it
+# is not believed (an "all OK" printed earlier by anything else does not count).
+before_verdict=$(grep -B1 -E '^remote-gate: commit [0-9a-f]{40} status [0-9]+$' "$log" | tail -n 2 | head -n 1)
+if [ "$status" -ne 0 ] || [ "$before_verdict" != "check.sh: all OK" ]; then
   fail 3 "the machine reported status 0 but the gate's own last line, 'check.sh: all OK', is not in the log (ssh status $status); not a pass"
 fi
 echo "check:remote: the full gate passed on the second machine for commit $head"

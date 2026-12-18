@@ -31,6 +31,14 @@ gate_run() {
         echo "$1: made-up failure"
         return 1
       fi
+      if [ -f "$t/exit0-step" ] && [ "$(<"$t/exit0-step")" = "$1" ]; then
+        echo "$1: a made-up step that ends the shell with status 0"
+        exit 0
+      fi
+      if [ -f "$t/fail3-step" ] && [ "$(<"$t/fail3-step")" = "$1" ]; then
+        echo "$1: a made-up failure with status 3"
+        return 3
+      fi
     }
     gate_drive "$1" "$2"
   ) >"$t/out" 2>"$t/err" </dev/null
@@ -110,6 +118,29 @@ test_sad_gate_without_e2e_says_it_is_not_a_full_gate_on_a_dirty_tree_too() {
   gate_run all true
   expect_status 1
   expect_in "$(last_line "$out")" "NOT a full gate" "the last line"
+}
+
+test_raging_gate_never_ends_zero_when_a_step_exits_zero_early() {
+  printf lint >"$t/exit0-step"
+  gate_run all false
+  expect_status 1
+  expect_eq "${steps_ran//$'\n'/ }" "fmt full=1 lint full=1" "the steps that ran"
+  expect_out "a step ended the run early with status 0"
+  expect_no_out "all OK"
+  rm -f "$t/steps"
+  gate_run all true
+  expect_status 1
+  expect_in "$(last_line "$out")" "FAILED (exit status 1)" "the last line"
+  expect_no_out "every other step passed"
+}
+
+test_raging_gate_without_e2e_keeps_status_three_for_a_pass() {
+  # A step that fails with 3 must not read as the not-full pass, in text or in status.
+  printf cover >"$t/fail3-step"
+  gate_run all true
+  expect_status 1
+  expect_in "$(last_line "$out")" "FAILED (exit status 1)" "the last line"
+  expect_no_out "every other step passed"
 }
 
 test_sad_gate_refuses_to_leave_e2e_out_of_a_single_step() {
@@ -236,13 +267,68 @@ test_sad_unit_results_fail_on_an_error_too() {
   expect_out "unit tests: FAILED com.example.BetaTest.sad_a_made_up_error"
 }
 
-test_edge_unit_results_report_what_was_skipped() {
+test_sad_unit_results_fail_on_a_skipped_test_and_name_it() {
   # shellcheck source=/dev/null
   source "$repo/scripts/lib/gate.sh"
-  unit_xml "$t/results" com.example.AlphaTest 4 2 0 0
+  mkdir -p "$t/results"
+  printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+    '<testsuite name="com.example.AlphaTest" tests="2" skipped="1" failures="0" errors="0" timestamp="2026-12-18T00:00:00Z" hostname="made-up" time="1.0">' \
+    '  <testcase name="happy_runs" classname="com.example.AlphaTest" time="0.1"/>' \
+    '  <testcase name="edge_a_made_up_skip" classname="com.example.AlphaTest" time="0.0">' \
+    '    <skipped/>' '  </testcase>' '</testsuite>' >"$t/results/TEST-com.example.AlphaTest.xml"
   call gate_unit_results "$t/results"
+  expect_status 1
+  expect_out "unit tests: SKIPPED com.example.AlphaTest.edge_a_made_up_skip"
+  expect_out "1 SKIPPED"
+}
+
+# unit_cases <directory> <class> <test names...>: a result file of passing tests, each its testcase.
+unit_cases() {
+  local dir=$1 cls=$2 name body=''
+  shift 2
+  mkdir -p "$dir"
+  for name in "$@"; do body+="  <testcase name=\"$name\" classname=\"$cls\" time=\"0.1\"/>"$'\n'; done
+  printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="%s" tests="%s" skipped="0" failures="0" errors="0" timestamp="2026-12-18T00:00:00Z" hostname="made-up" time="1.0">\n%s</testsuite>\n' \
+    "$cls" "$#" "$body" >"$dir/TEST-$cls.xml"
+}
+
+# unit_source <directory> <package> <class> <test names...>: a Kotlin test class with those tests.
+unit_source() {
+  local dir=$1/${2//.//} pkg=$2 cls=$3 name
+  shift 3
+  mkdir -p "$dir"
+  {
+    printf 'package %s\n\nimport org.junit.Test\n\nclass %s {\n' "$pkg" "$cls"
+    for name in "$@"; do printf '    @Test\n    fun %s() {\n    }\n\n' "$name"; done
+    printf '    private class Helper\n}\n'
+  } >"$dir/$cls.kt"
+}
+
+test_happy_unit_results_find_every_test_of_the_sources() {
+  # shellcheck source=/dev/null
+  source "$repo/scripts/lib/gate.sh"
+  unit_source "$t/src" com.example AlphaTest happy_one sad_two
+  unit_source "$t/src" com.example.other BetaTest edge_three
+  unit_cases "$t/results" com.example.AlphaTest happy_one sad_two
+  unit_cases "$t/results" com.example.other.BetaTest edge_three
+  call gate_unit_results "$t/results" "$t/src"
   expect_status 0
-  expect_out "4 ran in 1 result files, 0 failed, 2 skipped"
+  expect_out "3 ran in 2 result files, 0 failed, 0 skipped, every test of $t/src"
+}
+
+test_raging_unit_results_fail_when_a_test_of_the_sources_did_not_run() {
+  # A filter that drops a class, or a runner that finds no SDK for one, leaves no result and
+  # no skip: only the sources say the test exists.
+  # shellcheck source=/dev/null
+  source "$repo/scripts/lib/gate.sh"
+  unit_source "$t/src" com.example AlphaTest happy_one sad_two
+  unit_source "$t/src" com.example.other BetaTest edge_three
+  unit_cases "$t/results" com.example.AlphaTest happy_one
+  call gate_unit_results "$t/results" "$t/src"
+  expect_status 1
+  expect_out "  com.example.AlphaTest sad_two"
+  expect_out "  com.example.other.BetaTest edge_three"
+  expect_out "but 2 tests of the sources did not run"
 }
 
 # --- "Gradle ran the task" ----------------------------------------------------------------------
@@ -307,7 +393,7 @@ test_sad_the_steps_that_run_unit_tests_run_them_again_read_the_files_and_drop_th
   expect_in "$body" ':app:testDebugUnitTest --rerun \' "the cover step's Gradle call"
   expect_in "$body" '-Pyawta.coverage=true --continue' "the cover step's Gradle call"
   # Both read the log and the result files after the run, and both delete the old result files first.
-  count=$(grep -c 'unit_tests_read "\$log"' "$repo_root/scripts/check.sh" || true)
+  count=$(grep -c 'gate_unit_verdict "\$status" "\$log"' "$repo_root/scripts/check.sh" || true)
   expect_eq "$count" 2 "the places that read the log and the result files after a run"
   count=$(grep -c 'rm -rf "\$unit_results"' "$repo_root/scripts/check.sh" || true)
   expect_eq "$count" 2 "the places that delete the old result files before a run"
