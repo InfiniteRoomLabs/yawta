@@ -232,6 +232,7 @@ class NotificationPermissionTest {
 
         // The plan's own lead, reminderLeadMinutes in reminders.plan.json.
         const val LEAD_MINUTES = 15L
+
         // The steps up to the alarm took 7 to 8 seconds on the second machine (Phase 9.2), so 40 seconds is five times
         // that; a slower device fails the test with its own message, never passes on a reminder it did not wait for.
         const val LEAD_SLACK_S = 40L
