@@ -89,4 +89,4 @@ Saved by the lead from the returned text, since the harness refused the agent it
 - **Left for the lead:**
   - The full-history `--commits origin/main` ends "not clean" because of those two first-day commits. You decide whether to accept it, add an allowlist, or rewrite them (history is public and tagged, so a rewrite is unlikely).
 
-Changed files are all under `C:\Users\wesgi\Projects\infinite-room-labs\yawta`: `CLAUDE.md`, `README.md`, `AGENTS.md`, `TESTING.md`, `CHANGELOG.md`, `scripts/` (including `redaction-check.sh`, `hooks-install.sh`, `kpi.sh`, `check-remote.sh`, `lib/gate.sh`, `lib/remote-gate.sh`, the tests and fakes), `docs/phases/_templates/qa.md`, and `ReminderReceiverTest.kt`.
+Changed files (paths from the repository's root): `CLAUDE.md`, `README.md`, `AGENTS.md`, `TESTING.md`, `CHANGELOG.md`, `scripts/` (including `redaction-check.sh`, `hooks-install.sh`, `kpi.sh`, `check-remote.sh`, `lib/gate.sh`, `lib/remote-gate.sh`, the tests and fakes), `docs/phases/_templates/qa.md`, and `ReminderReceiverTest.kt`.
