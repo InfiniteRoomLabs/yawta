@@ -199,6 +199,8 @@
     </plurals>
     <string name="import_confirm_from_share">This file was shared to this app by another app.</string>
     <string name="import_confirm_replaces">It replaces the current plan.</string>
+    <!-- %1$s: the name of the current plan, which has this file's id. -->
+    <string name="import_confirm_same_id">It has the same id as the current plan, %1$s, so the progress saved for that plan will be shown for this one.</string>
     <string name="import_confirm_reminders">Session reminders are on and will follow this plan.</string>
     <string name="import_confirm_action">Import</string>
     <!-- %1$s: the plan's name. -->
