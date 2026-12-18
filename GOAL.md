@@ -150,8 +150,7 @@ The phases the user signed off on 2026-12-09 (spec section 13.1 has the full del
 
 ### Proposed (needs user approval)
 
-Follow-on work the review lanes surfaced mid-run, and the owner's ideas. Since 2026-12-17 these are issues in beads (`bd list --label proposed --status deferred`; `CLAUDE.md`, "Work items are in beads"): the lead files them freely, the loop does **not** run them, and each waits there until the user promotes it into *Approved roadmap*. When the approved roadmap is exhausted and that list is not empty, the run parks (see *Parking when the roadmap is exhausted*) rather than promoting one itself. The row below is from before that day; Phase 9.1.1 copies it into beads with the frozen table of `docs/progress.md` and then empties this table.
+Follow-on work the review lanes surfaced mid-run, and the owner's ideas. Since 2026-12-17 these are issues in beads (`bd list --label proposed --status deferred`; `CLAUDE.md`, "Work items are in beads"): the lead files them freely, the loop does **not** run them, and each waits there until the user promotes it into *Approved roadmap*. When the approved roadmap is exhausted and that list is not empty, the run parks (see *Parking when the roadmap is exhausted*) rather than promoting one itself. The table below is empty on purpose: the last row was copied into beads (Phase 9.1.1) and nothing is added here any more.
 
 | Proposed phase | Why (surfaced by) | Effort | Attended? |
 |---|---|---|---|
-| A Gradle dependency cache for the CI `check` job (read-only for pull requests, never in the signing job), or a retry around dependency resolution | Phase 3 and 4: Maven Central answered HTTP 429 to an empty-cache runner three times in one day | low | no |
