@@ -111,6 +111,10 @@ run = "pnpm dlx --config.enable-global-virtual-store=false -y likec4@$LIKEC4_VER
 description = "MT-004 on an emulator: the session reminder still comes after a restart. Drives it with the repository's adb, prints PASS or FAIL for each step, and records a line in the manual test's results file; an emulator only, about 10 minutes, never in the gate"
 run = "scripts/mt-reboot.sh"
 
+[tasks."mt:backup"]
+description = "MT-006 on an emulator: a real backup (the emulator's local transport, bmgr backupnow) and restore (uninstall, install) keep the plan, the progress, and the settings byte for byte and leave out the timer, the set-aside plan, the reset notice, and the temporary files; records a line in the manual test's results file; an emulator only, never in the gate"
+run = "scripts/mt-backup.sh"
+
 [tasks."mt:update"]
 description = "MT-001 on an emulator: update one published release to the next over the older one (adb install -r, both from GitHub and checked against their .sha256 and the signing certificate) and check the app's stored data is intact; an emulator only, never in the gate"
 run = "scripts/mt-update.sh"

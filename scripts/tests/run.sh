@@ -5,7 +5,7 @@
 #
 # What it tests: scripts/release-guard.sh, release-build.sh, release-verify.sh,
 # release-environment.sh, rulesets.sh, changelog-section.sh, redaction-check.sh (with a made-up
-# term resolver), hooks-install.sh, mt-reboot.sh and mt-update.sh (against a fake adb), check-remote.sh (against a fake ssh and a directory that
+# term resolver), hooks-install.sh, mt-reboot.sh, mt-update.sh and mt-backup.sh (against a fake adb), check-remote.sh (against a fake ssh and a directory that
 # stands for the second machine), kpi.sh (against a fake bd), scripts/lib/release.sh, and the
 # gate's driver and result reader (scripts/lib/gate.sh, with stub steps),
 # each started as a mise task starts it (`usage bash scripts/<name>.sh`), the git hooks under
@@ -187,7 +187,7 @@ state_before=$(real_state) || {
 # Every release script has a case file of its name and is copied into the throwaway
 # repository, and no case file is missing: a new script without tests, or a deleted case
 # file, stops the run instead of passing with fewer tests.
-template_scripts="release-guard release-build release-verify release-environment rulesets changelog-section redaction-check hooks-install check-remote kpi mt-reboot mt-update"
+template_scripts="release-guard release-build release-verify release-environment rulesets changelog-section redaction-check hooks-install check-remote kpi mt-reboot mt-update mt-backup"
 # The git hooks (scripts/hooks) go into the throwaway repository too, as executable files.
 template_hooks="redact-hook pre-commit pre-merge-commit commit-msg pre-push"
 for name in $template_scripts build-tools release-version gate; do
