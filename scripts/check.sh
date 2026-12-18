@@ -231,7 +231,10 @@ run_test() {
   # Output to a file, not a pipe: a Gradle daemon started here would hold a pipe open.
   gradle :app:testDebugUnitTest --rerun >"$log" 2>&1 || status=$?
   cat "$log"
-  [ "$status" -eq 0 ] || return "$status"
+  if [ "$status" -ne 0 ]; then
+    gate_unit_results "$unit_results" || true
+    return "$status"
+  fi
   unit_tests_read "$log"
 }
 
