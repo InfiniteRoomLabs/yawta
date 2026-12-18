@@ -123,6 +123,8 @@ What is still to do (findings that were not fixed in their phase, ideas, and wha
 - 2026-12-17 (Phase 9.1.1 premise): CI is green on `main` at `ad2b2e3` (pull requests #14 and #15: beads, the git hooks, the process conventions); 203 script tests. The local premise gate is left out as planned (low load on the development machine). How Kover runs the unit tests and how `maxParallelForks` behaves with Robolectric and Kover are read from the primary sources by the Phase 9.1.1 implementer and recorded in spec section 10, since the change depends on them line by line; the lanes check that reading.
 - 2026-12-18 (Phase 9.1.1 ship): pull request #16 merged as `748fdda`; CI green on `main`. No tag.
 - 2026-12-18 (Phase 9.2 premise): CI is green on `main` at `748fdda` and `mise run check:remote` is green on the premise commit (the Phase 9.2 implementer report has its time). The phase issue is claimed.
+- 2026-12-18 (Phase 9.2 ship): v0.7.2 was published by the release workflow on its first run (guard, gate, build, publish); the downloaded APK passed its checksum and `mise run release:verify`, and the release reads `immutable: true` and is the latest. The Phase 9.2 merge is `1f4c9e2`.
+- 2026-12-18 (Phase 10 premise): CI is green on `main` at `1f4c9e2`, and the release run's own gate passed on that commit. The phase issue is claimed. The Android documentation on backup rules is read by the Phase 10 implementer and recorded in spec section 7, since the rule files depend on it line by line; the lanes check that reading. `mise run mt:update -- --from v0.7.1 --to v0.7.2` is the implementer's first step.
 
 ## Next action
 
