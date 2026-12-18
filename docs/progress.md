@@ -4,6 +4,8 @@ Living status doc. Read first, update at every phase boundary. Last updated: 202
 
 ## Current state
 
+- Phase 9.1.1 is done (no release of its own; it ships with Phase 9.2): the gate is faster and stricter. The unit tests run once per whole gate, in `cover`, in two processes; the step fails unless every `@Test` of `app/src/test` is in the results, none skipped. A whole gate takes about 500 s on the second machine (657 s before; lead's run of 2026-12-18: fmt 15, lint 19, test 10, cover 145, e2e 292), and `mise run check:remote` runs it there from the committed `HEAD`. On the development machine the seven steps other than `e2e` took 403 s (about 780 s before); `e2e` still fails there on the known snapshot hang, so full gates run on the second machine or in CI. `mise run check -- --no-e2e` is for work in progress and can never pass for a gate (exit 3). `mise run kpi` prints the phases in numbers from the issue database. 808 unit, 14 device, and 282 script tests.
+- The review gate of Phase 9.1.1 also read the lead's unreviewed hook work and changed it: the hooks are now copies in the git directory, installed from `HEAD` (`mise run hooks`, again after `scripts/hooks` changes), so a checked-out branch cannot add a hook; a term list that is configured but missing or empty is "not clean"; the commit scan reads file names from each commit's changes and the names of pushed branches and tags; and, where a term list is configured, a commit whose author or committer address is not a GitHub no-reply one is refused. A whole-history run of `--commits` now refuses the two commits of the first planning day that a tool authored (a no-reply address of the tool's maker, nothing private); pushes are not affected, since the push hook reads only what the remote lacks.
 - Phase 9.1 is done (v0.7.1): the release scripts, the rulesets and environment scripts, and the redaction check have 168 automated tests, run in the gate's `test` step on made-up repositories with fakes for `gh`, Gradle, and the SDK tools; shellcheck runs in `lint`. Nothing in the app changed.
 - The redaction check on Windows had skipped every term without a `==>` part except the last, since Phase 0. It is repaired and tested. On 2026-12-17 the lead scanned every blob (1090), path, commit message (159), and the public pull request and release text with a separate program against all 18 terms: the only match is the commit identity the owner accepted on 2026-12-10. That scan read every branch and tag; it did not read the commits that pull requests 1 and 2 keep under their own refs (last line of this section), which the Phase 11 audit must include.
 - Git runs the redaction check itself since 2026-12-17, at every commit, merge commit, and push, in a clone where `mise run hooks` turned the hooks on (pull request #15). The check reads every commit of a push, and a whole-history run on `main` was clean (167 commits, 1127 file versions). Built by the lead without a review gate; the Phase 9.1.1 lanes read it.
@@ -53,7 +55,7 @@ A shipped phase is identified by its pull request; the merge commit is the one `
 | 8 timers | SHIPPED 2026-12-15 | `phase-8/timers`, pull request #10 | One timer, the bar, the end alarm, notifications and their permission, MT-003 written, v0.6.0. Reports in `docs/phases/8/reports/` |
 | 9 reminders | SHIPPED 2026-12-16 | `phase-9/reminders`, pull request #11 | The next reminder, its alarm and notification, system events, the one-time question, MT-002 and MT-004 written, v0.7.0. Reports in `docs/phases/9/reports/` |
 | 9.1 release-script-tests | SHIPPED 2026-12-17 | `phase-9.1/release-script-tests`, pull request #13 | 168 script tests, shellcheck in the gate, the redaction check repaired, v0.7.1. Reports in `docs/phases/9.1/reports/` |
-| 9.1.1 faster-gate | not started | `phase-9.1.1/faster-gate` | Approved 2026-12-17. No release of its own |
+| 9.1.1 faster-gate | SHIPPED 2026-12-18 | `phase-9.1.1/faster-gate`, pull request #16 | Unit tests once and in two processes, `check:remote`, `--no-e2e`, `kpi`, the hooks as copies, the identity guard. No release of its own. Reports in `docs/phases/9.1.1/reports/` |
 | 9.2 emulator-manual-tests | not started | `phase-9.2/emulator-manual-tests` | Approved 2026-12-14. Patch release |
 | 10 hardening | not started | `phase-10/hardening` | Scope and version changed by the owner on 2026-12-17 (`GOAL.md`, row 10). v0.8.0 |
 | 11 history-scrub | not started | `phase-11/history-scrub` | Attended. Audit only unless a leak is found |
@@ -121,7 +123,7 @@ What is still to do (findings that were not fixed in their phase, ideas, and wha
 
 ## Next action
 
-Run `/goal complete everything in @GOAL.md` to complete Phase 9.1.1 (faster-gate).
+Run `/goal complete everything in @GOAL.md` to complete Phase 9.2 (emulator-manual-tests), which ships v0.7.2.
 
 ## How to resume in a fresh session
 
