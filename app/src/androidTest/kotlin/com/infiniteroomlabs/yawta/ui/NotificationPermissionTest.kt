@@ -184,7 +184,7 @@ class NotificationPermissionTest {
     @Test
     fun happy_c_a_reminder_for_a_session_minutes_ahead_appears_and_its_tap_opens_the_app_on_today() {
         TimerSetup.grantNotifications()
-        // Sessions every day at a start whose reminder is due 90 to 150 seconds from now: the start is a
+        // Sessions every day at a start whose reminder is due 40 to 100 seconds from now: the start is a
         // whole minute, so the slack and up to a minute more.
         val due = LocalDateTime.now().plusSeconds(LEAD_SLACK_S + MINUTE_S).truncatedTo(ChronoUnit.MINUTES)
         val start = due.plusMinutes(LEAD_MINUTES).toLocalTime()
@@ -232,7 +232,9 @@ class NotificationPermissionTest {
 
         // The plan's own lead, reminderLeadMinutes in reminders.plan.json.
         const val LEAD_MINUTES = 15L
-        const val LEAD_SLACK_S = 90L
+        // The steps up to the alarm took 7 to 8 seconds on the second machine (Phase 9.2), so 40 seconds is five times
+        // that; a slower device fails the test with its own message, never passes on a reminder it did not wait for.
+        const val LEAD_SLACK_S = 40L
         const val MINUTE_S = 60L
         const val REMINDER_WAIT_MS = 240_000L
     }
