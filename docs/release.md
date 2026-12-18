@@ -11,6 +11,8 @@ Pushing a tag `vX.Y.Z` starts `.github/workflows/release.yml`:
 3. `build` runs in the `release` environment, the only place the signing secrets exist. It builds the signed APK with no cache restored (`mise run release:build`), checks its version and signature, compares the signing certificate with the repository variable `YAWTA_CERT_SHA256`, and removes the keystore whatever happens.
 4. `publish` creates the GitHub Release with `yawta-X.Y.Z.apk`, `yawta-X.Y.Z.apk.sha256`, and the notes.
 
+Each of these jobs installs only the tools it runs (since Phase 10): `guard` installs `usage`, `build` installs `usage` and `java`, `publish` installs no tool, and the two that install set `MISE_TASK_RUN_AUTO_INSTALL` to `false`, since `mise run` otherwise installs every other tool of `mise.toml [tools]` (node, pnpm, shellcheck) by itself. `mise.toml` is not changed by it: the gate job is `ci.yml`, which installs all of it. A tool that a release script starts to need therefore goes into that job's `install_args`, or the job fails at the step that runs it.
+
 The tag rules:
 
 - `vX.Y.Z` with no leading zeros; minor and patch below 1000. The version code is `X * 1000000 + Y * 1000 + Z`.
