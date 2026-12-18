@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# The body of the four git hooks beside it (pre-commit, pre-merge-commit, commit-msg,
+# pre-push): each of them starts this file with its own name. It runs the redaction check
+# (scripts/redaction-check.sh, task redact) on what the commit or the push would add, and
+# git stops when the check does not pass. `mise run hooks` points a clone's git at this
+# directory (core.hooksPath); nothing else installs the hooks.
+#
+# The check needs mise (it gives the script its interpreter, its tools, and the place of
+# the term list), so a git that is started where mise is not on PATH is refused, not let
+# through. `--no-verify` skips the hooks of a commit or a push; CLAUDE.md says who may.
+set -uo pipefail
+
+hook=${1:-}
+[ $# -eq 0 ] || shift
+
+if ! command -v mise >/dev/null 2>&1; then
+  echo "$hook hook: mise is not on PATH, so the redaction check cannot run and git stops here; use a shell in which \`mise run redact\` works" >&2
+  exit 1
+fi
+
+case "$hook" in
+pre-commit | pre-merge-commit)
+  exec mise run redact
+  ;;
+commit-msg)
+  exec mise run redact -- --message-file "$1"
+  ;;
+pre-push)
+  # git gives the refs on standard input. They go through a file, so that nothing between
+  # git and the check can drop them unnoticed: an empty input means "nothing to push", and
+  # a file that is not there stops the check.
+  git_dir=$(git rev-parse --git-dir) || exit 1
+  refs="$git_dir/redact-pushed-refs.$$"
+  trap 'rm -f "$refs"' EXIT
+  cat >"$refs" || {
+    echo "pre-push hook: cannot keep the pushed refs in $refs; the push is not checked and git stops here" >&2
+    exit 1
+  }
+  mise run redact -- --pre-push "$1" --pushed-refs "$refs"
+  ;;
+*)
+  echo "redact-hook: started as '$hook', which is not a hook it knows" >&2
+  exit 1
+  ;;
+esac

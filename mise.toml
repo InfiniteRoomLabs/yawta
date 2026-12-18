@@ -48,8 +48,12 @@ description = "Install the pinned Android SDK into ANDROID_HOME; the first run n
 run = "scripts/android-sdk.sh"
 
 [tasks.redact]
-description = "Public-repo hygiene check on the staged index; `mise run redact -- --range main..<branch>` for a branch"
+description = "Public-repo hygiene check on the staged files; `mise run redact -- --commits main..<branch>` for every commit of a branch (the git hooks run it at each commit and push)"
 run = "scripts/redaction-check.sh"
+
+[tasks.hooks]
+description = "Make this clone's git run the redaction check at every commit and push (core.hooksPath = scripts/hooks); `mise run hooks -- --check` only reports"
+run = "scripts/hooks-install.sh"
 
 [tasks."deps:metadata"]
 description = "Add the SHA-256 of every artifact the gate resolves to gradle/verification-metadata.xml (after a version bump); review the diff"

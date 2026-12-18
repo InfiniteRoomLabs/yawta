@@ -6,6 +6,8 @@ Living status doc. Read first, update at every phase boundary. Last updated: 202
 
 - Phase 9.1 is done (v0.7.1): the release scripts, the rulesets and environment scripts, and the redaction check have 168 automated tests, run in the gate's `test` step on made-up repositories with fakes for `gh`, Gradle, and the SDK tools; shellcheck runs in `lint`. Nothing in the app changed.
 - The redaction check on Windows had skipped every term without a `==>` part except the last, since Phase 0. It is repaired and tested. On 2026-12-17 the lead scanned every blob (1090), path, commit message (159), and the public pull request and release text with a separate program against all 18 terms: the only match is the commit identity the owner accepted on 2026-12-10. That scan read every branch and tag; it did not read the commits that pull requests 1 and 2 keep under their own refs (last line of this section), which the Phase 11 audit must include.
+- Git runs the redaction check itself since 2026-12-17, at every commit, merge commit, and push, in a clone where `mise run hooks` turned the hooks on (pull request #15). The check reads every commit of a push, and a whole-history run on `main` was clean (167 commits, 1127 file versions). Built by the lead without a review gate; the Phase 9.1.1 lanes read it.
+- The treadmill uses beads since 2026-12-17 (owner): the lead claims the phase issue, findings and red gate runs become issues with lane, severity, and cause labels, and proposals wait there for the owner (`CLAUDE.md`). `mise run kpi`, which counts them per phase, is a Phase 9.1.1 deliverable.
 - Work items are in beads (`bd`) since 2026-12-17, in a private database that is not in this repository (`CLAUDE.md`, Task tracking and Gotchas). The history was backfilled the same day from the commits, the pull requests, and this file: 49 issues, 19 closed and 30 open, with the remaining phases in roadmap order.
 - Repository settings since 2026-12-17: immutable releases, secret scanning, push protection, Dependabot alerts, and private vulnerability reporting are on; administrators cannot bypass the rules of the `release` environment (spec 12.2 callout).
 - The owner uses v0.7.0 on an Android 17 phone and gets updates from the GitHub releases through Obtainium. They treat the app as the start of months of changes, not as finished.
@@ -57,6 +59,8 @@ A shipped phase is identified by its pull request; the merge commit is the one `
 | 11 history-scrub | not started | `phase-11/history-scrub` | Attended. Audit only unless a leak is found |
 
 ## Carried into later phases
+
+**Frozen on 2026-12-17.** Work items are issues in beads now (`CLAUDE.md`, "Work items are in beads"), and nothing new is added below or under "Waiting on the owner". Every open row here has an issue already (the Phase 10 rows are the children of the Phase 10 issue, with shorter texts); Phase 9.1.1 copies the full text of each open row into its issue and then removes this table and that list. Until then this table is the fuller text and beads is the state.
 
 Findings of the review gates that were triaged as "not in this phase". Each belongs to the scope of a phase that is already approved; the lead writes them into that phase's goal block when it retargets `GOAL.md`. Sources: the reports in `docs/phases/1/reports/` and `docs/phases/2/reports/` (SEC security, CR code review, QA), and the fix rounds. The three Phase 2 rows of the Phase 1 gate were done in Phase 2.
 

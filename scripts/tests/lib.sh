@@ -221,3 +221,74 @@ digest_lower=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 digest_keytool="01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF"
 digest_other=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 digest_pubkey=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+
+# --- the made-up redaction terms (redaction-check.sh and the git hooks) ---------------------
+# The resolver is made up: a file of the test's own (REDACTION_TERMS_RESOLVER) and a fake
+# `uv` that runs it with bash, so the real term list is never read, and no term below is a
+# real one. Terms are printed with CR LF line ends, as a Python resolver prints them on
+# Windows (CLAUDE.md, Gotchas).
+
+# The made-up list: terms 0, 1, 3, and 4 have no "==>" part; term 2 has one.
+crlf_terms=$'qamadeupfirst91\r\nqamadeupmiddle91\r\nqamadeupother91==>a made-up label\r\nqamadeupafter91\r\nqamadeuplast91\r\n'
+# What git writes for "no commit" in the lines it gives a pre-push hook.
+zero_id=0000000000000000000000000000000000000000
+
+# redact_setup <terms text>: a copy of the repository, a resolver that prints the text as it
+# is, and a fake uv first on PATH for the next redact_run.
+redact_setup() {
+  own_repo
+  mkdir -p "$t/tools/bin"
+  printf '%s' "$1" >"$t/tools/terms.txt"
+  # shellcheck disable=SC2016 # the resolver's line is expanded by the resolver's shell
+  printf '%s\n' 'cat terms.txt' >"$t/tools/resolver.sh"
+  # shellcheck disable=SC2016 # the fake's lines are expanded by the fake's shell
+  printf '%s\n' '#!/bin/sh' 'shift' 'exec bash "$@"' >"$t/tools/bin/uv"
+  chmod +x "$t/tools/bin/uv"
+}
+
+# redact_stage <content> [file]: a file with this content (leak.txt unless named), staged.
+redact_stage() {
+  printf '%s\n' "$1" >"$repo/${2:-leak.txt}"
+  git -C "$repo" add -- "${2:-leak.txt}"
+}
+
+# redact_commit <content> <message> [file]: the file with this content, committed with no
+# hook, whatever the repository is set to.
+redact_commit() {
+  redact_stage "$1" "${3:-leak.txt}"
+  git -C "$repo" -c core.hooksPath="$run_dir/no-hooks" commit -q -m "$2"
+}
+
+# redact_remote: a bare repository as the remote "origin" of the test's repository, holding
+# its main branch as it is now (pushed with no hook), so the repository has the
+# remote-tracking branch a push leaves.
+redact_remote() {
+  git init -q --bare --template= "$t/remote.git"
+  git -C "$repo" remote add origin "$t/remote.git"
+  git -C "$repo" -c core.hooksPath="$run_dir/no-hooks" push -q origin main
+}
+
+# redact_run <redaction-check arguments...>
+redact_run() {
+  REDACTION_TERMS_RESOLVER="$t/tools/resolver.sh" PATH="$t/tools/bin:$PATH" run_script redaction-check "$@"
+}
+
+# hooks_setup: redact_setup with the made-up list, a fake `mise` that starts the check the
+# way the task `redact` does, and git pointed at the hooks of the test's repository.
+hooks_setup() {
+  redact_setup "$crlf_terms"
+  # shellcheck disable=SC2016 # the fake's lines are expanded by the fake's shell
+  printf '%s\n' '#!/bin/sh' \
+    '[ "$1" = run ] && [ "$2" = redact ] || { echo "fake mise: a call the tests do not expect: $*" >&2; exit 64; }' \
+    'shift 2' \
+    '[ "${1:-}" != -- ] || shift' \
+    'exec usage bash scripts/redaction-check.sh "$@"' >"$t/tools/bin/mise"
+  chmod +x "$t/tools/bin/mise"
+  git -C "$repo" config core.hooksPath scripts/hooks
+}
+
+# hooks_git <git arguments...>: git in the test's repository, started as by somebody who has
+# the tools and the term list; sets $status, $out, and $err.
+hooks_git() {
+  REDACTION_TERMS_RESOLVER="$t/tools/resolver.sh" PATH="$t/tools/bin:$PATH" call git -C "$repo" "$@"
+}

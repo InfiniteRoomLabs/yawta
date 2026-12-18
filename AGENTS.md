@@ -20,6 +20,7 @@ Native Android companion for a weekly workout plan: today's session, set trackin
 - Secrets come from `fnox exec -- <cmd>`; never read, echo, or log a value.
 - Releases: the signing key and the `release` environment's secrets are the owner's. Never run a signed build with the real key, read a keystore, or print a variable whose name starts with `YAWTA_`; `docs/release.md` is the runbook, and a `v*` tag is never moved or deleted.
 - `main` takes changes only through pull requests (rulesets in `.github/rulesets/`); a new script under `scripts/` needs the executable bit (`git update-index --chmod=+x`) or Linux CI stops with exit code 126.
+- Git hooks (`scripts/hooks`, turned on once per clone with `mise run hooks`) run the redaction check at every commit, merge commit, and push. They work in any harness; never pass `--no-verify`, and read a pull request's title and text yourself, since no hook sees them.
 
 ## The gate
 

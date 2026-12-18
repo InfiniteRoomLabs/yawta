@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# A git hook (`mise run hooks` installs it). Its body is redact-hook, beside this file.
+dir=${BASH_SOURCE[0]%/*}
+[ "$dir" != "${BASH_SOURCE[0]}" ] || dir=.
+exec "$dir/redact-hook" "${0##*/}" "$@"
