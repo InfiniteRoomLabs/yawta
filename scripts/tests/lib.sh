@@ -339,3 +339,20 @@ expect_no_remote_call() { # <file> <needle>
   remote_calls "$1"
   [[ "$calls" != *"$2"* ]] || note_failure "expected no '$2' in the second machine's $1"
 }
+
+# --- the issue database (kpi.sh) --------------------------------------------------------------
+# bd_answer <kind> <header> <rows...>: what the fake bd answers to the query of that kind.
+bd_answer() {
+  local kind=$1
+  shift
+  mkdir -p "$t/bd/answers"
+  printf '%s\n' "$@" >"$t/bd/answers/$kind"
+}
+
+# The four answers of an empty database: no phase, no finding, no red run, nobody waiting.
+bd_empty() {
+  bd_answer phases 'id,phase,status,basis,days,has_meta,cr_b,cr_a,si_b,si_a,se_b,se_a,qa_b,qa_a'
+  bd_answer findings 'id,phase,lane,sev,outcome'
+  bd_answer reds 'id,phase,cause'
+  bd_answer owner 'id,kind,age_days'
+}
