@@ -1,0 +1,1 @@
+ts=2026-12-18T18:34:51Z test=MT-006 repo=yawta result=PASS version=0.0.0-dev build=debug runner=script live=8 failed=0 transport=local kept=3 left_out=6 note="emulator, the local transport, the cloud-backup rules; the cloud transport, a transfer between two phones, and the owner's data stay a person's check"
