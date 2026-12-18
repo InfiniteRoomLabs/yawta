@@ -42,7 +42,7 @@ fi
 if ! [[ "$host" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@:-]*$ ]]; then
   fail 2 "GATE_REMOTE_HOST has a character that is not allowed (letters, digits, and _ . @ : - only, not starting with a dash)"
 fi
-if ! [[ "$dir" =~ ^[A-Za-z0-9_/~][A-Za-z0-9_./-]*$ ]]; then
+if ! [[ "$dir" =~ ^[A-Za-z0-9_/][A-Za-z0-9_./-]*$ ]]; then
   fail 2 "GATE_REMOTE_DIR has a character that is not allowed (letters, digits, and _ . / - only)"
 fi
 
@@ -88,7 +88,7 @@ fi
 if [ -z "$verdict" ]; then
   case "$status" in
   2) fail 2 "the second machine refused the run (its reason is above)" ;;
-  4) fail 4 "the commit that arrived there is not the one that was sent (see above)" ;;
+  4) fail 4 "the commit could not be put in place there as the one that was sent (see above)" ;;
   esac
   fail 3 "the run ended (ssh status $status) without the verdict line; the log may be cut: $log"
 fi

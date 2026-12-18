@@ -198,6 +198,7 @@ test_sad_check_remote_does_not_clean_a_clone_with_a_changed_file() {
   run_script check-remote
   expect_status 4
   expect_out "not exactly commit"
+  expect_err "could not be put in place"
   expect_no_path "$t/ssh/gate-ran"
   slurp "$t/ssh/remote-home/projects/clone/CHANGELOG.md" changelog
   expect_in "$changelog" "a change made there" "the file there, never cleaned for you"
@@ -210,7 +211,7 @@ test_raging_check_remote_does_not_believe_a_verdict_for_another_commit() {
   : >"$t/ssh/lie-commit"
   run_script check-remote
   expect_status 4
-  expect_err "not "
+  expect_err "ran commit 0000000000000000000000000000000000000000, not "
   expect_no_out "the full gate passed"
 }
 
