@@ -31,13 +31,15 @@ import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.plan.isolate
 import com.infiniteroomlabs.yawta.domain.schedule.PlanDay
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
+import com.infiniteroomlabs.yawta.ui.theme.MIN_TARGET
 import java.time.LocalDate
 
 /**
  * Seven day buttons, Monday to Sunday (spec F-04): the short weekday name and the day type's
  * label; today has an accent outline, the selected day inverted colors, and a complete day (at
  * least one item, every one done) a check before its name. They share the width equally; when
- * larger text needs more room the row scrolls sideways instead of clipping. Each button announces
+ * larger text needs more room, or the screen is too narrow for 48 dp each, the row scrolls sideways
+ * instead of clipping. Each button announces
  * itself as "<weekday>, <label>", with ", today" and ", complete" when they apply (spec F-18), so
  * neither state is carried by color alone.
  */
@@ -58,7 +60,7 @@ internal fun WeekStrip(
                     state = state,
                     day = day,
                     onClick = { onSelectDay(day.date) },
-                    modifier = Modifier.widthIn(min = cell),
+                    modifier = Modifier.widthIn(min = maxOf(cell, MIN_TARGET)),
                 )
             }
         }

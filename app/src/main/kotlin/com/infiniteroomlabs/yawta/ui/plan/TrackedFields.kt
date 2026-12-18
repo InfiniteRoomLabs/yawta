@@ -405,7 +405,7 @@ private fun StepButton(
         modifier =
             Modifier
                 .defaultMinSize(minWidth = MIN_TARGET, minHeight = MIN_TARGET)
-                .border(2.dp, colors.line, PillShape)
+                .border(2.dp, colors.muted, PillShape)
                 .clickable(role = Role.Button, onClick = onClick)
                 .clearAndSetSemantics { contentDescription = description }
                 .padding(horizontal = 12.dp),
