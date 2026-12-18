@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -86,7 +87,11 @@ fun YawtaApp(
     ImportMessage(imports, snackbar, actions.onMessageShown)
     ImportDialogs(imports, actions, import.reminders.settings.enabled)
     BackHandler(enabled = destination != Destination.PLAN) { destination = Destination.PLAN }
+    // imePadding: the keyboard takes room from the screen, so the list ends above it and a number input
+    // with its refusal under it can be scrolled into the part that shows (edge to edge, the window
+    // does not resize by itself).
     Scaffold(
+        modifier = Modifier.imePadding(),
         containerColor = LocalYawtaColors.current.bg,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = { BottomBars(timers, destination) { destination = it } },
