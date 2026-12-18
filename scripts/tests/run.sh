@@ -116,7 +116,7 @@ cat >"$GIT_CONFIG_GLOBAL" <<EOF
 EOF
 
 # The fakes, first on PATH.
-for fake in gh java aapt2 gradlew ssh bd; do
+for fake in gh java aapt2 gradlew ssh bd pgrep; do
   cp "$repo_root/scripts/tests/fakes/$fake" "$run_dir/bin/$fake"
   chmod +x "$run_dir/bin/$fake"
 done

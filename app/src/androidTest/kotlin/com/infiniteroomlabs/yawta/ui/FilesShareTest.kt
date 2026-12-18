@@ -14,6 +14,7 @@ import androidx.test.uiautomator.UiDevice
 import com.infiniteroomlabs.yawta.e2e.DocumentsUi
 import com.infiniteroomlabs.yawta.e2e.DownloadFiles
 import com.infiniteroomlabs.yawta.e2e.TestPlanFiles.confirmImport
+import com.infiniteroomlabs.yawta.e2e.waitUntilNamed
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,10 +71,11 @@ class FilesShareTest {
     private fun shown(text: String) =
         runCatching { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
 
-    private fun waitForText(text: String) = compose.waitUntil(TIMEOUT_MS) { shown(text) }
+    private fun waitForText(text: String) =
+        compose.waitUntilNamed("the text \"$text\" to show", TIMEOUT_MS) { shown(text) }
 
     private fun waitUntilGone(text: String) =
-        compose.waitUntil(TIMEOUT_MS) { runCatching { !shown(text) }.getOrDefault(false) }
+        compose.waitUntilNamed("the text \"$text\" to go", TIMEOUT_MS) { !shown(text) }
 
     @Test
     fun happy_a_plan_file_shared_from_the_files_app_is_confirmed_and_becomes_the_active_plan() {
@@ -91,7 +93,7 @@ class FilesShareTest {
         compose.confirmImport()
 
         waitUntilGone("Import this plan?")
-        compose.waitUntil(TIMEOUT_MS) { activeFile.isFile }
+        compose.waitUntilNamed("the shared plan to be stored", TIMEOUT_MS) { activeFile.isFile }
         assertEquals("the plan file is stored as it was validated", plan.toList(), activeFile.readBytes().toList())
         // The small plan has no session, so no reminder question follows: the plan is simply active.
         waitForText("E2E Small Plan")

@@ -1,7 +1,6 @@
 package com.infiniteroomlabs.yawta.ui
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -20,6 +19,8 @@ import com.infiniteroomlabs.yawta.domain.plan.isolate
 import com.infiniteroomlabs.yawta.e2e.DocumentsUi
 import com.infiniteroomlabs.yawta.e2e.DownloadFiles
 import com.infiniteroomlabs.yawta.e2e.TestPlanFiles.confirmImport
+import com.infiniteroomlabs.yawta.e2e.TrackingFiles
+import com.infiniteroomlabs.yawta.e2e.waitUntilNamed
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,16 +86,15 @@ class PlanPickerTest {
     private fun shown(text: String) =
         runCatching { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
 
-    private fun waitForText(text: String) = compose.waitUntil(TIMEOUT_MS) { shown(text) }
+    private fun waitForText(text: String) =
+        compose.waitUntilNamed("the text \"$text\" to show", TIMEOUT_MS) { shown(text) }
 
     private fun waitUntilGone(text: String) =
-        compose.waitUntil(TIMEOUT_MS) { runCatching { !shown(text) }.getOrDefault(false) }
+        compose.waitUntilNamed("the text \"$text\" to go", TIMEOUT_MS) { !shown(text) }
 
     // Starts the app as a launcher does (CLAUDE.md, Gotchas: not UiAutomator's startApp) and waits for [plan].
     private fun startApp(plan: String) {
-        val packages = context.packageManager
-        val launch = checkNotNull(packages.getLaunchIntentForPackage(context.packageName)) { "no launcher entry" }
-        context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        TrackingFiles.launch()
         waitForText(plan)
     }
 
@@ -112,14 +112,21 @@ class PlanPickerTest {
         compose.onNodeWithText("Restore sample plan").performScrollTo().performClick()
         waitForText("Restore the sample plan?")
         val restore = hasText("Restore") and hasClickAction()
-        compose.waitUntil(TIMEOUT_MS) { compose.onAllNodes(restore and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntilNamed("the Restore button to be enabled", TIMEOUT_MS) {
+            compose.onAllNodes(restore and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNode(restore).performClick()
         waitForText("The sample plan is active again")
     }
 
     @Test
     fun happy_a_plan_chosen_in_the_picker_replaces_the_sample_and_a_cancelled_or_declined_import_changes_nothing() {
-        val sample = download("sample", DownloadFiles.appAsset("sample.plan.json"))
+        // The bundled sample under another name, so an import that read the bundled asset instead
+        // of the file the picker gave would show and store the sample's name, not this one.
+        val picked = String(DownloadFiles.appAsset("sample.plan.json"), Charsets.UTF_8)
+        check(picked.split("\"Sample Week\"").size == 2) { "the sample plan names Sample Week once" }
+        val pickedBytes = picked.replace("\"Sample Week\"", "\"$PICKED\"").toByteArray(Charsets.UTF_8)
+        val sample = download("sample", pickedBytes)
         startApp("Sample Week")
 
         // A cancelled pick: the picker opened, Back closed it, and the app shows nothing new.
@@ -140,6 +147,7 @@ class PlanPickerTest {
         openPicker()
         DocumentsUi.pick(sample.name)
         waitForText("Import this plan?")
+        compose.onNodeWithText(PICKED).assertIsDisplayed()
         compose.onNodeWithText("5 training days").assertIsDisplayed()
         compose.onNodeWithText("9 items").assertIsDisplayed()
         compose.onNodeWithText("It replaces the current plan.").assertIsDisplayed()
@@ -154,20 +162,23 @@ class PlanPickerTest {
         openPicker()
         DocumentsUi.pick(sample.name)
         waitForText("Import this plan?")
+        // The question is about the test's own file before anything is confirmed.
+        compose.onNodeWithText(PICKED).assertIsDisplayed()
         compose.confirmImport()
-        waitForText("Imported ${isolate("Sample Week")}")
+        waitForText("Imported ${isolate(PICKED)}")
         // The sample has sessions, so the first import asks once about reminders (K-22); not now.
         waitForText("Turn on session reminders?")
         compose.onNodeWithText("Not now").performClick()
         waitUntilGone("Turn on session reminders?")
-        compose.waitUntil(TIMEOUT_MS) { activeFile.isFile }
-        assertEquals(DownloadFiles.appAsset("sample.plan.json").toList(), activeFile.readBytes().toList())
+        compose.waitUntilNamed("the imported plan to be stored", TIMEOUT_MS) { activeFile.isFile }
+        assertEquals("the picked file is stored as it was", pickedBytes.toList(), activeFile.readBytes().toList())
         waitForText("Imported plan")
         compose.onNodeWithText("Restore sample plan").assertIsEnabled()
 
-        // The Plan screen no longer says it is the sample; restoring brings the banner back.
+        // The Plan screen shows the picked plan and no longer says it is the sample; restoring brings the banner back.
         navigation("Plan").performClick()
         waitForText("Today's plan")
+        waitForText(PICKED)
         assertEquals(0, compose.onAllNodesWithText(BANNER).fetchSemanticsNodes().size)
         navigation("Settings").performClick()
         restoreSample()
@@ -199,11 +210,15 @@ class PlanPickerTest {
         waitUntilGone("This file was not imported")
         waitForText("E2E Small Plan")
         assertEquals("the imported plan is stored as it was", imported.toList(), activeFile.readBytes().toList())
-        assertEquals(0, compose.onAllNodesWithText(BANNER).fetchSemanticsNodes().size)
+        // Settings, where the picker returned, still says the plan is an imported one.
+        compose.onNodeWithText("Imported plan").assertIsDisplayed()
     }
 
     private companion object {
         const val BANNER = "Sample plan. Import your own in Settings."
+
+        // The name the picked copy of the sample carries (E2E-11).
+        const val PICKED = "Picked Week"
 
         // A wait returns as soon as its condition holds; this only bounds a slow emulator.
         const val TIMEOUT_MS = 60_000L

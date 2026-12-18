@@ -559,7 +559,9 @@ Coverage floors, enforced by `cover`: `domain` at least 95 percent of lines and 
 
 > **STATE AS OF 2026-12-10** (Phase 2 implementation): instrumented tests do not count toward the coverage floors. Kover measures the JVM tests only (`cover` runs `testDebugUnitTest` under its agent); the `e2e` step runs on a device with no coverage agent and produces no coverage data, so code is covered only by a JVM or Robolectric test. Phase 2 left the Kover exclusion list unchanged.
 
-End-to-end cases (ten at first; Phase 9.2 added three that drive the system's own file screens, which no lower layer can reach; every other behaviour belongs in a lower layer):
+End-to-end cases (keep this list at thirteen or fewer: ten at first, and three added in Phase 9.2 (E2E-11 to E2E-13) that drive the system's own file screens, which no lower layer can reach; every other behaviour belongs in a lower layer):
+
+> **STATE AS OF 2026-12-18** (Phase 9.2): the cap on this list was ten and is thirteen now, for the three cases above. A fourteenth case needs the owner's approval as a change of the cap, and a case that a lower layer can prove belongs there.
 
 | ID | Tag | Case |
 |---|---|---|

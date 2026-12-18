@@ -32,8 +32,8 @@
 #   install   the older release installs, with the version name and code its tag gives
 #   seed      the state is written, and the older version started once reads it
 #   update    `adb install -r` of the newer release succeeds, and the version name and code are its
-#   data      right after the update, before the new version runs, the stored files are byte for byte
-#             what they were
+#   data      right after the update (the new version's update receiver may already have run), the
+#             stored files are byte for byte what they were
 #   launch    the new version starts, stays up, and the stored values are still there
 #   refused   (only with --debug-apk) the debug build over the release build is refused
 #   clean     the app is removed again, data included
@@ -41,7 +41,9 @@
 # One line goes to the manual test's results file (runner=script; `--no-record` does not). An
 # emulator only, never a phone; a named phone is refused. No keystore, no YAWTA_* input.
 #
-# Exit status: 0 every step passed; 1 a step failed; 2 refused, not run, or BLOCKED.
+# Exit status: 0 every step passed; 1 a step failed, or `usage` itself refused the arguments (an
+# unknown flag or a stray word); 2 refused (no emulator, a gate, a Gradle daemon, or another run busy
+# on this machine, a bad value of a flag), not run, or BLOCKED.
 #USAGE flag "--from <tag>" help="The older published release (default: the second newest)"
 #USAGE flag "--to <tag>" help="The newer published release (default: the newest)"
 #USAGE flag "--debug-apk <path>" help="Also show that this debug build cannot replace the release (the platform refuses a changed signing key); give it a higher version code than the release, or the refusal is a downgrade"
@@ -81,8 +83,8 @@ to_tag=${usage_to:-}
 for tag in "$from_tag" "$to_tag"; do
   [ -z "$tag" ] || release_version "$tag" >/dev/null 2>&1 || dev_refuse "'$tag' is not a release tag: v<major>.<minor>.<patch>"
 done
+[ -n "$from_tag" ] || [ -z "$to_tag" ] || dev_refuse "--to needs --from (or give neither, for the two newest releases); nothing was changed"
 
-installed=0
 made_dir=0
 from_name=""
 to_name=""
@@ -94,40 +96,29 @@ work=$(mktemp -d)
 state_files="plan/active.json datastore/progress.json datastore/settings.json"
 data_dir=/data/data/$app_id
 
-finish() {
-  local status=$? result=PASS
-  trap - EXIT
-  if [ "$installed" -eq 1 ]; then
-    if a uninstall "$app_id" >/dev/null 2>&1; then
-      [ "$status" -ne 0 ] || dev_pass clean "the app is removed again"
-    else
-      echo "$script_name: the app could not be removed from $serial; remove it by hand" >&2
-      [ "$status" -ne 0 ] || status=1
-    fi
-  fi
-  [ "$made_dir" -eq 0 ] || rm -rf "$dir"
-  rm -rf "$work"
-  if [ "$status" -eq 2 ] && [ "$steps_run" -eq 0 ]; then exit 2; fi
-  [ "$status" -eq 0 ] || result=FAIL
-  [ "$blocked" -eq 0 ] || result=BLOCKED
-  if [ "${usage_no_record:-}" = true ]; then
-    echo "$script_name: --no-record: nothing was written to the results file"
-  else
-    dev_record "$usage_results" "ts=$(dev_timestamp) test=MT-001 repo=yawta result=$result version=${to_name:-unknown} build=release runner=script live=$steps_run failed=$steps_failed checksum=${checksum:-none} certificate=${certificate:-none} from=${from_name:-none} install=${install_ok:-none} to=${to_name:-none} data=${data:-none} note=\"emulator with the published releases; the phone's own installer and the owner's data stay a person's check\""
-  fi
-  echo "$script_name: $result ($steps_run steps, $steps_failed failed)"
-  exit "$status"
+# results_line <PASS|FAIL|BLOCKED>: the line for the results file (dev_finish calls it after the clean step).
+results_line() {
+  printf '%s\n' "ts=$(dev_timestamp) test=MT-001 repo=yawta result=$1 version=${to_name:-unknown} build=release runner=script live=$steps_run failed=$steps_failed checksum=${checksum:-none} certificate=${certificate:-none} from=${from_name:-none} install=${install_ok:-none} to=${to_name:-none} data=${data:-none}$outcome note=\"emulator with the published releases; the phone's own installer and the owner's data stay a person's check\""
 }
 
+finish() {
+  local status=$?
+  trap - EXIT
+  [ "$made_dir" -eq 0 ] || rm -rf "$dir"
+  dev_finish "$status"
+}
+
+# Set before the device is looked at, so a refusal there removes the scratch directory too.
+trap finish EXIT
+dev_exclusive
 dev_adb_path
 dev_pick "${usage_serial:-}"
 trap 'echo "$script_name: a command failed near line $LINENO" >&2' ERR
-trap finish EXIT
-dev_pass device "$serial is an emulator without $app_id"
+dev_pass device "$serial is an emulator without $app_id; adb server: $adb_server"
 
 # --- download ------------------------------------------------------------------------------------
 if [ -z "$to_tag" ]; then
-  gh release list --repo "$repo_slug" --limit 2 --json tagName --jq '.[].tagName' >"$work/tags" 2>"$work/tags.err" ||
+  gh release list --repo "$repo_slug" --exclude-drafts --exclude-pre-releases --limit 2 --json tagName --jq '.[].tagName' >"$work/tags" 2>"$work/tags.err" ||
     dev_blocked download "gh could not list the releases (no network or no login?)"
   to_tag=$(sed -n 1p "$work/tags" | tr -d '\r')
   [ -n "$from_tag" ] || from_tag=$(sed -n 2p "$work/tags" | tr -d '\r')
@@ -140,6 +131,13 @@ from_name=$release_version_name from_code=$release_version_code
 release_version "$to_tag" 2>/dev/null
 to_name=$release_version_name to_code=$release_version_code
 [ "$from_code" -lt "$to_code" ] || dev_fail download "$from_tag is not older than $to_tag: an update goes to a higher version code"
+# Only a published release, named or listed: a draft (a cancelled publish leaves one, and its files
+# can still be replaced, docs/release.md) or a pre-release is not what a phone updates to.
+for tag in "$from_tag" "$to_tag"; do
+  unpublished=$(gh release view "$tag" --repo "$repo_slug" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease' 2>"$work/view.err" | tr -d '\r') ||
+    dev_blocked download "gh could not read the release $tag (no network, no login, or no such release?)"
+  [ "$unpublished" = false ] || dev_fail download "$tag is not a published release (a draft or a pre-release)"
+done
 made_dir=1
 mkdir -p "$dir"
 for pair in "$from_tag:$from_name" "$to_tag:$to_name"; do
@@ -183,11 +181,12 @@ dev_pass signer "both APKs verify and carry the certificate the repository varia
 # --- install and seed ------------------------------------------------------------------------------
 from_apk="$dir/$from_tag/yawta-$from_name.apk"
 to_apk="$dir/$to_tag/yawta-$to_name.apk"
-ad install "$(dev_local "$from_apk")" >"$work/install.out" 2>&1 || {
+dev_install "$(dev_local "$from_apk")" || {
   tr -d '\r' <"$work/install.out" | tail -n 3
-  dev_fail install "adb install of $from_tag failed"
+  dev_fail install "adb install -R of $from_tag failed (a copy of the app there is never replaced)"
 }
 installed=1
+first_install=$(dev_first_install)
 [ "$(dev_version)" = "$from_name" ] && [ "$(dev_version_code)" = "$from_code" ] ||
   dev_fail install "the device holds version $(dev_version) ($(dev_version_code)), not $from_name ($from_code)"
 install_ok=ok
@@ -206,7 +205,7 @@ uid=$(dev_root "stat -c %u $data_dir")
 dev_root "mkdir -p $data_dir/files/plan $data_dir/files/datastore && cp /data/local/tmp/mt001-plan.json $data_dir/files/plan/active.json && cp /data/local/tmp/mt001-progress.json $data_dir/files/datastore/progress.json && cp /data/local/tmp/mt001-settings.json $data_dir/files/datastore/settings.json && chown -R $uid:$uid $data_dir/files && chmod -R go-rwx $data_dir/files && restorecon -R $data_dir/files >/dev/null 2>&1 && rm -f /data/local/tmp/mt001-plan.json /data/local/tmp/mt001-progress.json /data/local/tmp/mt001-settings.json" >/dev/null ||
   dev_fail seed "the state could not be written into the app's files"
 
-# sums <file>...: the SHA-256 of each stored file, one line each, in a fixed order.
+# sums: the SHA-256 of each stored file, one line each, in a fixed order.
 sums() {
   local file
   for file in $state_files; do
@@ -233,6 +232,8 @@ before=$(sums)
 dev_pass seed "a plan, a tapped set with a tracked value, and settings with reminders on are stored, and $from_name has read them"
 
 # --- update ---------------------------------------------------------------------------------------
+# The log is cleared first: a crash an earlier run left there is not the new version's.
+ad logcat -c >/dev/null 2>&1 || true
 ad install -r "$(dev_local "$to_apk")" >"$work/update.out" 2>&1 || {
   tr -d '\r' <"$work/update.out" | tail -n 3
   dev_fail update "adb install -r of $to_tag over $from_tag failed: not the same signing key, or not a higher version code"

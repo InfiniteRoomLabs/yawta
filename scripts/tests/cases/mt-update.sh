@@ -20,7 +20,8 @@ update_setup() {
   apksigner_ok "$digest_lower"
   release_asset v0.7.0
   release_asset v0.7.1
-  gh_rule "release list --repo InfiniteRoomLabs/yawta --limit 2 *" 0 'v0.7.1\nv0.7.0\n'
+  gh_rule "release list --repo InfiniteRoomLabs/yawta --exclude-drafts --exclude-pre-releases --limit 2 *" 0 'v0.7.1\nv0.7.0\n'
+  gh_rule "release view v0.7.[01] --repo InfiniteRoomLabs/yawta --json isDraft,isPrerelease --jq *" 0 'false\n'
   gh_rule "release download v0.7.0 --repo InfiniteRoomLabs/yawta --pattern yawta-* --dir *" 0 -
   gh_rule "release download v0.7.1 --repo InfiniteRoomLabs/yawta --pattern yawta-* --dir *" 0 -
   gh_rule "variable get YAWTA_CERT_SHA256 --repo InfiniteRoomLabs/yawta" 0 "$digest_keytool\\n"
@@ -108,7 +109,8 @@ test_sad_a_certificate_other_than_the_variable_fails_signer() {
   update_setup
   # The first matching rule wins, so the answers of update_setup go: start the rules over.
   : >"$t/gh/rules"
-  gh_rule "release list --repo InfiniteRoomLabs/yawta --limit 2 *" 0 'v0.7.1\nv0.7.0\n'
+  gh_rule "release list --repo InfiniteRoomLabs/yawta --exclude-drafts --exclude-pre-releases --limit 2 *" 0 'v0.7.1\nv0.7.0\n'
+  gh_rule "release view * --repo InfiniteRoomLabs/yawta --json isDraft,isPrerelease --jq *" 0 'false\n'
   gh_rule "release download * --repo InfiniteRoomLabs/yawta *" 0 -
   gh_rule "variable get YAWTA_CERT_SHA256 --repo InfiniteRoomLabs/yawta" 0 "$digest_other\\n"
   update_run
@@ -139,7 +141,7 @@ test_sad_a_new_version_that_resets_the_progress_fails_launch() {
 
 test_sad_a_new_version_that_crashes_fails_launch() {
   update_setup
-  printf 'E AndroidRuntime: FATAL EXCEPTION: main\nE AndroidRuntime: Process: com.infiniteroomlabs.yawta, PID: 4242\n' >"$t/adb/logcat"
+  printf 'E AndroidRuntime: FATAL EXCEPTION: main\nE AndroidRuntime: Process: com.infiniteroomlabs.yawta, PID: 4242\n' >"$t/adb/crash-after-update"
   update_run
   expect_status 1
   expect_out "FAIL  launch    the new version crashed (a FATAL EXCEPTION of com.infiniteroomlabs.yawta is in the log)"
@@ -147,7 +149,7 @@ test_sad_a_new_version_that_crashes_fails_launch() {
 
 test_edge_a_crash_of_another_app_is_not_this_ones() {
   update_setup
-  printf 'E AndroidRuntime: FATAL EXCEPTION: main\nE AndroidRuntime: Process: com.example.other, PID: 99\n' >"$t/adb/logcat"
+  printf 'E AndroidRuntime: FATAL EXCEPTION: main\nE AndroidRuntime: Process: com.example.other, PID: 99\n' >"$t/adb/crash-after-update"
   update_run
   expect_status 0
   expect_out "mt-update: PASS"
@@ -169,6 +171,7 @@ test_sad_a_failed_download_is_blocked_before_the_device_changes() {
   update_setup
   : >"$t/gh/rules"
   gh_rule "release list *" 0 'v0.7.1\nv0.7.0\n'
+  gh_rule "release view *" 0 'false\n'
   gh_rule "release download * --dir *" 1 -
   update_run
   expect_status 2
@@ -215,11 +218,11 @@ test_sad_an_existing_download_directory_is_refused_and_kept() {
 }
 
 test_sad_a_phone_is_refused_even_when_named() {
-  update_setup R5CT1234ABC:device:0
-  update_run --serial R5CT1234ABC
+  update_setup PHONE0000SERIAL:device:0
+  update_run --serial PHONE0000SERIAL
   expect_status 2
-  expect_err "--serial R5CT1234ABC is not a usable emulator that adb lists"
-  expect_device_untouched R5CT1234ABC
+  expect_err "--serial PHONE0000SERIAL is not a usable emulator that adb lists"
+  expect_device_untouched PHONE0000SERIAL
   expect_no_calls gh
 }
 
@@ -250,4 +253,99 @@ test_raging_no_signing_input_is_read_and_the_environment_digest_is_ignored() {
   done
   slurp "$t/results" line
   expect_not_in "$line" "$made_up_store_password" "the results line"
+}
+
+test_raging_a_copy_that_appears_before_the_first_install_is_neither_replaced_nor_removed() {
+  update_setup
+  adb_flag appears-on-install
+  update_run
+  expect_status 1
+  expect_out "FAIL  install   adb install -R of v0.7.0 failed (a copy of the app there is never replaced)"
+  expect_no_call adb "uninstall"
+  expect_no_call adb "shell su"
+  expect_file "$t/adb/installed"
+}
+
+test_happy_the_two_newest_are_listed_without_drafts_and_pre_releases() {
+  update_setup
+  update_run
+  expect_status 0
+  expect_call gh "release list --repo InfiniteRoomLabs/yawta --exclude-drafts --exclude-pre-releases --limit 2"
+  expect_call gh "release view v0.7.0 --repo InfiniteRoomLabs/yawta --json isDraft,isPrerelease"
+  expect_call gh "release view v0.7.1 --repo InfiniteRoomLabs/yawta --json isDraft,isPrerelease"
+}
+
+test_sad_a_named_tag_that_is_a_draft_or_a_pre_release_is_not_taken_for_a_published_one() {
+  update_setup
+  # The first matching rule wins: v0.7.1 is a draft (or a pre-release) here.
+  : >"$t/gh/rules"
+  gh_rule "release view v0.7.0 *" 0 'false\n'
+  gh_rule "release view v0.7.1 *" 0 'true\n'
+  update_run --from v0.7.0 --to v0.7.1
+  expect_status 1
+  expect_out "FAIL  download  v0.7.1 is not a published release (a draft or a pre-release)"
+  expect_no_call gh "release download"
+  expect_no_call adb "install"
+  expect_no_path "$t/dl"
+}
+
+test_edge_a_crash_an_earlier_run_left_in_the_log_is_not_the_new_versions() {
+  update_setup
+  printf 'E AndroidRuntime: FATAL EXCEPTION: main\nE AndroidRuntime: Process: com.infiniteroomlabs.yawta, PID: 1\n' >"$t/adb/logcat"
+  update_run
+  expect_status 0
+  expect_call adb "-s emulator-5554 logcat -c"
+  expect_out "PASS  launch"
+}
+
+test_sad_to_without_from_is_refused_before_anything_runs() {
+  update_setup
+  update_run --to v0.7.1
+  expect_status 2
+  expect_err "--to needs --from"
+  expect_no_calls adb
+  expect_no_calls gh
+}
+
+test_sad_a_refused_device_leaves_no_scratch_directory() {
+  update_setup PHONE0000SERIAL:device:0
+  mkdir -p "$t/tmp"
+  TMPDIR="$t/tmp" update_run
+  expect_status 2
+  expect_err "adb lists no usable emulator"
+  local left
+  left=$(find "$t/tmp" -mindepth 1 | head -n 1)
+  expect_eq "$left" "" "what the refused run left in its temporary directory"
+}
+
+test_sad_a_blocked_line_names_the_step_and_why() {
+  update_setup
+  adb_flag no-root
+  update_run
+  expect_status 2
+  slurp "$t/results" line
+  expect_in "$line" "result=BLOCKED" "the results line"
+  expect_in "$line" ' step=seed detail="this emulator image gives no root (su), and a release APK is not debuggable' "the results line"
+}
+
+test_sad_a_gate_on_this_machine_refuses_the_run_before_the_device_is_looked_at() {
+  update_setup
+  mkdir -p "$t/adb/pgrep"
+  printf '4242\n' >"$t/adb/pgrep/gate"
+  update_run
+  expect_status 2
+  expect_err "mt-update: a gate(4242) is running on this machine"
+  expect_no_calls adb
+  expect_no_calls gh
+  expect_no_path "$t/results"
+}
+
+test_sad_another_run_holding_the_lock_refuses_this_one() {
+  update_setup
+  mkdir -p "$t/tmp/yawta-device-scripts.lock"
+  printf '%s\n' "$$" >"$t/tmp/yawta-device-scripts.lock/pid"
+  update_run
+  expect_status 2
+  expect_err "another run of mt:reboot or mt:update (process $$) is using this machine"
+  expect_no_calls adb
 }
