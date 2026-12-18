@@ -49,6 +49,17 @@ test_happy_gate_runs_every_step_in_order_and_ends_all_ok() {
   expect_eq "$(last_line "$out")" "check.sh: all OK" "the last line"
 }
 
+test_happy_gate_says_how_long_each_step_took() {
+  local step
+  gate_run all false
+  expect_status 0
+  for step in fmt lint banned test cover build e2e arch; do
+    expect_in "$out" "check.sh: step $step took " "the line of $step"
+  done
+  # The time lines come before the verdict: the last line stays the verdict.
+  expect_eq "$(last_line "$out")" "check.sh: all OK" "the last line"
+}
+
 test_happy_gate_runs_a_single_step_alone_and_knows_it_is_not_the_whole_gate() {
   gate_run test false
   expect_status 0

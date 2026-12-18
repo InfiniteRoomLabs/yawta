@@ -22,6 +22,14 @@ gate_say_not_full() {
   fi
 }
 
+# gate_timed <step>: runs the step and says how long it took (SECONDS is bash's own clock),
+# so a slow step shows in the log of any run, local, remote, or CI.
+gate_timed() {
+  local began=$SECONDS
+  run_step "$1"
+  echo "check.sh: step $1 took $((SECONDS - began)) s"
+}
+
 # gate_drive <step or all> <true|false for --no-e2e>: runs one step, or every step of
 # `steps` in order, and then holds the tree to HEAD. A step that fails ends the run (the
 # caller runs under `set -e`). With --no-e2e the e2e step is left out and the run never
@@ -51,10 +59,10 @@ gate_drive() {
         echo "e2e: left out by --no-e2e; this run is NOT a full gate"
         continue
       fi
-      run_step "$s"
+      gate_timed "$s"
     done
   else
-    run_step "$step"
+    gate_timed "$step"
   fi
 
   # A green gate describes the working tree, so it must equal HEAD.
