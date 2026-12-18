@@ -471,6 +471,7 @@ abstract class CheckManifestPermissions : DefaultTask() {
             requested.mapNotNull { requestProblem(it, ownPermission) } +
                 missing.map { "does not request $it, which spec section 7 lists for the timer or the reminders" } +
                 declared.mapNotNull { declarationProblem(it, ownPermission) } +
+                backupProblems(ManifestXml.elements(document, "application")) +
                 exported
                     .map { "${it.tagName} ${ManifestXml.android(it, "name")}" }
                     .filter { it.substringAfter(' ') !in EXPORTED_COMPONENTS }
@@ -517,6 +518,15 @@ abstract class CheckManifestPermissions : DefaultTask() {
         }
     }
 
+    /** Spec section 7, "Backup": the application names both rule files (API 31 and later, and below). */
+    private fun backupProblems(applications: List<org.w3c.dom.Element>): List<String> {
+        val application = applications.singleOrNull() ?: return listOf("has no single <application> element")
+        return BACKUP_ATTRIBUTES.mapNotNull { (attribute, expected) ->
+            val actual = ManifestXml.android(application, attribute)
+            if (actual == expected) null else "android:$attribute is '$actual', spec section 7 requires '$expected'"
+        }
+    }
+
     private fun declarationProblem(
         element: org.w3c.dom.Element,
         ownPermission: String,
@@ -544,6 +554,13 @@ abstract class CheckManifestPermissions : DefaultTask() {
                 "android.permission.SCHEDULE_EXACT_ALARM",
                 "android.permission.VIBRATE",
                 "android.permission.RECEIVE_BOOT_COMPLETED",
+            )
+
+        /** The backup rule files (spec section 7, Phase 10): what is kept is in res/xml, tested by BackupRulesTest. */
+        val BACKUP_ATTRIBUTES =
+            mapOf(
+                "dataExtractionRules" to "@xml/data_extraction_rules",
+                "fullBackupContent" to "@xml/backup_rules",
             )
 
         /** Spec section 7: nothing is exported but the launcher activity. */

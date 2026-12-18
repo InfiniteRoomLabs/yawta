@@ -5,6 +5,7 @@ import com.infiniteroomlabs.yawta.data.Settings
 import com.infiniteroomlabs.yawta.domain.plan.Plan
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.schedule.Reminder
+import com.infiniteroomlabs.yawta.domain.schedule.ReminderId
 import com.infiniteroomlabs.yawta.domain.schedule.Reminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
@@ -272,6 +273,53 @@ class ReminderSchedulerTest {
         settings.unreadable = false
         withScheduler { sync() }
         assertEquals(1, notices.posted.size)
+        assertEquals(at("2026-12-17T17:30:00Z"), alarm.at)
+    }
+
+    /**
+     * A settings file restored from a backup or a transfer brings the other phone's `lastReminder`
+     * (spec section 6, Phase 10: a rule file cannot cut one member out of `settings.json`). The step
+     * is the app's start on the new phone, 17:45, 15 minutes after the 17:30 reminder was due.
+     */
+    private fun restoredWith(lastReminder: ReminderId) {
+        settings.stored.value = settings.stored.value.copy(lastReminder = lastReminder)
+        now = Instant.parse("2026-12-16T17:45:00Z")
+    }
+
+    @Test
+    fun corner_a_restored_last_reminder_from_a_clock_ahead_of_this_phone_holds_nothing_back() {
+        val tomorrow = Reminders.on(plan, 30, LocalDate.parse("2026-12-17"), zone)!!.id
+        restoredWith(tomorrow)
+
+        withScheduler { sync() }
+
+        assertEquals("the reminder due now shows", LocalDate.of(2026, 12, 16), notices.posted.single().date)
+        assertEquals(
+            "and is stored as the last one, in place of the other phone's",
+            LocalDate.of(2026, 12, 16),
+            settings.stored.value.lastReminder
+                ?.date,
+        )
+    }
+
+    @Test
+    fun corner_a_restored_last_reminder_from_an_earlier_session_holds_nothing_back() {
+        restoredWith(Reminders.on(plan, 30, LocalDate.parse("2026-12-10"), zone)!!.id)
+
+        withScheduler { sync() }
+
+        assertEquals(LocalDate.of(2026, 12, 16), notices.posted.single().date)
+    }
+
+    @Test
+    fun edge_a_restored_last_reminder_of_the_session_due_now_holds_back_that_one_the_other_phone_showed() {
+        // The one reminder it can hold back is the one the other phone already handled; the next
+        // session's comes at its time, since the step set the alarm.
+        restoredWith(Reminders.on(plan, 30, LocalDate.parse("2026-12-16"), zone)!!.id)
+
+        withScheduler { sync() }
+
+        assertTrue(notices.posted.isEmpty())
         assertEquals(at("2026-12-17T17:30:00Z"), alarm.at)
     }
 

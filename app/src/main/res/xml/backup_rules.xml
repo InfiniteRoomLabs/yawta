@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Auto Backup and device-to-device transfer on Android 11 and earlier (spec
+    section 6, "Backup", and section 7); Android 12 and later read
+    data_extraction_rules.xml instead, and the two keep the same lists
+    (BackupRulesTest). See that file for why this is an include list.
+-->
+<full-backup-content>
+    <include domain="file" path="plan/active.json" />
+    <include domain="file" path="datastore/progress.json" />
+    <include domain="file" path="datastore/settings.json" />
+    <exclude domain="file" path="plan/active.json.bad" />
+</full-backup-content>
