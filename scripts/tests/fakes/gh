@@ -8,6 +8,8 @@
 # rule matches is recorded in $FAKE_GH_DIR/unexpected and fails with status 99, and the
 # test fails whatever the script under test did with that status. The body of `--input -`
 # is kept in $FAKE_GH_DIR/stdin.<call number>.
+# `gh release download <tag> ... --dir <dir>` that a rule answers with status 0 also copies the files of
+# $FAKE_GH_DIR/downloads/<tag>/ into <dir> (the release assets a test made up).
 set -u
 dir="${FAKE_GH_DIR:?the fake gh runs only under scripts/tests/run.sh}"
 args="$*"
@@ -31,6 +33,15 @@ while IFS=$'\t' read -r glob status file; do
   if [ "$file" != - ]; then
     IFS= read -r -d '' content <"$dir/$file" || true
     printf '%s' "$content"
+  fi
+  if [ "${1:-}" = release ] && [ "${2:-}" = download ] && [ "$status" = 0 ] && [ -d "$dir/downloads/${3:-}" ]; then
+    target=""
+    previous=""
+    for argument in "$@"; do
+      [ "$previous" != --dir ] || target=$argument
+      previous=$argument
+    done
+    mkdir -p "$target" && cp "$dir/downloads/$3"/* "$target"/
   fi
   [ "$status" = 0 ] || echo "fake gh: failing on purpose: $args" >&2
   exit "$status"

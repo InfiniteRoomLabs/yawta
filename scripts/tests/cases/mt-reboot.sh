@@ -20,15 +20,6 @@ reboot_run() {
   run_script mt-reboot --apk "$t/app.apk" --results "$t/results" --poll 0.01 --settle 0 "$@"
 }
 
-# What the script must not do to a device it was not given: no call of this fake changes anything
-# (install, uninstall, reboot, push, grant, start, run-as).
-expect_device_untouched() { # <serial>
-  local verb
-  for verb in install uninstall reboot push "shell pm grant" "shell am start" "shell run-as"; do
-    expect_no_call adb "-s $1 $verb"
-  done
-}
-
 test_happy_every_step_passes_and_one_line_is_recorded() {
   reboot_setup
   reboot_run

@@ -609,10 +609,10 @@ Manual tests (each file names what blocks its automation):
 
 | ID | Check | Blocked by |
 |---|---|---|
-| MT-001 | Install the new release over the previous one on a real phone; data is intact | Needs two signed releases and a physical device |
+| MT-001 | Install the new release over the previous one on a real phone; data is intact | Needs two signed releases and a physical device (an emulator can update two published releases: `mise run mt:update`; the phone's own installer and the owner's data stay a person's) |
 | MT-002 | A reminder arrives on time while the phone has been idle and unplugged | Doze and vendor battery behaviour are not reproducible on an emulator |
 | MT-003 | A timer finished alert arrives with the screen locked | Same |
-| MT-004 | The reminder still fires after a reboot | Reboot inside instrumentation is not possible |
+| MT-004 | The reminder still fires after a reboot | Reboot inside instrumentation is not possible (an emulator is restarted from outside: `mise run mt:reboot`; a phone's own restart and lock screen stay a person's) |
 | MT-005 | Import through the system document picker | System picker UI differs by device and API level (the managed device's picker is E2E-11 and E2E-12; a phone's own is a person's look) |
 
 ## 12. CI/CD

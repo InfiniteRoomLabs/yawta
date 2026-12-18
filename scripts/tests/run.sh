@@ -186,7 +186,7 @@ state_before=$(real_state) || {
 # Every release script has a case file of its name and is copied into the throwaway
 # repository, and no case file is missing: a new script without tests, or a deleted case
 # file, stops the run instead of passing with fewer tests.
-template_scripts="release-guard release-build release-verify release-environment rulesets changelog-section redaction-check hooks-install check-remote kpi mt-reboot"
+template_scripts="release-guard release-build release-verify release-environment rulesets changelog-section redaction-check hooks-install check-remote kpi mt-reboot mt-update"
 # The git hooks (scripts/hooks) go into the throwaway repository too, as executable files.
 template_hooks="redact-hook pre-commit pre-merge-commit commit-msg pre-push"
 for name in $template_scripts build-tools release-version gate; do

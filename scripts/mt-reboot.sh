@@ -95,7 +95,7 @@ trap finish EXIT
 dev_pass device "$serial is an emulator without $app_id"
 
 # --- install -------------------------------------------------------------------------------------
-"$adb" -s "$serial" install "$apk" </dev/null >"$work/install" 2>&1 || {
+ad install "$(dev_local "$apk")" >"$work/install" 2>&1 || {
   tr -d '\r' <"$work/install" | tail -n 3
   dev_fail install "adb install failed"
 }
@@ -114,7 +114,7 @@ session_start=$(a shell date -d "@$start_s" +%H:%M)
 sed "s/@START@/$session_start/" "$plan_template" >"$work/plan.json"
 printf '{"version":1,"remindersEnabled":true,"reminderLeadMinutes":%s,"reminderPromptShown":true}' "$lead" >"$work/settings.json"
 for file in plan settings; do
-  "$adb" -s "$serial" push "$work/$file.json" "/data/local/tmp/mt004-$file.json" </dev/null >/dev/null 2>&1 || dev_fail seed "adb push failed"
+  ad push "$(dev_local "$work/$file.json")" "/data/local/tmp/mt004-$file.json" >/dev/null 2>&1 || dev_fail seed "adb push failed"
 done
 a shell "run-as $app_id sh -c 'mkdir -p files/plan files/datastore && cp /data/local/tmp/mt004-plan.json files/plan/active.json && cp /data/local/tmp/mt004-settings.json files/datastore/settings.json'" >/dev/null ||
   dev_fail seed "the files could not be written into the app's private directory (is this a debug build?)"
@@ -136,7 +136,7 @@ sleep "$usage_settle"
 boot_before=$(a shell cat /proc/sys/kernel/random/boot_id)
 
 # --- restart -------------------------------------------------------------------------------------
-"$adb" -s "$serial" reboot </dev/null >/dev/null 2>&1 || dev_fail restart "adb reboot failed"
+ad reboot >/dev/null 2>&1 || dev_fail restart "adb reboot failed"
 restarted=$(date -u +%H:%M:%SZ)
 booted=""
 for _ in $(seq 1 "$boot_tries"); do

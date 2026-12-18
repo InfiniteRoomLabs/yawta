@@ -387,3 +387,13 @@ adb_clock_start=1797589000
 due_of() { # <minutes>: the time the script computes from the first look at the clock
   echo $((((adb_clock_start / 60) + 1 + $1) * 60))
 }
+
+# expect_device_untouched <serial>: what the emulator scripts must not do to a device they were not
+# given: no call of the fake changes anything on it (install, uninstall, reboot, push, grant, start,
+# run-as, su).
+expect_device_untouched() {
+  local verb
+  for verb in install uninstall reboot push "shell pm grant" "shell am start" "shell run-as" "shell su"; do
+    expect_no_call adb "-s $1 $verb"
+  done
+}

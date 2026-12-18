@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # A fake adb for the script tests of the emulator scripts (mt-reboot.sh, mt-update.sh): it answers
 # from files in $FAKE_ADB_DIR that the test wrote, keeps a little state of its own (what is
-# installed, the device clock, whether the device has restarted), logs every call to `calls`
-# (arguments joined by spaces), and fails any command nobody expected (written to `unexpected`).
-# It never reaches a device. Files the tests write (all optional unless said):
+# installed, the device clock, whether the device has restarted, the app's private files), logs
+# every call to `calls` (arguments joined by spaces), and fails any command nobody expected (written
+# to `unexpected`). It never reaches a device. Files the tests write (all optional unless said):
 #   devices            what `adb devices` prints (the header line included)            [required]
 #   qemu.<serial>      what `getprop ro.kernel.qemu` answers (1 for an emulator)
 #   installed          present when the app is installed (a test makes it for "already installed")
@@ -18,7 +18,15 @@
 #   same-boot-id       present: a reboot leaves the boot id as it was (the reboot did not happen)
 #   late-boot          present: the clock jumps 100000 seconds when the boot completes
 #   stopped-after-reboot  present: the reboot leaves the app in the stopped state (no broadcast reaches it)
-# shellcheck disable=SC2154 # nothing is set by the runner; the names below are this file's own
+#   no-root            present: `su` is not there (a device that gives no root)
+#   logcat             what `logcat -d` prints (a test puts a crash there)
+#   update-wipes-data  present: an update (`install -r` over the app) removes the app's files
+#   reset-data-on-start  present: starting the app replaces progress.json with an empty one
+# An APK is a text file: `version=<name>` and `signer=<name>` lines (defaults 0.0.0-dev and debug).
+# Installing over the installed app needs -r and the same signer, as on a device; `dumpsys package`
+# reports the version of the last install. The app's private files are $FAKE_ADB_DIR/appdata, and
+# /data/local/tmp is $FAKE_ADB_DIR/tmp: `su 0 sh -c '<commands>'` runs the commands in this shell
+# with those two paths mapped, and refuses a command that names any other absolute path.
 set -euo pipefail
 
 dir=${FAKE_ADB_DIR:?the test did not set FAKE_ADB_DIR}
@@ -32,6 +40,11 @@ fail() {
 }
 read_file() { # <name> <default>
   if [ -f "$dir/$1" ]; then tr -d '\r\n' <"$dir/$1"; else printf '%s' "$2"; fi
+}
+apk_field() { # <apk> <field> <default>
+  local value
+  value=$(sed -n "s/^$2=//p" "$1" | head -n 1 | tr -d '\r')
+  printf '%s' "${value:-$3}"
 }
 
 serial=""
@@ -48,20 +61,42 @@ devices)
   cat "$dir/devices"
   ;;
 install)
+  shift
+  replace=0
+  if [ "${1:-}" = -r ]; then
+    replace=1
+    shift
+  fi
+  apk=${1:?no apk}
   if [ -f "$dir/install-fails" ]; then
     echo "Failure [INSTALL_FAILED_FAKE]"
     exit 1
   fi
+  if [ -f "$dir/installed" ]; then
+    if [ "$replace" -ne 1 ]; then
+      echo "Failure [INSTALL_FAILED_ALREADY_EXISTS]"
+      exit 1
+    fi
+    if [ "$(apk_field "$apk" signer debug)" != "$(read_file signer debug)" ]; then
+      echo "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package $app signatures do not match newer version; ignoring!]"
+      exit 1
+    fi
+    [ ! -f "$dir/update-wipes-data" ] || rm -rf "$dir/appdata"
+  fi
   : >"$dir/installed"
+  printf '%s' "$(apk_field "$apk" version 0.0.0-dev)" >"$dir/version"
+  printf '%s' "$(apk_field "$apk" signer debug)" >"$dir/signer"
   echo "Success"
   ;;
 uninstall)
   rm -f "$dir/installed"
+  rm -rf "$dir/appdata"
   echo "Success"
   ;;
 push)
-  mkdir -p "$dir/pushed"
+  mkdir -p "$dir/pushed" "$dir/tmp"
   cp "$2" "$dir/pushed/${3##*/}"
+  case "$3" in /data/local/tmp/*) cp "$2" "$dir/tmp/${3##*/}" ;; esac
   echo "$2: 1 file pushed, 0 skipped."
   ;;
 reboot)
@@ -70,6 +105,9 @@ reboot)
   rm -f "$dir/alarm_set"
   printf '%s' "$(read_file boot_calls 2)" >"$dir/boot_wait"
   if [ ! -f "$dir/same-boot-id" ]; then printf 'boot-after-%s' "$(wc -l <"$dir/calls" | tr -d ' ')" >"$dir/boot_id"; fi
+  ;;
+logcat)
+  [ ! -f "$dir/logcat" ] || cat "$dir/logcat"
   ;;
 shell)
   shift
@@ -90,6 +128,9 @@ shell)
     printf '%s\n' "$now"
     printf '%s' "$((now + $(read_file tick 30)))" >"$dir/clock"
     ;;
+  "date +%F")
+    date -u -d "@$(read_file clock 1797589000)" +%F
+    ;;
   "date -d @"*" +%H:%M")
     stamp=${cmd#date -d @}
     stamp=${stamp% +%H:%M}
@@ -103,7 +144,14 @@ shell)
     : >"$dir/started"
     rm -f "$dir/stopped"
     [ -f "$dir/no-alarm-on-start" ] || : >"$dir/alarm_set"
+    if [ -f "$dir/reset-data-on-start" ] && [ -d "$dir/appdata" ]; then
+      mkdir -p "$dir/appdata/files/datastore"
+      printf '{"version":1,"plans":{}}' >"$dir/appdata/files/datastore/progress.json"
+    fi
     echo "Starting: Intent { cmp=$app/.ui.MainActivity }"
+    ;;
+  "pidof $app")
+    if [ -f "$dir/started" ]; then echo 4242; else exit 1; fi
     ;;
   "cat /proc/sys/kernel/random/boot_id")
     read_file boot_id first-boot
@@ -128,7 +176,13 @@ shell)
   "dumpsys package $app")
     echo "Packages:"
     echo "  Package [$app] (abc123):"
-    echo "    versionName=0.0.0-dev"
+    version=$(read_file version 0.0.0-dev)
+    code=1
+    if [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+      code=$((BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3]))
+    fi
+    echo "    versionCode=$code minSdk=26 targetSdk=37"
+    echo "    versionName=$version"
     if [ -f "$dir/stopped" ]; then
       echo "      User 0: installed=true hidden=false stopped=true notLaunched=true"
     else
@@ -169,6 +223,32 @@ shell)
     echo "  NotificationRecord(0x0bbb: pkg=$app user=UserHandle{0} id=7 tag=null importance=3 key=k2: Notification(channel=timers shortcut=null))"
     echo "      when=1797500000000/1797500000000"
     echo "                $app.extra.REMINDER_START=String (11:11)"
+    ;;
+  "su 0 id -u")
+    if [ -f "$dir/no-root" ]; then
+      echo "/system/bin/sh: su: inaccessible or not found" >&2
+      exit 127
+    fi
+    echo 0
+    ;;
+  "su 0 sh -c '"*"'")
+    [ ! -f "$dir/no-root" ] || exit 127
+    script=${cmd#su 0 sh -c \'}
+    script=${script%\'}
+    script=${script//\/data\/data\/$app/$dir/appdata}
+    script=${script//\/data\/local\/tmp/$dir/tmp}
+    # Only paths inside the fake's own directory may be named: no other absolute path.
+    read -r -a words <<<"$script"
+    for word in "${words[@]}"; do
+      case "$word" in
+      /*) [[ "$word" == "$dir"/* ]] || fail "the fake root shell refuses a path outside its sandbox: $word" ;;
+      esac
+    done
+    mkdir -p "$dir/appdata" "$dir/tmp"
+    chown() { :; }
+    restorecon() { :; }
+    stat() { echo 10205; }
+    eval "$script"
     ;;
   *)
     fail "unexpected shell command: $cmd"

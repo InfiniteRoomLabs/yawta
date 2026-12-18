@@ -32,10 +32,23 @@ dev_adb_path() {
   "$adb" version >/dev/null 2>&1 </dev/null || dev_refuse "the repository's adb ($sdk/platform-tools) does not run; install the SDK with 'mise run sdk'"
 }
 
-# a <adb arguments...>: the chosen device's adb, standard input closed (an `adb shell` that read a
-# script's own input would swallow the rest of it), the carriage returns Windows adb adds removed.
+# ad <adb arguments...>: the chosen device's adb, standard input closed (an `adb shell` that read a
+# script's own input would swallow the rest of it), and Git Bash's rewriting of device paths such as
+# /data/local/tmp into Windows paths switched off for this one call. A path of THIS machine given to
+# adb goes through dev_local.
+ad() {
+  MSYS_NO_PATHCONV=1 "$adb" -s "$serial" "$@" </dev/null
+}
+
+# dev_local <path>: a path of this machine in the spelling a native Windows adb reads (C:/Users/...);
+# as it is where there is no cygpath.
+dev_local() {
+  if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
+}
+
+# a <adb arguments...>: ad, with the carriage returns Windows adb adds removed.
 a() {
-  "$adb" -s "$serial" "$@" </dev/null | tr -d '\r'
+  ad "$@" | tr -d '\r'
 }
 
 # a_to <file> <adb arguments...>: the same, into a file (a large dump is read from a file, never
@@ -43,7 +56,7 @@ a() {
 a_to() {
   local file=$1
   shift
-  "$adb" -s "$serial" "$@" </dev/null >"$file.raw" || {
+  ad "$@" >"$file.raw" || {
     rm -f "$file.raw"
     return 1
   }
@@ -54,7 +67,7 @@ a_to() {
 # dev_pick <serial or empty>: sets $serial to the one emulator to use, or refuses (exit 2).
 dev_pick() {
   local named=$1 listing this state candidates=() other
-  listing=$("$adb" devices </dev/null | tr -d '\r') || dev_refuse "the repository's adb could not list devices"
+  listing=$(MSYS_NO_PATHCONV=1 "$adb" devices </dev/null | tr -d '\r') || dev_refuse "the repository's adb could not list devices"
   while read -r this state _; do
     [ -n "$this" ] || continue
     [ "$this" != List ] || continue
@@ -63,7 +76,7 @@ dev_pick() {
       continue
     fi
     if [ -n "$named" ] && [ "$this" != "$named" ]; then continue; fi
-    other=$("$adb" -s "$this" shell getprop ro.kernel.qemu </dev/null | tr -d '\r') || other=""
+    other=$(MSYS_NO_PATHCONV=1 "$adb" -s "$this" shell getprop ro.kernel.qemu </dev/null | tr -d '\r') || other=""
     if [ "$other" != 1 ]; then
       echo "$script_name: not using $this: it is not an emulator. These scripts install, restart, and remove the app, and never do that to a phone, a named serial included."
       continue
@@ -175,3 +188,28 @@ dev_find_file() {
     return 1
   fi
 }
+
+# dev_blocked <step> <detail>: the step cannot be run here (no network, no root on this image, no
+# apksigner); ends the run with status 2 and the result BLOCKED, never PASS.
+dev_blocked() {
+  steps_run=$((steps_run + 1))
+  step_names+=("$1")
+  blocked=1
+  printf 'BLOCKED  %-9s %s\n' "$1" "$2"
+  exit 2
+}
+
+# dev_root <commands>: runs the commands as root in the device's shell (an emulator image that gives
+# `su`; the commands hold no single quote).
+dev_root() { a shell "su 0 sh -c '$1'"; }
+
+# dev_has_root: whether `su` gives root on this emulator.
+dev_has_root() { [ "$(a shell su 0 id -u 2>/dev/null || true)" = 0 ]; }
+
+# dev_version_code: the versionCode the device holds for the app.
+dev_version_code() {
+  a_to "$work/package" shell dumpsys package "$app_id"
+  awk '/^ +versionCode=/ { sub(/versionCode=/, "", $1); print $1; exit }' "$work/package"
+}
+
+blocked=0
