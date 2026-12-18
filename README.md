@@ -6,6 +6,8 @@ MIT licensed. Built by [Infinite Room Labs](https://github.com/InfiniteRoomLabs)
 
 The app shows a weekly plan: today, the week, each day's blocks and items, and the plan's notes. It starts on the synthetic sample plan bundled with it ([docs/reference/sample.plan.json](docs/reference/sample.plan.json)) and imports your own plan from a file.
 
+The [user guide](docs/user-guide.md) covers installing and updating the app, writing a plan file, and what the app stores and backs up. Settings has an About group with the version, the repository's address, and the licences.
+
 ## Track a session
 
 Tap a set's circle when you finish the set (tap the last filled circle again to take it back), and tap Mark done on an item without sets. The day shows how many items are done, the today card names the next item, and a day with every item done gets a check in the week strip. Pick how many sets an exercise has with the plan's sets option. You can mark any day of the current week; progress is kept on the device, per plan and per day, and is still there after the app or the phone restarts. At midnight, or when the time zone or the clock changes, the screen moves to the new day.
