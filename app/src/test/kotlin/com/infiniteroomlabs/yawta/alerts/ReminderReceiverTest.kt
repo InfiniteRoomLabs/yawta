@@ -295,7 +295,10 @@ class ReminderReceiverTest {
 
     @Test
     fun corner_an_import_while_a_timer_runs_and_a_reminder_is_pending_moves_only_the_reminder() {
-        install(dueStart(ago = -60), label = "Lift")
+        // Both plans start from one reading of the clock: a second reading, a minute later than
+        // the first, made the expected time an hour and a minute later and the settle time out.
+        val first = dueStart(ago = -60)
+        install(first, label = "Lift")
         turnOn()
         send(event(Intent.ACTION_BOOT_COMPLETED))
         settle { reminderAlarm() != null }
@@ -305,7 +308,7 @@ class ReminderReceiverTest {
         val timer = (container.timers.status.value as TimerStatus.Running).timer
 
         // An import of a plan whose session is an hour later.
-        val later = planOf(dueStart(ago = -120), label = "Walk")
+        val later = planOf(first.plusMinutes(HOUR_MINUTES), label = "Walk")
         container.planStore.replace(candidateOf(later))
         settle { reminderAlarm()?.triggerAtMs == before + HOUR_MS }
 
@@ -323,6 +326,7 @@ class ReminderReceiverTest {
         const val ABSENCE_WAIT_MS = 5_000L
         const val LEAD = 15L
         const val HOUR_MS = 3_600_000L
+        const val HOUR_MINUTES = 60L
         val HH_MM: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
     }
 }
