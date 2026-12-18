@@ -208,9 +208,12 @@ test_sad_build_refuses_a_keystore_that_is_not_base64_and_removes_the_directory()
 
 test_sad_build_refuses_a_keystore_that_decodes_to_nothing() {
   build_ready
-  # A base64 that succeeds and writes nothing, ahead of the real one on PATH.
+  # A base64 that succeeds and writes nothing, ahead of the real one on PATH. It reads all
+  # of its input first: a stub that leaves at once can be gone before `tr` writes, `tr` then
+  # dies of SIGPIPE, and under pipefail the script takes its "not valid base64" branch
+  # (seen once in CI; 60 of 400 bare pipelines on an idle Linux machine).
   mkdir "$t/stub"
-  printf '#!/usr/bin/env bash\nexit 0\n' >"$t/stub/base64"
+  printf '#!/usr/bin/env bash\ncat >/dev/null\nexit 0\n' >"$t/stub/base64"
   chmod +x "$t/stub/base64"
   PATH="$t/stub:$PATH" run_build
   expect_status 1
