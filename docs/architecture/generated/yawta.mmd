@@ -17,6 +17,16 @@ app (ACTION_SEND), the tap on a reminder
 (ACTION_SHOW_TODAY, the Plan screen on 
 today), and the date, time, and time 
 zone broadcasts to the visible screen`" .-> Yawta.Ui
+  Android -. "`backs up (cloud backup) and transfers 
+(to a new phone) the active plan file by 
+the rules in res/xml, and writes a 
+restored one back; a restored file is 
+read like any other`" .-> Yawta.PlanStore
+  Android -. "`backs up and transfers the progress and 
+settings files, never the timer file, by 
+the same rules, and writes restored ones 
+back; each is read like any other and 
+reset when it cannot be`" .-> Yawta.StateStore
   Android -. "`delivers the end alarm and the Stop 
 action of the countdown notification to 
 the timer receiver, the clock-set 
