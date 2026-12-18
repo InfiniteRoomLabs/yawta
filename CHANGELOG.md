@@ -9,6 +9,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Work items are tracked in beads (`bd`). The issue database is private and stays out of this repository: the two `.beads` files that name its server are gitignored, so each clone creates its own by running the setup once. Nothing in the app changes.
+- Git hooks that run the redaction check at every commit, merge commit, and push (`scripts/hooks`; `mise run hooks` turns them on in a clone, once). The push hook reads every commit the remote does not have yet: its message, every file version it brings, and the file names.
+- `mise run redact -- --commits <range>` checks every commit of a range, and `--message-file <file>` a commit message.
+
+### Changed
+
+- The redaction check is one grep per term for a whole commit or push, not one per term and file: a 42-file range took 28 seconds on Windows and takes 2.
+
+### Fixed
+
+- The redaction check on a range (`--range`, now another name for `--commits`) compared only the range's two ends, so it missed what one commit added and a later one took out again.
+- The redaction check passed over a staged file whose name holds a character outside ASCII, and over an added line that begins with `++`.
+- A script test that could fail without a defect: its stand-in for `base64` could exit before its input was written.
 
 ## [0.7.1] - 2026-12-17
 

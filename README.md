@@ -65,4 +65,4 @@ The architecture is modelled as code with [LikeC4](https://likec4.dev) in `docs/
 - `main` takes changes only through pull requests whose `check` run passed, merged with a merge commit.
 - Commits: [Conventional Commits](https://www.conventionalcommits.org/), imperative mood, scoped.
 - If you use Claude Code, install the [agent-ops marketplace](https://github.com/InfiniteRoomLabs/agent-ops) -- it provides the changelog guard that keeps `CHANGELOG.md` honest and the `/new-goal-loop` skill this repo is built with.
-- `scripts/redaction-check.sh` (a pre-commit hygiene check) is optional for outside contributors; it no-ops when `REDACTION_TERMS_RESOLVER` is not set.
+- `scripts/redaction-check.sh` (a hygiene check on what a commit or a push would add) is optional for outside contributors; it no-ops when `REDACTION_TERMS_RESOLVER` is not set. `mise run hooks` makes git run it at every commit and push in your clone; nothing installs those hooks for you.
