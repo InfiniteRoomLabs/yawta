@@ -559,7 +559,9 @@ Coverage floors, enforced by `cover`: `domain` at least 95 percent of lines and 
 
 > **STATE AS OF 2026-12-10** (Phase 2 implementation): instrumented tests do not count toward the coverage floors. Kover measures the JVM tests only (`cover` runs `testDebugUnitTest` under its agent); the `e2e` step runs on a device with no coverage agent and produces no coverage data, so code is covered only by a JVM or Robolectric test. Phase 2 left the Kover exclusion list unchanged.
 
-End-to-end cases (keep this list at ten or fewer; every other behaviour belongs in a lower layer):
+End-to-end cases (keep this list at thirteen or fewer: ten at first, and three added in Phase 9.2 (E2E-11 to E2E-13) that drive the system's own file screens, which no lower layer can reach; every other behaviour belongs in a lower layer):
+
+> **STATE AS OF 2026-12-18** (Phase 9.2): the cap on this list was ten and is thirteen now, for the three cases above. A fourteenth case needs the owner's approval as a change of the cap, and a case that a lower layer can prove belongs there.
 
 | ID | Tag | Case |
 |---|---|---|
@@ -573,6 +575,9 @@ End-to-end cases (keep this list at ten or fewer; every other behaviour belongs 
 | E2E-08 | happy | A plan shared to the app as a JSON file is validated, confirmed, and becomes the active plan |
 | E2E-09 | sad | An invalid plan shared to the app shows the first error and leaves the active plan unchanged |
 | E2E-10 | raging | The most crowded valid Notes screen (12 sections of 50 bulleted blocks of 30 entries, a plan at the size limit) opens and every section is reachable within seconds (added in Phase 5, a measurement made on the device) |
+| E2E-11 | happy | A plan file chosen in the system document picker, opened from Settings, is confirmed and becomes the active plan; a cancelled pick and a declined import change nothing (added in Phase 9.2; MT-005 on the managed device) |
+| E2E-12 | sad | A file the app does not read, chosen in the system document picker, shows the first error and leaves the active plan unchanged (added in Phase 9.2) |
+| E2E-13 | happy | A plan file shared from the system Files app, with the grant a file manager sets on the URI, is confirmed and becomes the active plan (added in Phase 9.2; the carried half of E2E-08) |
 
 E2E-04 to E2E-06 use test plans with timers and sessions seconds or minutes away; they are pushed through the share intent, never bundled in the release.
 
@@ -600,15 +605,19 @@ E2E-04 to E2E-06 use test plans with timers and sessions seconds or minutes away
 >
 > Protections shown to bite in this round by removing each once (its test went red): the stored identity's rules, the order of the step, the timely check of a reminder that shows, the extras compared instead of the title, the question's rules, and the missing-test plants of patch 15 (QA, its report); and, by the fix round, the 64 KiB read limit and the write limit, the reset marker read at start and its file in the container, `current()` giving no plan for a bad file and the collector following `setAsides`, the confirmation's line and its wiring in the shell, one window of days for `next`, the plan's lead in Settings, the snackbar's effect in the shell, the activity reporting the answer, `ReminderChoices` passing where a turn on came from, `NotificationAccess` telling at once, the channel in `permitted()`, the channel reported by the activity, the Reminders group's own state, the reminders' button routed on that state, and the container's collector following the plan store's `revision` (the restore and the import tests).
 
+> **STATE AS OF 2026-12-18** (Phase 9.2, emulator-manual-tests; E2E-11, E2E-12, E2E-13, MT-005; observed on the managed device `api37`, the `default` system image, whose file screens are the AOSP Documents UI, package `com.android.documentsui`). E2E-11 and E2E-12 are `PlanPickerTest` and E2E-13 is `FilesShareTest`. The test makes its plan files in Downloads through MediaStore (`DownloadFiles`: `MediaStore.Downloads`, the app's own rows, deleted by the test), because a file pushed with `adb push` is listed in the Files app's Downloads but not in the picker, whose first screen, Recent, lists what MediaStore indexes (a scan of the pushed file made it appear). Recent shows a new file at the top, with its name in a view whose resource id is the framework's `android:id/title`; the test taps that view by the name of the file it made, and cancels with the Back gesture, so it clicks no system text it did not write. For the Files app the test starts `android.intent.action.VIEW_DOWNLOADS` (it resolves to `com.android.documentsui/.ViewDownloadsActivity`, which lists Downloads), long-presses the file's title, and presses the toolbar's `action_menu_share`, found by its resource id; the toolbar also holds `action_menu_delete` ("Delete forever"), which nothing finds. On this image the app is the only target, so the system's sharesheet does not appear: the Files app's share starts `MainActivity` at once (`START u0 {act=android.intent.action.SEND ... dat=content://com.android.providers.downloads.documents/... typ=application/json flg=0xb080001 cmp=com.infiniteroomlabs.yawta/.ui.MainActivity ...}` from the Documents UI's uid; `0x1` is `FLAG_GRANT_READ_URI_PERMISSION`). The authority is the system's own, not the test APK's, which is the part of the share path that E2E-08 and E2E-09 never reached: with the app refusing that authority (planted once, in `isAcceptableSource`) E2E-13 went red and `PlanImportTest` stayed green. The app's import message reads "Imported" and the plan's name between the isolate characters that `isolate` adds, and with a plan that has sessions the one-time reminder question follows, so a test waits for the message with those characters and answers the question after it. While a screen of another app is in front, the Compose rule has no node tree and its queries throw: the tests ask through `runCatching` and treat that as "not yet". Not automated, and still a person's look on a phone: the picker of another device or Android version, and a sharesheet with more than one target (a person picks the app in it).
+
+> **STATE AS OF 2026-12-18** (Phase 9.2; E2E-06). The wait of E2E-06 is shorter: its reminder is now due 40 to 100 seconds after the test starts, not 90 to 150 (`LEAD_SLACK_S` 40, where the callout of 2026-12-16 above says 90). The steps between the start of the test and the alarm being set (the share, the import, the one-time question, the wait for the stored settings and the alarm) took 7.1, 8.0, and 7.6 seconds on the second machine's emulator in three runs (an `Log.i` line added to the test in a clone and removed again), so the slack is still five times what they need, and a device slower than that fails the test with its own message ("the steps before this took too long"), never on a reminder that was not waited for. What the test proves is unchanged: the reminder is posted by the real alarm, found in the shade, and its tap opens the app on today; nothing is called directly.
+
 Manual tests (each file names what blocks its automation):
 
 | ID | Check | Blocked by |
 |---|---|---|
-| MT-001 | Install the new release over the previous one on a real phone; data is intact | Needs two signed releases and a physical device |
+| MT-001 | Install the new release over the previous one on a real phone; data is intact | Needs two signed releases and a physical device (an emulator can update two published releases: `mise run mt:update`; the phone's own installer and the owner's data stay a person's) |
 | MT-002 | A reminder arrives on time while the phone has been idle and unplugged | Doze and vendor battery behaviour are not reproducible on an emulator |
 | MT-003 | A timer finished alert arrives with the screen locked | Same |
-| MT-004 | The reminder still fires after a reboot | Reboot inside instrumentation is not possible |
-| MT-005 | Import through the system document picker | System picker UI differs by device and API level |
+| MT-004 | The reminder still fires after a reboot | Reboot inside instrumentation is not possible (an emulator is restarted from outside: `mise run mt:reboot`; a phone's own restart and lock screen stay a person's) |
+| MT-005 | Import through the system document picker | System picker UI differs by device and API level (the managed device's picker is E2E-11 and E2E-12; a phone's own is a person's look) |
 
 ## 12. CI/CD
 

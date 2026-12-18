@@ -1,0 +1,342 @@
+#!/usr/bin/env bash
+# A fake adb for the script tests of the emulator scripts (mt-reboot.sh, mt-update.sh): it answers
+# from files in $FAKE_ADB_DIR that the test wrote, keeps a little state of its own (what is
+# installed, the device clock, whether the device has restarted, the app's private files), logs
+# every call to `calls` (arguments joined by spaces), and fails any command nobody expected (written
+# to `unexpected`). It never reaches a device. Files the tests write (all optional unless said):
+#   devices            what `adb devices` prints (the header line included)            [required]
+#   qemu.<serial>      what `getprop ro.kernel.qemu` answers (1 for an emulator)
+#   installed          present when the app is installed (a test makes it for "already installed")
+#   install-fails      present: `adb install` fails with a message
+#   clock, tick        the device clock in seconds; each `date +%s` answers it and adds tick (30)
+#   clock-answer       a literal answer of `date +%s` (a hostile device); with clock-answer-after-boot
+#                      present, only once the restart has finished booting
+#   start-answer       a literal answer of `date -d @<s> +%H:%M`
+#   when-answer        a literal text after `when=` in the reminder's record
+#   alarm_ms           the time, in ms, of the app's reminder alarm while it is set
+#   no-alarm-on-start  present: starting the app sets no alarm
+#   rearm-on-boot      present: the boot completed broadcast sets the alarm again
+#   notice_when_ms     the app posts its reminder when the clock reaches this time (ms)
+#   notice-start       the start the reminder is for (default: the start in the pushed plan)
+#   boot_calls         how many `getprop sys.boot_completed` answers are empty after a reboot (2)
+#   same-boot-id       present: a reboot leaves the boot id as it was (the reboot did not happen)
+#   late-boot          present: the clock jumps 100000 seconds when the boot completes
+#   stopped-after-reboot  present: the reboot leaves the app in the stopped state (no broadcast reaches it)
+#   rearm-without-boot-delivery  present: the alarm is set again, but the broadcast history shows no
+#                      BOOT_COMPLETED delivered to the app's receiver (something else set it)
+#   time-set-after-boot  present: the history also shows a TIME_SET delivered to the app's receiver
+#   no-root            present: `su` is not there (a device that gives no root)
+#   logcat             what `logcat -d` prints; `logcat -c` removes it
+#   crash-after-update what the log holds once an update (`install -r` over the app) went in: a
+#                      crash of the new version
+#   update-wipes-data  present: an update (`install -r` over the app) removes the app's files
+#   reset-data-on-start  present: starting the app replaces progress.json with an empty one
+#   not-booted         present: `getprop sys.boot_completed` answers nothing (a device still booting)
+#   pm-silent          present: `pm list packages` answers nothing (a package manager not up yet)
+#   other-user         present: the app is installed for another user only (`pm list packages` and
+#                      `pm path` do not list it; `dumpsys package` shows its block)
+#   appears-on-install present: someone's copy of the app is there by the time `adb install` runs
+#   reinstalled-on-reboot  present: after the restart the app is another copy (another first
+#                      install time): another emulator holds the serial, or it was installed again
+#   boot-id-fails      present: reading the boot id fails (an adb call that ends the run through set -e)
+# An APK is a text file: `version=<name>` and `signer=<name>` lines (defaults 0.0.0-dev and debug).
+# Installing over the installed app needs the same signer, as on a device, and REPLACES it with or
+# without -r (as the platform does); `-R` refuses it. `dumpsys package` reports the version of the
+# last install and the first install time of the copy. The app's private files are $FAKE_ADB_DIR/appdata, and
+# /data/local/tmp is $FAKE_ADB_DIR/tmp: `su 0 sh -c '<commands>'` runs the commands in this shell
+# with those two paths mapped, and refuses a command that names any other absolute path.
+set -euo pipefail
+
+dir=${FAKE_ADB_DIR:?the test did not set FAKE_ADB_DIR}
+app=com.infiniteroomlabs.yawta
+printf '%s\n' "$*" >>"$dir/calls"
+
+fail() {
+  echo "fake adb: $*" >&2
+  printf '%s\n' "$*" >>"$dir/unexpected"
+  exit 64
+}
+read_file() { # <name> <default>
+  if [ -f "$dir/$1" ]; then tr -d '\r\n' <"$dir/$1"; else printf '%s' "$2"; fi
+}
+apk_field() { # <apk> <field> <default>
+  local value
+  value=$(sed -n "s/^$2=//p" "$1" | head -n 1 | tr -d '\r')
+  printf '%s' "${value:-$3}"
+}
+
+serial=""
+if [ "${1:-}" = -s ]; then
+  serial=${2:-}
+  shift 2
+fi
+
+case "${1:-}" in
+version)
+  echo "Android Debug Bridge version 1.0.41"
+  ;;
+devices)
+  cat "$dir/devices"
+  ;;
+install)
+  shift
+  no_replace=0
+  case "${1:-}" in
+  -r) shift ;;
+  -R)
+    no_replace=1
+    shift
+    ;;
+  esac
+  apk=${1:?no apk}
+  if [ -f "$dir/install-fails" ]; then
+    echo "Failure [INSTALL_FAILED_FAKE]"
+    exit 1
+  fi
+  if [ -f "$dir/appears-on-install" ] && [ ! -f "$dir/installed" ]; then
+    : >"$dir/installed"
+    printf '%s' "2020-01-01 00:00:00" >"$dir/first_install"
+  fi
+  if [ -f "$dir/installed" ]; then
+    if [ "$no_replace" -eq 1 ]; then
+      echo "Failure [INSTALL_FAILED_ALREADY_EXISTS: Attempt to re-install $app without first uninstalling.]"
+      exit 1
+    fi
+    if [ "$(apk_field "$apk" signer debug)" != "$(read_file signer debug)" ]; then
+      echo "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package $app signatures do not match newer version; ignoring!]"
+      exit 1
+    fi
+    [ ! -f "$dir/update-wipes-data" ] || rm -rf "$dir/appdata"
+    [ ! -f "$dir/crash-after-update" ] || cp "$dir/crash-after-update" "$dir/logcat"
+  else
+    printf '2026-12-18 07:00:%02d' "$(($(wc -l <"$dir/calls") % 60))" >"$dir/first_install"
+  fi
+  : >"$dir/installed"
+  printf '%s' "$(apk_field "$apk" version 0.0.0-dev)" >"$dir/version"
+  printf '%s' "$(apk_field "$apk" signer debug)" >"$dir/signer"
+  echo "Success"
+  ;;
+uninstall)
+  rm -f "$dir/installed"
+  rm -rf "$dir/appdata"
+  echo "Success"
+  ;;
+push)
+  mkdir -p "$dir/pushed" "$dir/tmp"
+  cp "$2" "$dir/pushed/${3##*/}"
+  case "$3" in /data/local/tmp/*) cp "$2" "$dir/tmp/${3##*/}" ;; esac
+  echo "$2: 1 file pushed, 0 skipped."
+  ;;
+reboot)
+  : >"$dir/rebooted"
+  [ ! -f "$dir/stopped-after-reboot" ] || : >"$dir/stopped"
+  [ ! -f "$dir/reinstalled-on-reboot" ] || printf '%s' "2026-12-18 09:09:09" >"$dir/first_install"
+  rm -f "$dir/alarm_set"
+  printf '%s' "$(read_file boot_calls 2)" >"$dir/boot_wait"
+  if [ ! -f "$dir/same-boot-id" ]; then printf 'boot-after-%s' "$(wc -l <"$dir/calls" | tr -d ' ')" >"$dir/boot_id"; fi
+  ;;
+logcat)
+  if [ "${2:-}" = -c ]; then
+    rm -f "$dir/logcat"
+  elif [ -f "$dir/logcat" ]; then
+    cat "$dir/logcat"
+  fi
+  ;;
+shell)
+  shift
+  cmd="$*"
+  case "$cmd" in
+  "getprop ro.kernel.qemu")
+    read_file "qemu.$serial" 0
+    echo
+    ;;
+  "pm path $app")
+    if [ -f "$dir/installed" ]; then echo "package:/data/app/$app/base.apk"; else exit 1; fi
+    ;;
+  "pm list packages")
+    [ ! -f "$dir/pm-silent" ] || exit 0
+    printf 'package:com.android.shell\npackage:android\n'
+    [ ! -f "$dir/installed" ] || echo "package:$app"
+    ;;
+  "pm grant $app android.permission.POST_NOTIFICATIONS")
+    : >"$dir/granted"
+    ;;
+  "date +%s")
+    if [ -f "$dir/clock-answer" ] && { [ ! -f "$dir/clock-answer-after-boot" ] || [ -f "$dir/boot_done" ]; }; then
+      cat "$dir/clock-answer"
+      echo
+      exit 0
+    fi
+    now=$(read_file clock 1797589000)
+    printf '%s\n' "$now"
+    printf '%s' "$((now + $(read_file tick 30)))" >"$dir/clock"
+    ;;
+  "date +%F")
+    date -u -d "@$(read_file clock 1797589000)" +%F
+    ;;
+  "date -d @"*" +%H:%M")
+    if [ -f "$dir/start-answer" ]; then
+      cat "$dir/start-answer"
+      echo
+      exit 0
+    fi
+    stamp=${cmd#date -d @}
+    stamp=${stamp% +%H:%M}
+    date -u -d "@$stamp" +%H:%M
+    ;;
+  "run-as $app sh -c "*)
+    : >"$dir/seeded"
+    ;;
+  "rm -f /data/local/tmp/"*) ;;
+  "am start -n $app/.ui.MainActivity")
+    : >"$dir/started"
+    rm -f "$dir/stopped"
+    [ -f "$dir/no-alarm-on-start" ] || : >"$dir/alarm_set"
+    if [ -f "$dir/reset-data-on-start" ] && [ -d "$dir/appdata" ]; then
+      mkdir -p "$dir/appdata/files/datastore"
+      printf '{"version":1,"plans":{}}' >"$dir/appdata/files/datastore/progress.json"
+    fi
+    echo "Starting: Intent { cmp=$app/.ui.MainActivity }"
+    ;;
+  "pidof $app")
+    if [ -f "$dir/started" ]; then echo 4242; else exit 1; fi
+    ;;
+  "cat /proc/sys/kernel/random/boot_id")
+    [ ! -f "$dir/boot-id-fails" ] || exit 1
+    read_file boot_id first-boot
+    echo
+    ;;
+  "getprop sys.boot_completed")
+    if [ -f "$dir/not-booted" ] && [ ! -f "$dir/rebooted" ]; then
+      echo
+      exit 0
+    fi
+    if [ -f "$dir/rebooted" ]; then
+      left=$(read_file boot_wait 0)
+      if [ "$left" -gt 0 ]; then
+        printf '%s' "$((left - 1))" >"$dir/boot_wait"
+        echo
+        exit 0
+      fi
+      if [ ! -f "$dir/boot_done" ]; then
+        : >"$dir/boot_done"
+        [ ! -f "$dir/late-boot" ] || printf '%s' "$(($(read_file clock 0) + 100000))" >"$dir/clock"
+        [ ! -f "$dir/rearm-on-boot" ] || [ -f "$dir/stopped" ] || : >"$dir/alarm_set"
+      fi
+    fi
+    echo 1
+    ;;
+  "dumpsys package $app")
+    echo "Packages:"
+    if [ -f "$dir/other-user" ] && [ ! -f "$dir/installed" ]; then
+      echo "  Package [$app] (abc123):"
+      echo "    firstInstallTime=2019-01-01 00:00:00"
+      echo "      User 0: installed=false hidden=false stopped=true notLaunched=true"
+      echo "      User 10: installed=true hidden=false stopped=false notLaunched=false"
+      exit 0
+    fi
+    [ -f "$dir/installed" ] || exit 0
+    echo "  Package [$app] (abc123):"
+    echo "    firstInstallTime=$(read_file first_install "2019-01-01 00:00:00")"
+    version=$(read_file version 0.0.0-dev)
+    code=1
+    if [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+      code=$((BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3]))
+    fi
+    echo "    versionCode=$code minSdk=26 targetSdk=37"
+    echo "    versionName=$version"
+    if [ -f "$dir/stopped" ]; then
+      echo "      User 0: installed=true hidden=false stopped=true notLaunched=true"
+    else
+      echo "      User 0: installed=true hidden=false stopped=false notLaunched=false"
+    fi
+    ;;
+  "dumpsys activity broadcasts history")
+    # The shape of API 37: a record names its action; each receiver is a state line and then its name.
+    echo "    Historical broadcasts:"
+    if [ -f "$dir/boot_done" ] && [ -f "$dir/rearm-on-boot" ] && [ ! -f "$dir/stopped" ] && [ ! -f "$dir/rearm-without-boot-delivery" ]; then
+      echo "    #12: BroadcastRecord{a7e9732 android.intent.action.BOOT_COMPLETED/u0/0x20c1} to user 0"
+      echo "      DELIVERED scheduled +12s773ms terminal +297ms (-1) #59: (manifest)"
+      echo "          name=com.android.stk.BootCompletedReceiver"
+      echo "      DELIVERED scheduled +12s773ms terminal +297ms (-1) #60: (manifest)"
+      echo "          name=$app.alerts.SystemEventReceiver"
+    fi
+    if [ -f "$dir/time-set-after-boot" ]; then
+      echo "    #13: BroadcastRecord{b1c2d3e android.intent.action.TIME_SET/u-1/0x25200010} to user -1"
+      echo "      DELIVERED scheduled +1s2ms terminal +20ms (-1) #3: (manifest)"
+      echo "          name=$app.alerts.SystemEventReceiver"
+    fi
+    echo "    #14: BroadcastRecord{c9 android.intent.action.SCREEN_ON/u-1/0x50200010} to user -1"
+    echo "      SKIPPED scheduled +1ms terminal +1ms (-1) #1: (manifest)"
+    echo "          name=$app.alerts.SystemEventReceiver"
+    ;;
+  "dumpsys alarm")
+    echo "Current Alarm Manager state:"
+    echo "    ELAPSED #4: Alarm{2eac95d type 3 origWhen 2430671 whenElapsed 2430671 android}"
+    echo "      tag=*alarm*:*job.delay*"
+    echo "    RTC_WAKEUP #1: Alarm{aaaa111 type 0 origWhen 1797500000000 whenElapsed 1 com.example.other}"
+    echo "      tag=*walarm*:com.example.other.action.REMINDER"
+    if [ -f "$dir/alarm_set" ]; then
+      echo "    ELAPSED_WAKEUP #2: Alarm{bbbb222 type 2 origWhen 1797500001000 whenElapsed 2 $app}"
+      echo "      tag=*walarm*:$app.action.TIMER_END"
+      echo "    RTC_WAKEUP #3: Alarm{e1de846 type 0 origWhen $(read_file alarm_ms 0) whenElapsed 2420702 $app}"
+      echo "      tag=*walarm*:$app.action.REMINDER"
+    fi
+    ;;
+  "dumpsys notification --noredact")
+    echo "Notification List:"
+    echo "  NotificationRecord(0x0aaa: pkg=com.example.other user=UserHandle{0} id=1 tag=null importance=3 key=k: Notification(channel=other shortcut=null))"
+    echo "      when=1797589000000/1797589000000"
+    echo "                com.example.other.extra.REMINDER_START=String (99:99)"
+    when_ms=$(read_file notice_when_ms 0)
+    if [ "$when_ms" -gt 0 ] && [ "$(read_file clock 0)" -ge $((when_ms / 1000)) ]; then
+      start=$(read_file notice-start "")
+      if [ -z "$start" ]; then
+        start=$(sed -n 's/.*"start": *"\([0-9:]*\)".*/\1/p' "$dir/pushed/mt004-plan.json" | head -n 1)
+      fi
+      echo "  NotificationRecord(0x0cef7e7c: pkg=$app user=UserHandle{0} id=9 tag=null importance=3 key=0|$app|9|null|10205: Notification(channel=session_reminders shortcut=null contentView=null)"
+      echo "      uid=10205 userId=0"
+      echo "            when=$(read_file when-answer "$when_ms")/$when_ms"
+      echo "                android.title=String (E2E session at 5:28 AM)"
+      echo "                $app.extra.REMINDER_DATE=String (2026-12-18)"
+      echo "                $app.extra.REMINDER_START=String ($start)"
+    fi
+    echo "  NotificationRecord(0x0bbb: pkg=$app user=UserHandle{0} id=7 tag=null importance=3 key=k2: Notification(channel=timers shortcut=null))"
+    echo "      when=1797500000000/1797500000000"
+    echo "                $app.extra.REMINDER_START=String (11:11)"
+    ;;
+  "su 0 id -u")
+    if [ -f "$dir/no-root" ]; then
+      echo "/system/bin/sh: su: inaccessible or not found" >&2
+      exit 127
+    fi
+    echo 0
+    ;;
+  "su 0 sh -c '"*"'")
+    [ ! -f "$dir/no-root" ] || exit 127
+    script=${cmd#su 0 sh -c \'}
+    script=${script%\'}
+    script=${script//\/data\/data\/$app/$dir/appdata}
+    script=${script//\/data\/local\/tmp/$dir/tmp}
+    # Only paths inside the fake's own directory may be named: no other absolute path.
+    read -r -a words <<<"$script"
+    for word in "${words[@]}"; do
+      case "$word" in
+      /*) [[ "$word" == "$dir"/* ]] || fail "the fake root shell refuses a path outside its sandbox: $word" ;;
+      esac
+    done
+    mkdir -p "$dir/appdata" "$dir/tmp"
+    chown() { :; }
+    restorecon() { :; }
+    stat() { echo 10205; }
+    eval "$script"
+    ;;
+  *)
+    fail "unexpected shell command: $cmd"
+    ;;
+  esac
+  ;;
+*)
+  fail "unexpected command: $*"
+  ;;
+esac

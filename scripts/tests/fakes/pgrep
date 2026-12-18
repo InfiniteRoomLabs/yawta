@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# A fake pgrep for the script tests of the emulator scripts (mt-reboot.sh, mt-update.sh), which ask it
+# whether a gate or a Gradle daemon runs on the machine they run on. It answers from files in
+# $FAKE_ADB_DIR/pgrep/: `gate` or `gradle` hold the process ids to print, one per line (no file or an
+# empty one: no process, status 1, as pgrep's own). The last argument is the pattern; every call is
+# logged to `pgrep-calls`. Outside a test (no FAKE_ADB_DIR) nothing runs.
+set -u
+dir="${FAKE_ADB_DIR:-}"
+[ -n "$dir" ] || exit 1
+printf '%s\n' "$*" >>"$dir/pgrep-calls"
+pattern=${*: -1}
+kind=none
+case "$pattern" in
+*scripts/check*) kind=gate ;;
+*GradleDaemon*) kind=gradle ;;
+esac
+if [ -s "$dir/pgrep/$kind" ]; then
+  cat "$dir/pgrep/$kind"
+  exit 0
+fi
+exit 1

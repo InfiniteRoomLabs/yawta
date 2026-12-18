@@ -106,3 +106,11 @@ run = "scripts/arch-gen.sh"
 [tasks."arch:dev"]
 description = "Live-reloading diagram browser at http://localhost:5173"
 run = "pnpm dlx --config.enable-global-virtual-store=false -y likec4@$LIKEC4_VERSION start docs/architecture"
+
+[tasks."mt:reboot"]
+description = "MT-004 on an emulator: the session reminder still comes after a restart. Drives it with the repository's adb, prints PASS or FAIL for each step, and records a line in the manual test's results file; an emulator only, about 10 minutes, never in the gate"
+run = "scripts/mt-reboot.sh"
+
+[tasks."mt:update"]
+description = "MT-001 on an emulator: update one published release to the next over the older one (adb install -r, both from GitHub and checked against their .sha256 and the signing certificate) and check the app's stored data is intact; an emulator only, never in the gate"
+run = "scripts/mt-update.sh"
