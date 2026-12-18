@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# The second machine's `pgrep`, for the script tests of scripts/check-remote.sh. The last
+# argument is the pattern; the answer comes from $FAKE_SSH_DIR/pgrep/<kind>.<phase>, one
+# process id per line, where kind is gate, gradle, emulator, or kotlin (by the pattern) and
+# phase is before until the fake `mise run check` ran and after from then on. No file or an
+# empty one: no process (status 1, as pgrep's own).
+set -u
+dir="${FAKE_SSH_DIR:?this fake runs only under scripts/tests/run.sh}"
+printf '%s\n' "$*" >>"$dir/pgrep-calls"
+pattern=${*: -1}
+kind=none
+case "$pattern" in
+*scripts/check*) kind=gate ;;
+*GradleDaemon*) kind=gradle ;;
+*qemu*) kind=emulator ;;
+*Kotlin*) kind=kotlin ;;
+esac
+phase=before
+[ ! -f "$dir/gate-ran" ] || phase=after
+file="$dir/pgrep/$kind.$phase"
+if [ -s "$file" ]; then
+  cat "$file"
+  exit 0
+fi
+exit 1

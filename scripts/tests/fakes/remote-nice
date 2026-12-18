@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# The second machine's `nice` and `ionice` (installed under both names), for the script tests
+# of scripts/check-remote.sh: records its call in $FAKE_SSH_DIR/priority-calls and runs the rest.
+set -u
+dir="${FAKE_SSH_DIR:?this fake runs only under scripts/tests/run.sh}"
+printf '%s %s\n' "$(basename "$0")" "$*" >>"$dir/priority-calls"
+shift 2
+exec "$@"

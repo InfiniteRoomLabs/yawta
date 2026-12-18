@@ -5,21 +5,23 @@
 #
 # What it tests: scripts/release-guard.sh, release-build.sh, release-verify.sh,
 # release-environment.sh, rulesets.sh, changelog-section.sh, redaction-check.sh (with a made-up
-# term resolver), hooks-install.sh, scripts/lib/release.sh, and the
+# term resolver), hooks-install.sh, check-remote.sh (against a fake ssh and a directory that
+# stands for the second machine), scripts/lib/release.sh, and the
 # gate's driver and result reader (scripts/lib/gate.sh, with stub steps),
 # each started as a mise task starts it (`usage bash scripts/<name>.sh`), the git hooks under
 # scripts/hooks, started by git in the throwaway repository, plus the
 # places the Build Tools version is written in (cases/build-tools.sh).
 #
 # What keeps it away from GitHub, the real key, and this working repository:
-#   - a fake `gh`, a fake `java` (for apksigner), a fake `aapt2`, and a fake ./gradlew
+#   - a fake `gh`, a fake `java` (for apksigner), a fake `aapt2`, a fake `ssh`, and a fake ./gradlew
 #     (scripts/tests/fakes) come first on PATH and answer from canned files; a call
 #     they do not expect fails the test;
 #   - the scripts run on a throwaway git repository in a new directory under the
 #     system's temporary directory (refused when that is inside this repository),
 #     with a copy of scripts/ and tags of its own;
-#   - every YAWTA_*, GH_*, GITHUB_*, FAKE_*, ANDROID_*, E2E_*, GIT_*, usage_*, USAGE_*, and REDACTION_*
-#     variable (REDACTION_TERMS_RESOLVER names the real term list), CI, MISE_ORIGINAL_CWD, BASH_ENV, ENV, CDPATH, XDG_CONFIG_HOME, and the proxy
+#   - every YAWTA_*, GH_*, GITHUB_*, GATE_*, FAKE_*, ANDROID_*, E2E_*, GIT_*, usage_*, USAGE_*, and REDACTION_*
+#     variable (REDACTION_TERMS_RESOLVER names the real term list, GATE_REMOTE_HOST the second
+#     machine), CI, MISE_ORIGINAL_CWD, BASH_ENV, ENV, CDPATH, XDG_CONFIG_HOME, and the proxy
 #     variables are removed first and the tests set their own made-up values; git reads no
 #     configuration of the machine;
 #   - a guard that bash reads before each script's first line (BASH_ENV) stops the script
@@ -61,7 +63,7 @@ done
 # XDG_CONFIG_HOME; a proxy sees every request.
 while IFS= read -r name; do
   unset "$name"
-done < <(env | sed -n 's/^\(\(YAWTA_\|GH_\|GITHUB_\|FAKE_\|MISE_ORIGINAL_CWD\|ANDROID_\|E2E_\|GIT_\|usage_\|USAGE_\|USAGECLI_\|REDACTION_\)[A-Za-z0-9_]*\)=.*/\1/p')
+done < <(env | sed -n 's/^\(\(YAWTA_\|GH_\|GITHUB_\|GATE_\|FAKE_\|MISE_ORIGINAL_CWD\|ANDROID_\|E2E_\|GIT_\|usage_\|USAGE_\|USAGECLI_\|REDACTION_\)[A-Za-z0-9_]*\)=.*/\1/p')
 unset TMPDIR BASH_ENV ENV CDPATH XDG_CONFIG_HOME SHELLCHECK_OPTS CI \
   HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy
 # `usage bash <script>` looks `bash` up in the Windows system directory first, which holds
@@ -113,13 +115,14 @@ cat >"$GIT_CONFIG_GLOBAL" <<EOF
 EOF
 
 # The fakes, first on PATH.
-for fake in gh java aapt2 gradlew; do
+for fake in gh java aapt2 gradlew ssh; do
   cp "$repo_root/scripts/tests/fakes/$fake" "$run_dir/bin/$fake"
   chmod +x "$run_dir/bin/$fake"
 done
 export PATH="$run_dir/bin:$PATH"
-[ "$(command -v gh)" = "$run_dir/bin/gh" ] && [ "$(command -v java)" = "$run_dir/bin/java" ] || {
-  echo "script tests: the fake gh and java are not first on PATH" >&2
+[ "$(command -v gh)" = "$run_dir/bin/gh" ] && [ "$(command -v java)" = "$run_dir/bin/java" ] &&
+  [ "$(command -v ssh)" = "$run_dir/bin/ssh" ] || {
+  echo "script tests: the fake gh, java and ssh are not first on PATH" >&2
   exit 2
 }
 
@@ -129,15 +132,16 @@ mkdir -p "$run_dir/gh-config"
 export GH_CONFIG_DIR="$run_dir/gh-config" GH_HOST=script-tests.invalid GH_TOKEN=script-tests-not-a-token GH_ENTERPRISE_TOKEN=script-tests-not-a-token
 
 # The guard: every bash the tests start reads this file before its script's first line (a
-# non-interactive bash reads BASH_ENV), and it stops the script unless gh and java are the
-# fakes in that very shell. The check above sees only this shell's PATH; a start-up file, a
+# non-interactive bash reads BASH_ENV), and it stops the script unless gh, java, ssh are the
+# fakes in that very shell (a real ssh would reach a real machine, a real bd the real issue database). The check above sees only this shell's PATH; a start-up file, a
 # test, or a shell that usage starts elsewhere could change a script's.
 guard="$run_dir/guard.sh"
 cat >"$guard" <<EOF
 script_tests_guard=ran
-hash gh java 2>/dev/null
-if ! [ "\${BASH_CMDS[gh]:-}" -ef "$run_dir/bin/gh" ] || ! [ "\${BASH_CMDS[java]:-}" -ef "$run_dir/bin/java" ]; then
-  echo "script tests: gh or java is not the fake in the shell of \${BASH_SOURCE[1]:-\$0}; it is stopped before its first line" >&2
+hash gh java ssh 2>/dev/null
+if ! [ "\${BASH_CMDS[gh]:-}" -ef "$run_dir/bin/gh" ] || ! [ "\${BASH_CMDS[java]:-}" -ef "$run_dir/bin/java" ] ||
+  ! [ "\${BASH_CMDS[ssh]:-}" -ef "$run_dir/bin/ssh" ]; then
+  echo "script tests: gh, java, ssh is not the fake in the shell of \${BASH_SOURCE[1]:-\$0}; it is stopped before its first line" >&2
   : >>"$run_dir/guard-tripped"
   exit 97
 fi
@@ -181,7 +185,7 @@ state_before=$(real_state) || {
 # Every release script has a case file of its name and is copied into the throwaway
 # repository, and no case file is missing: a new script without tests, or a deleted case
 # file, stops the run instead of passing with fewer tests.
-template_scripts="release-guard release-build release-verify release-environment rulesets changelog-section redaction-check hooks-install"
+template_scripts="release-guard release-build release-verify release-environment rulesets changelog-section redaction-check hooks-install check-remote"
 # The git hooks (scripts/hooks) go into the throwaway repository too, as executable files.
 template_hooks="redact-hook pre-commit pre-merge-commit commit-msg pre-push"
 for name in $template_scripts build-tools release-version gate; do
@@ -263,7 +267,7 @@ build_template() {
     IFS= read -r -d '' content <"$repo_root/scripts/$name.sh" || true
     st_file 100644 "scripts/$name.sh" "$content"
   done
-  for name in release gate; do
+  for name in release gate remote-gate; do
     IFS= read -r -d '' content <"$repo_root/scripts/lib/$name.sh" || true
     st_file 100644 "scripts/lib/$name.sh" "$content"
   done
@@ -377,7 +381,7 @@ reset_template() {
 # removal is spread over the jobs and does not wait for the end).
 run_test() {
   local fn=$1 t="$run_dir/t$2" fake code text
-  mkdir -p "$t/gh" "$t/java" "$t/aapt" "$t/gradle" "$t/tmp"
+  mkdir -p "$t/gh" "$t/java" "$t/aapt" "$t/gradle" "$t/ssh" "$t/tmp"
   : >"$t/gh/rules"
   : >"$t/java/output"
   printf 0 >"$t/java/status"
@@ -388,18 +392,21 @@ run_test() {
   (
     set +e
     repo=$template
-    export FAKE_GH_DIR="$t/gh" FAKE_JAVA_DIR="$t/java" FAKE_AAPT_DIR="$t/aapt" FAKE_GRADLE_DIR="$t/gradle"
+    export FAKE_GH_DIR="$t/gh" FAKE_JAVA_DIR="$t/java" FAKE_AAPT_DIR="$t/aapt" FAKE_GRADLE_DIR="$t/gradle" FAKE_SSH_DIR="$t/ssh"
     export TMPDIR="$t/tmp"
     secret_values=()
     "$fn"
   ) >"$t/test-output" 2>&1
   code=$?
   printf '%s %s\n' "$(((${EPOCHREALTIME/./} - began) / 1000))" "$fn" >"$run_dir/duration.$2"
-  for fake in gh java aapt; do
+  for fake in gh java aapt ssh; do
     if [ -e "$t/$fake/unexpected" ]; then
       echo "    the fake $fake got a call the test did not expect: $(tr '\n' '|' <"$t/$fake/unexpected")" >>"$t/failures"
     fi
   done
+  if [ -e "$t/ssh/mise-unexpected" ]; then
+    echo "    the fake remote mise got a call the test did not expect: $(tr '\n' '|' <"$t/ssh/mise-unexpected")" >>"$t/failures"
+  fi
   if [ ! -s "$t/asserts" ]; then
     echo "    the test made no assertion" >>"$t/failures"
   fi

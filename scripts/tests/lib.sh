@@ -292,3 +292,50 @@ hooks_setup() {
 hooks_git() {
   REDACTION_TERMS_RESOLVER="$t/tools/resolver.sh" PATH="$t/tools/bin:$PATH" call git -C "$repo" "$@"
 }
+
+# --- the second machine (check-remote.sh) -----------------------------------------------------
+# "The second machine" is a directory of the test (the fake ssh runs the script it is sent
+# there, with the remote-* fakes first on its PATH): $t/ssh/remote-home is its login directory,
+# holding a clone of the throwaway repository at projects/clone.
+
+# remote_setup: a copy of the repository for the local side, the clone on the other, the
+# fakes there, and the two settings. Every name is made up.
+remote_setup() {
+  local name
+  own_repo
+  mkdir -p "$t/ssh/remote-home/projects" "$t/ssh/remote-bin" "$t/ssh/pgrep"
+  git clone -q "$template" "$t/ssh/remote-home/projects/clone"
+  for name in mise pgrep; do
+    cp "$repo_root/scripts/tests/fakes/remote-$name" "$t/ssh/remote-bin/$name"
+  done
+  for name in nice ionice; do
+    cp "$repo_root/scripts/tests/fakes/remote-nice" "$t/ssh/remote-bin/$name"
+  done
+  export GATE_REMOTE_HOST=made-up-second-machine GATE_REMOTE_DIR=projects/clone
+}
+
+# remote_commit: a new commit in the local repository, so that its HEAD is not the clone's.
+remote_commit() {
+  printf 'a change\n' >"$repo/a-change.txt"
+  git -C "$repo" add -- a-change.txt
+  git -C "$repo" commit -q -m "a made-up change"
+}
+
+# remote_calls <file>: what the second machine's fake recorded in its file, sets $calls.
+remote_calls() {
+  calls=""
+  [ ! -f "$t/ssh/$1" ] || slurp "$t/ssh/$1" calls
+  calls=${calls//\\//}
+}
+expect_remote_call() { # <file> <needle>
+  local calls
+  note_assert
+  remote_calls "$1"
+  [[ "$calls" == *"$2"* ]] || note_failure "expected '$2' in the second machine's $1; it holds: ${calls:0:300}"
+}
+expect_no_remote_call() { # <file> <needle>
+  local calls
+  note_assert
+  remote_calls "$1"
+  [[ "$calls" != *"$2"* ]] || note_failure "expected no '$2' in the second machine's $1"
+}

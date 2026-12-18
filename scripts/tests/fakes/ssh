@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# A fake `ssh` for the script tests (scripts/tests/run.sh): it never reaches a network. "The
+# second machine" is a directory of the test: $FAKE_SSH_DIR/remote-home is its login
+# directory and $FAKE_SSH_DIR/remote-bin holds the tools that come first on its PATH (the
+# remote-* fakes in this directory, put there by the test's remote_setup). Every call is
+# appended to $FAKE_SSH_DIR/calls. The only command it knows is `bash -s`, whose script it
+# runs there from its standard input; any other command is recorded in
+# $FAKE_SSH_DIR/unexpected and fails with status 99, and the test fails whatever the script
+# did with that status.
+#   $FAKE_SSH_DIR/unreachable   exists: the connection is refused (status 255, as ssh's own)
+#   $FAKE_SSH_DIR/lie-commit    exists: the machine's verdict line names another commit
+#   $FAKE_SSH_DIR/drop-ok       exists: the gate's own last line is missing from what comes back
+#   $FAKE_SSH_DIR/drop-verdict  exists: the verdict line is missing from what comes back
+set -u
+dir="${FAKE_SSH_DIR:?the fake ssh runs only under scripts/tests/run.sh}"
+# On Windows a program that is not an MSYS one (usage, mise) hands the variable on as a drive
+# path (C:/...), which cannot go into a PATH: use the path as this shell spells it.
+if command -v cygpath >/dev/null 2>&1; then dir=$(cygpath -u "$dir"); fi
+printf '%s\n' "$*" >>"$dir/calls"
+while [ $# -gt 0 ]; do
+  case "$1" in
+  -o) shift 2 ;;
+  -T | -t | -n | -q | -x) shift ;;
+  --)
+    shift
+    break
+    ;;
+  -*)
+    printf '%s\n' "$*" >>"$dir/unexpected"
+    echo "fake ssh: unexpected option: $1" >&2
+    exit 99
+    ;;
+  *) break ;;
+  esac
+done
+host=${1:-}
+shift
+if [ -f "$dir/unreachable" ]; then
+  echo "ssh: connect to host $host port 22: Connection refused" >&2
+  exit 255
+fi
+if [ "$*" != "bash -s" ]; then
+  printf '%s\n' "$*" >>"$dir/unexpected"
+  echo "fake ssh: unexpected command: $*" >&2
+  exit 99
+fi
+cd "$dir/remote-home" || exit 99
+# The script arrives on a pipe, as over a real connection (bash reads it a byte at a time, so
+# what the script's own commands read from standard input starts where the script ends).
+status=0
+cat | HOME="$dir/remote-home" PATH="$dir/remote-bin:$PATH" bash -s >"$dir/remote-output" 2>&1 || status=$?
+filter=(cat)
+if [ -f "$dir/lie-commit" ]; then filter=(sed -E 's/^(remote-gate: commit )[0-9a-f]{40}/\10000000000000000000000000000000000000000/'); fi
+if [ -f "$dir/drop-ok" ]; then filter=(grep -v '^check\.sh: all OK$'); fi
+if [ -f "$dir/drop-verdict" ]; then filter=(grep -v '^remote-gate: commit '); fi
+"${filter[@]}" <"$dir/remote-output" || true
+exit "$status"
