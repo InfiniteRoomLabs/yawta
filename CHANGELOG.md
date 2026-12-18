@@ -8,12 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `mise run check:remote` runs the full gate on a second machine with one command. It sends exactly the committed `HEAD` (a dirty tree is refused), runs the gate there at low priority, brings back the log and the exit status, and stops the Gradle daemon and any emulator it started. The machine and the clone are set in the gitignored `mise.local.toml` (`GATE_REMOTE_HOST`, `GATE_REMOTE_DIR`); without them, or with the machine out of reach, it says so and fails. Nothing in the app changes.
+- `mise run check -- --no-e2e` leaves the emulator tests out of a whole local run. Such a run is not a gate: its last line says so and its exit status is 3, never 0; it is refused with a single step and wherever `CI` is set, so no workflow can pass it.
+- `mise run kpi` prints the process in numbers from the issue database, one row per phase: days from claim to close, review findings by lane and severity and what became of them, red gate runs by cause, and what waits on the owner. It reads through `bd`, writes nothing, and is never run by the gate or CI.
+- The gate prints how long each step took.
 - Work items are tracked in beads (`bd`). The issue database is private and stays out of this repository: the two `.beads` files that name its server are gitignored, so each clone creates its own by running the setup once. Nothing in the app changes.
 - Git hooks that run the redaction check at every commit, merge commit, and push (`scripts/hooks`; `mise run hooks` turns them on in a clone, once). The push hook reads every commit the remote does not have yet: its message, every file version it brings, and the file names.
 - `mise run redact -- --commits <range>` checks every commit of a range, and `--message-file <file>` a commit message.
 
 ### Changed
 
+- The unit tests run once per full gate, in the `cover` step, with coverage, and in two parallel test processes (808 tests, as before), where `test` and `cover` each ran them. After the run the step checks that Gradle executed the task and reads the result files: no result file, no test in them, or a failing test fails the step and the failing test is named. `mise run check -- test` alone still runs them without coverage.
+- The tables that held what was still to do in `docs/progress.md` and `GOAL.md` are copied into their issues and removed; the docs say which run belongs where (quick checks on the development machine, the full gate on the second machine or in CI, a full gate before every merge).
 - The development process files work in beads: the lead of a phase claims its issue, review findings and failed gate runs become issues that can be counted per phase, and ideas wait there for the owner's approval (`CLAUDE.md`, `GOAL.md`).
 - The redaction check is one grep per term for a whole commit or push, not one per term and file: a 42-file range took 28 seconds on Windows and takes 2.
 
