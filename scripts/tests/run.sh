@@ -14,7 +14,8 @@
 #
 # What keeps it away from GitHub, the real key, and this working repository:
 #   - a fake `gh`, a fake `java` (for apksigner), a fake `aapt2`, a fake `ssh`, a fake `bd`,
-#     and a fake ./gradlew (scripts/tests/fakes) come first on PATH and answer from canned files; a call
+#     and a fake ./gradlew (scripts/tests/fakes) come first on PATH and answer from canned files (a fake `adb` is the
+#     one the emulator scripts find in ANDROID_HOME, a copy of the fake in the test's own SDK directory); a call
 #     they do not expect fails the test;
 #   - the scripts run on a throwaway git repository in a new directory under the
 #     system's temporary directory (refused when that is inside this repository),

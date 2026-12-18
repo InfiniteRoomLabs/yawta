@@ -1,0 +1,1 @@
+ts=2026-12-18T11:49:01Z test=MT-004 repo=yawta result=PASS version=0.0.0-dev build=debug runner=script live=8 failed=0 reminders=on lead=15 restarted=11:42:56Z unlocked=not-needed reminder=0 opened=not-run restored=not-needed note="emulator; the lock screen, the tap on the notification, and a phone's own restart stay a person's check"
