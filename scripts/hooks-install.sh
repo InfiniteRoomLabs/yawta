@@ -8,6 +8,13 @@
 # this never ran has none, and they let everything through where no term list is
 # configured. What they do not see at all: a pull request's title and text, a release's
 # notes, and anything else that reaches GitHub without a commit.
+#
+# The hooks are files of the checked-out tree (and what they start, `mise run redact`, is
+# too), so they change with the branch: a commit, a merge, or a push made on a branch runs
+# that branch's hook code, as `mise run check` runs that branch's scripts. Never commit or
+# push from a checkout of somebody else's branch that you have not read; look at an outside
+# pull request in its diff, or in a clone where this was not run. (Copies under .git/hooks
+# would not change that: the check they start is the tree's.)
 #USAGE flag "--check" help="Change nothing: say whether this clone's git runs the hooks, and fail when it does not"
 
 set -euo pipefail
@@ -49,6 +56,7 @@ if [ "$have" != "$want" ]; then
   git config --local core.hooksPath "$want" || fail "cannot set core.hooksPath"
 fi
 echo "hooks: installed; git runs $want at every commit and push in this clone"
+echo "hooks: they are files of the branch that is checked out: never commit or push from somebody else's branch you have not read"
 
 # What a clone's owner will want to know now, none of it a failure.
 if [ -n "${REDACTION_TERMS_RESOLVER:-}" ] && [ -f "$REDACTION_TERMS_RESOLVER" ]; then

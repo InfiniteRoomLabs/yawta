@@ -17,6 +17,7 @@ test_happy_hooks_install_points_git_at_the_hooks_and_check_says_so() {
   run_script hooks-install
   expect_status 0
   expect_out "hooks: installed; git runs scripts/hooks at every commit and push in this clone"
+  expect_out "never commit or push from somebody else's branch you have not read"
   expect_out "no term list is configured here"
   expect_out "this clone has no user.email of its own"
   expect_eq "$(git -C "$repo" config --local --get core.hooksPath)" "scripts/hooks" "core.hooksPath"

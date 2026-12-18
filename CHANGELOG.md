@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The development process files work in beads: the lead of a phase claims its issue, review findings and failed gate runs become issues that can be counted per phase, and ideas wait there for the owner's approval (`CLAUDE.md`, `GOAL.md`).
 - The redaction check is one grep per term for a whole commit or push, not one per term and file: a 42-file range took 28 seconds on Windows and takes 2.
 
 ### Fixed
