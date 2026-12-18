@@ -120,6 +120,8 @@ What is still to do (findings that were not fixed in their phase, ideas, and wha
 - 2026-12-17 (Phase 9.1 premise): CI is green on `main` at `43a1687`; the local premise gate was skipped on purpose (lead decision: the owner asked for a low load on the development machine, and nothing but build settings changed since the last local green run). shellcheck 0.12.0 (published 2026-12-03) and bats 1.14.0 (2026-07-21) are the newest stable releases, both in the mise registry, with no published security advisory in either repository; whether bats runs in Git Bash through mise is left to the Phase 9.1 implementer.
 - 2026-12-17 (Phase 9.1 ship): v0.7.1 was published by the release workflow on its first run; the downloaded APK passed its checksum and `mise run release:verify`, and the release reads `immutable: true` and is the latest. The Phase 9.1 merge is `95e065e`.
 - 2026-12-17 (Phase 9.1.1 premise): CI is green on `main` at `ad2b2e3` (pull requests #14 and #15: beads, the git hooks, the process conventions); 203 script tests. The local premise gate is left out as planned (low load on the development machine). How Kover runs the unit tests and how `maxParallelForks` behaves with Robolectric and Kover are read from the primary sources by the Phase 9.1.1 implementer and recorded in spec section 10, since the change depends on them line by line; the lanes check that reading.
+- 2026-12-18 (Phase 9.1.1 ship): pull request #16 merged as `748fdda`; CI green on `main`. No tag.
+- 2026-12-18 (Phase 9.2 premise): CI is green on `main` at `748fdda` and `mise run check:remote` is green on the premise commit (the Phase 9.2 implementer report has its time). The phase issue is claimed.
 
 ## Next action
 
