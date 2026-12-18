@@ -6,6 +6,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-18
+
+This release is about using yawta with large text, with a screen reader, and with the keyboard on the screen, and about what leaves the phone. Settings has an About group with the version, the repository's address, and the licences. A backup now keeps your plan, your progress, and your settings and leaves out the running timer. A number you type that the app refuses now comes into view above the keyboard. There is a user guide in the repository. Your data is read and written as before, and the app asks for no new permission.
+
+### Added
+
+- An About group at the end of Settings: the app's name and version, that it works offline and collects nothing, the repository's address (shown as text; the app has no network permission and opens nothing), and a button that shows the full licence texts of the app (MIT), its two fonts (SIL Open Font License 1.1), and its libraries (Apache License 2.0). It replaces the line that said About would come later.
+- Rules for Android's backup and phone-to-phone transfer (`res/xml/data_extraction_rules.xml` for Android 12 and later, `res/xml/backup_rules.xml` below it): they keep the plan, the progress, and the settings, and leave out the timer, a plan the app set aside, the notice that a store was reset, and the temporary files of an interrupted write. The copy in a Google account is made only on a phone that can encrypt it (one with a screen lock). A restored file is read like any other, and one the app cannot read is reset with the usual message. Which files are kept is an include list, so a file a later version adds is left out until a rule names it. The build checks that the manifest names both files.
+- A user guide, `docs/user-guide.md`: installing, updating (the Releases page, and Obtainium as a way to follow it), writing a plan file with an example the app accepts, and what the app stores and backs up. A test holds it to the code: the example is parsed, its links and the files and permissions it names are checked.
+- `mise run mt:backup` takes a real backup on an emulator (the emulator's local transport and `bmgr backupnow`), removes the app, installs it again, and checks that the three kept files are back byte for byte, that none of the six kinds of file that must not travel is, that nothing else came back, and that the restored app starts and resets nothing. It is the emulator half of a new manual test, MT-006, whose other half, on a phone with Google's own backup, is a person's. With the rules changed to carry everything, it fails on the timer coming back.
+- A device test of a number input with the keyboard on the screen: the last of ten inputs and its refusal end above the keyboard (`NumberInputTest`, the 18th device test).
+- Tests of the screens for people who do not see them whole: every control of the four screens is 48 dp by 48 dp, has a name a screen reader can say, and no text is clipped, at font scale 1.0 and 2.0 on 320 dp and 411 dp wide screens in both themes; every text and control colour meets its contrast ratio in both themes.
+
+### Changed
+
+- Settings tells whether notifications are allowed once, in a Notifications group, with the one button that asks for the permission or opens the system settings. The Reminders group holds the switch and the time before the session, the Timers group the alert sound; neither says anything about the permission any more. When the permission is allowed but the reminders' channel is switched off in the system settings, the group says so and that timer alerts are not affected.
+- The refusal under a number input ("Enter a number from 0 to 100000.") and "Could not be saved." scroll into view when they appear, and the screen ends above the keyboard (the window does not resize for the keyboard edge to edge, so the refusal sat behind it). The input you were editing has the focus again after a rotation. The input carries what is wrong with it as its error state for a screen reader, and the refusal line is a live region, so it is announced as it appears.
+- The confirmation of an import says so when the file has the id of the current plan and another name: the progress saved for that plan will be shown for the new one.
+- The labels of the bottom navigation are smaller (12 sp, down from 15 sp) and shrink further to stay on one line.
+- The seven day buttons of the week strip are at least 48 dp wide; on a screen too narrow for that (under about 390 dp wide) the row scrolls sideways, as it already did for large text.
+- The outlines of controls (the empty set circle, the unselected sets pill, the outlined buttons, the step buttons, and the text fields) are drawn in the muted ink, which has at least 3 to 1 against the screen and the card in both themes; they were drawn in the divider colour, which has about 1.3 to 1. Dividers and card frames are as before.
+- The release workflow's jobs install only the tools they run: the guard job `usage`, the build job (which holds the signing secrets) `usage` and `java`, and the publish job none; they no longer download node, pnpm, and shellcheck, which `mise run` would otherwise install from `mise.toml`. What the gate pins is unchanged.
+- The `e2e` step takes an emulator only when it has shown that the app is not there: the emulator has finished booting, its package manager lists the platform's own package, and neither its package list nor `dumpsys package` holds the app, for any user. An emulator on which that cannot be shown fails the step with the reason and is never taken; before, `pm path`, which answers empty while an emulator boots, could take an emulator that had the app and then remove it.
+
+### Fixed
+
+- At font scale 2.0 on a 320 dp wide screen "Notes" and "Settings" no longer break inside the word in the bottom navigation.
+
+### Measured
+
+- Start and store times on a release build, recorded in the design spec beside the debug figures: with a year of daily use the plan shows in 1.9 to 3.1 seconds on the emulator and a keystroke's write takes 0.3 to 0.5 seconds; at 2 MB of progress the start is 6 to 8 seconds and a write about 2 seconds. Nothing was changed for it.
+
 ## [0.7.2] - 2026-12-18
 
 Nothing in the app changes in this release. It adds tests of what only a device shows, run on an emulator: the system's file picker, the Files app's share, a restart, and an update of the app. It also carries the tools added since 0.7.1 for whoever builds yawta, such as running the whole check on a second machine.
