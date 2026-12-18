@@ -575,6 +575,8 @@ Gate steps in `scripts/check.sh`, in this order, each also runnable alone as `mi
 
 Flip the dirty-tree banner in `check.sh` to a hard failure once review lanes run, as its comment already says.
 
+> **STATE AS OF 2026-12-18** (Phase 10, K-18; the `e2e` step's device guard, carried from the Phase 9.2 gate). The step decided that an emulator had no copy of the app with `pm path`, which sees only the current user and answers empty with status 0 for about 16 seconds while an emulator boots (Phase 9.2, `device.sh`); the connected test task then installs over the app that was there and removes it, data included, when it ends. The choice moved to `scripts/lib/e2e-device.sh` with the guard of `device.sh`: an emulator (`ro.kernel.qemu` is 1) is taken only when it has finished booting, its `pm list packages` lists `package:android` (a positive control), and neither `pm list packages` nor `dumpsys package` holds the app, for any user or with its data kept. When that cannot be shown the step FAILS with the reason (wait until the emulator is ready or adb lists nothing, or name it in `E2E_DEVICE_SERIAL`): it is never taken, and the managed device is not started beside it. An emulator that has the app is skipped as before; a named device is taken as it is. `cases/e2e-device.sh` tests each of these against the fake adb, one of them with a device that answers a command instead of a package list.
+
 ## 11. Test strategy
 
 Rules from `TESTING.md` apply as written. This section says how they map to Android.

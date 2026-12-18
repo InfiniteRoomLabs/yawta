@@ -32,6 +32,7 @@
 #   update-wipes-data  present: an update (`install -r` over the app) removes the app's files
 #   reset-data-on-start  present: starting the app replaces progress.json with an empty one
 #   not-booted         present: `getprop sys.boot_completed` answers nothing (a device still booting)
+#   packages-answer    a literal answer of `pm list packages` (a hostile device), in place of the usual list
 #   pm-silent          present: `pm list packages` answers nothing (a package manager not up yet)
 #   other-user         present: the app is installed for another user only (`pm list packages` and
 #                      `pm path` do not list it; `dumpsys package` shows its block)
@@ -188,6 +189,11 @@ shell)
     ;;
   "pm list packages")
     [ ! -f "$dir/pm-silent" ] || exit 0
+    if [ -f "$dir/packages-answer" ]; then
+      cat "$dir/packages-answer"
+      echo
+      exit 0
+    fi
     printf 'package:com.android.shell\npackage:android\n'
     [ ! -f "$dir/installed" ] || echo "package:$app"
     ;;

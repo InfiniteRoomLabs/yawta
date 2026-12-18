@@ -5,7 +5,7 @@
 #
 # What it tests: scripts/release-guard.sh, release-build.sh, release-verify.sh,
 # release-environment.sh, rulesets.sh, changelog-section.sh, redaction-check.sh (with a made-up
-# term resolver), hooks-install.sh, mt-reboot.sh, mt-update.sh and mt-backup.sh (against a fake adb), check-remote.sh (against a fake ssh and a directory that
+# term resolver), scripts/lib/e2e-device.sh (the e2e step's choice of device, against a fake adb), hooks-install.sh, mt-reboot.sh, mt-update.sh and mt-backup.sh (against a fake adb), check-remote.sh (against a fake ssh and a directory that
 # stands for the second machine), kpi.sh (against a fake bd), scripts/lib/release.sh, and the
 # gate's driver and result reader (scripts/lib/gate.sh, with stub steps),
 # each started as a mise task starts it (`usage bash scripts/<name>.sh`), the git hooks under
@@ -190,7 +190,7 @@ state_before=$(real_state) || {
 template_scripts="release-guard release-build release-verify release-environment rulesets changelog-section redaction-check hooks-install check-remote kpi mt-reboot mt-update mt-backup"
 # The git hooks (scripts/hooks) go into the throwaway repository too, as executable files.
 template_hooks="redact-hook pre-commit pre-merge-commit commit-msg pre-push"
-for name in $template_scripts build-tools release-version gate; do
+for name in $template_scripts build-tools release-version gate e2e-device; do
   [ -f "scripts/tests/cases/$name.sh" ] || {
     echo "script tests: scripts/tests/cases/$name.sh is missing" >&2
     exit 2
@@ -269,7 +269,7 @@ build_template() {
     IFS= read -r -d '' content <"$repo_root/scripts/$name.sh" || true
     st_file 100644 "scripts/$name.sh" "$content"
   done
-  for name in release gate remote-gate device; do
+  for name in release gate remote-gate device e2e-device; do
     IFS= read -r -d '' content <"$repo_root/scripts/lib/$name.sh" || true
     st_file 100644 "scripts/lib/$name.sh" "$content"
   done

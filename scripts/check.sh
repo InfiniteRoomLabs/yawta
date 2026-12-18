@@ -11,6 +11,8 @@ no_e2e="${usage_no_e2e:-false}"
 
 # shellcheck source=lib/gate.sh
 source scripts/lib/gate.sh
+# shellcheck source=lib/e2e-device.sh
+source scripts/lib/e2e-device.sh
 
 # The gate (spec section 10). Every step is also runnable alone:
 # `mise run check -- <step>`. Gradle runs only through the committed wrapper.
@@ -405,10 +407,12 @@ e2e_app_id=com.infiniteroomlabs.yawta
 # Instrumented tests (src/androidTest) on a device (spec section 10, K-18).
 # A device adb lists is used only when E2E_DEVICE_SERIAL names its serial
 # (a comma-separated list), or when it is an emulator (ro.kernel.qemu is 1)
-# on which the app is not installed: the connected test task installs the
-# debug build and removes the app, data included, when it ends, so it never
-# touches a phone or an installed app unasked. Every other listed device is
-# skipped with its reason. The chosen serials go to Gradle in ANDROID_SERIAL
+# on which the app is shown not to be installed (scripts/lib/e2e-device.sh:
+# a booted device, for every user, with a positive control): the connected
+# test task installs the debug build and removes the app, data included, when
+# it ends, so it never touches a phone or an installed app unasked. A device
+# on which that cannot be shown (an emulator still booting) fails the step; every
+# other listed device is skipped with its reason. The chosen serials go to Gradle in ANDROID_SERIAL
 # (the Android Gradle plugin splits it on commas and fails on a serial it does
 # not find). With none chosen the Gradle managed device `api37`
 # (testOptions.managedDevices in app/build.gradle.kts) runs the tests; Gradle
@@ -421,10 +425,7 @@ e2e_app_id=com.infiniteroomlabs.yawta
 # test's result also depends on the device, so every gate run runs them.
 run_e2e() {
   echo "== e2e =="
-  local sdk adb listing listed serial state accel serials="" why
-  # The serials E2E_DEVICE_SERIAL names, without white space.
-  local wanted="${E2E_DEVICE_SERIAL:-}"
-  wanted="${wanted//[[:space:]]/}"
+  local sdk adb accel serials why
   [ -n "${ANDROID_HOME:-}" ] || {
     echo "e2e: ANDROID_HOME is not set; run the gate as 'mise run check'"
     return 1
@@ -435,43 +436,12 @@ run_e2e() {
   # installed; if not, the SDK script names what is missing and how to get it.
   # Started through bash, without its flag, it never installs anything.
   bash scripts/android-sdk.sh
-  # Only the repository's adb.
-  if ! listing=$("$adb" devices); then
-    echo "e2e: the repository's adb (.android-sdk/platform-tools) could not list devices; its own message is above."
-    return 1
-  fi
-  # "<serial> <state>" per device ("no permissions (...)" is a state too);
-  # Windows adb ends its lines with CR.
-  listed=$(printf '%s\n' "$listing" | tr -d '\r' |
-    awk 'NR > 1 && NF >= 2 { serial = $1; $1 = ""; sub(/^[[:space:]]+/, ""); print serial, $0 }')
-  while read -r serial state; do
-    [ -n "$serial" ] || continue
-    if [ "$state" != device ]; then
-      echo "e2e: not using $serial: adb reports it as '$state'."
-    elif [[ ",$wanted," == *",$serial,"* ]]; then
-      serials="${serials:+$serials,}$serial"
-    elif [ "$("$adb" -s "$serial" shell getprop ro.kernel.qemu </dev/null | tr -d '\r' || true)" != 1 ]; then
-      echo "e2e: not using $serial: it is not an emulator. Name it in E2E_DEVICE_SERIAL to run on it; the run installs the debug build and removes the app, data included, when it ends, and it sets verifier_verify_adb_installs to 0 there (the line printed before a run on a named device says more)."
-    elif [ -n "$("$adb" -s "$serial" shell pm path "$e2e_app_id" </dev/null | tr -d '\r' || true)" ]; then
-      echo "e2e: not using $serial: $e2e_app_id is installed there. Name it in E2E_DEVICE_SERIAL to run on it; the run replaces the app and removes it, data included, when it ends."
-    else
-      serials="${serials:+$serials,}$serial"
-    fi
-  done <<<"$listed"
-  # A serial named in E2E_DEVICE_SERIAL that adb does not list as a usable
-  # device fails the step: falling through to another device or the managed
-  # one would run the tests somewhere the caller did not ask for.
-  local named missing=""
-  IFS=, read -r -a named <<<"$wanted"
-  for serial in ${named[@]+"${named[@]}"}; do
-    [ -n "$serial" ] || continue
-    [[ ",$serials," == *",$serial,"* ]] || missing="${missing:+$missing, }$serial"
-  done
-  if [ -n "$missing" ]; then
-    echo "e2e: E2E_DEVICE_SERIAL names $missing, which adb does not list as a usable device. adb lists: ${listed:-nothing}"
-    echo "e2e: connect the device, or correct or unset E2E_DEVICE_SERIAL; this step fails rather than runs elsewhere."
-    return 1
-  fi
+  # Only the repository's adb. Which devices may be used, and why the others are
+  # not, is scripts/lib/e2e-device.sh's: an emulator is taken only when the
+  # app's absence is shown, and the step fails when it cannot be.
+  e2e_pick_devices "$adb" "${E2E_DEVICE_SERIAL:-}" "$e2e_app_id" || return 1
+  serials=$e2e_serials
+  listed=$e2e_listed
   if [ -n "$serials" ]; then
     # What the run does to such a device, observed in Phase 6 QA (spec section 11, callout of
     # 2026-12-15): the plugin installs the app, the test APK, and the orchestrator's two APKs and
