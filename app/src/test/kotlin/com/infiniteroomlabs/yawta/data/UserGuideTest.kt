@@ -97,20 +97,14 @@ class UserGuideTest {
     }
 
     @Test
-    fun edge_the_guide_is_ascii_and_every_line_is_a_paragraph() {
+    fun edge_the_guide_is_ascii_and_never_hard_wrapped() {
         assertTrue("only ASCII", text.all { it.code < 128 })
-        // Not hard-wrapped: no prose line ends where a sentence goes on on the next one.
-        for ((number, line) in text.lines().withIndex()) {
-            if (line.length in 1..79 && !line.startsWith(" ") && !line.startsWith("|") && !line.startsWith("#") &&
-                !line.startsWith("-") && !line.startsWith("```") && !line.startsWith("{") && !line.startsWith("}") &&
-                !line.matches(Regex("^\\d+\\. .*")) && !line.startsWith("]") && !line.startsWith("[")
-            ) {
-                val next = text.lines().getOrNull(number + 1).orEmpty()
-                assertTrue(
-                    "line ${number + 1} looks hard-wrapped",
-                    next.isEmpty() || line.endsWith(":") || line.endsWith("."),
-                )
-            }
+        // Not hard-wrapped: a line is never followed by one that goes on in lower case.
+        val lines = text.lines()
+        for ((number, line) in lines.withIndex()) {
+            val next = lines.getOrNull(number + 1).orEmpty()
+            val continues = line.isNotEmpty() && next.firstOrNull()?.isLowerCase() == true
+            assertTrue("line ${number + 1} looks hard-wrapped", !continues)
         }
     }
 }
