@@ -98,12 +98,12 @@ data class ReminderSettingsUi(
 )
 
 /**
- * The Settings screen (spec F-13). In this version it holds the plan section, the reminders section
- * (the switch, the time before the session, and whether notifications are allowed, with a button
- * that asks for the permission or opens the system settings), the timers section (the alert sound,
- * and the notification permission with the same button), and one line that says About arrives
- * later. Restoring the sample asks first; the question is the import flow's
- * ([ImportUiState.ConfirmRestore]), shown by [ImportDialogs].
+ * The Settings screen (spec F-13). It holds the plan section, the reminders section (the switch and
+ * the time before the session), the timers section (the alert sound), the notifications section
+ * ([NotificationsSection]: whether the app's notifications can be shown, told once, with a button
+ * that asks for the permission or opens the system settings), and About ([AboutSection]). Restoring
+ * the sample asks first; the question is the import flow's ([ImportUiState.ConfirmRestore]), shown
+ * by [ImportDialogs].
  */
 @Composable
 fun SettingsScreen(
@@ -131,19 +131,14 @@ fun SettingsScreen(
             RemindersSection(reminders, Reminders.leadMinutes(reminders.chosenLead, state.plan))
         }
         item(key = "timers") { TimersSection(timers) }
-        item(key = "later") {
-            Text(
-                stringResource(R.string.settings_later),
-                style = MaterialTheme.typography.bodyLarge,
-                color = LocalYawtaColors.current.muted,
-            )
-        }
+        item(key = "notifications") { NotificationsSection(timers, reminders) }
+        item(key = "about") { AboutSection() }
     }
 }
 
 /** One card of the screen: its [heading] and its [content]. */
 @Composable
-private fun SettingsSection(
+internal fun SettingsSection(
     @StringRes heading: Int,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -194,17 +189,15 @@ private fun PlanSection(
 }
 
 /**
- * The reminders section (spec F-13, F-15): the switch (off by default, K-22), the time before the
- * session ([lead], the user's choice or else the plan's or 30 minutes), and whether notifications
- * are allowed, with the button that asks for the permission or opens the system settings. Without
- * notifications nothing is scheduled, so the line says that no reminder is shown.
+ * The reminders section (spec F-13, F-15): the switch (off by default, K-22) and the time before the
+ * session ([lead], the user's choice or else the plan's or 30 minutes). Whether notifications are
+ * allowed is the notifications section's to say.
  */
 @Composable
 private fun RemindersSection(
     reminders: ReminderSettingsUi,
     lead: Int,
 ) {
-    val colors = LocalYawtaColors.current
     SettingsSection(R.string.settings_reminders_heading) {
         SwitchRow(
             R.string.settings_reminders_switch,
@@ -213,13 +206,6 @@ private fun RemindersSection(
             reminders.onEnabled,
         )
         LeadChoices(lead, reminders.onLead)
-        val allowed = reminders.permission == NotificationPermission.ALLOWED
-        Text(
-            stringResource(if (allowed) R.string.settings_reminders_allowed else R.string.settings_reminders_denied),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.muted,
-        )
-        if (!allowed) PermissionButton(reminders.permission, reminders.onPermission)
     }
 }
 
@@ -258,16 +244,11 @@ private fun LeadChoices(
     }
 }
 
-/**
- * The timers section (spec F-13): the alert sound switch (off by default), and whether the app may
- * post the timer's notifications, with a button that asks for the permission or opens the system
- * settings, and what happens without it.
- */
+/** The timers section (spec F-13): the alert sound switch (off by default). */
 @Composable
 private fun TimersSection(timers: TimerSettings) {
     SettingsSection(R.string.settings_timers_heading) {
         SwitchRow(R.string.settings_timer_sound, R.string.settings_timer_sound_detail, timers.sound, timers.onSound)
-        NotificationState(timers.permission, timers.onPermission)
     }
 }
 
@@ -298,46 +279,9 @@ private fun SwitchRow(
     }
 }
 
-/** Whether the timer's notifications may be posted and, when not, what that means and how to change it. */
-@Composable
-private fun NotificationState(
-    permission: NotificationPermission,
-    onPermission: () -> Unit,
-) {
-    val colors = LocalYawtaColors.current
-    val allowed = permission == NotificationPermission.ALLOWED
-    val state = if (allowed) R.string.settings_notifications_allowed else R.string.settings_notifications_denied
-    LabelledValue(R.string.settings_notifications, stringResource(state))
-    if (!allowed) {
-        Text(
-            stringResource(R.string.settings_notifications_without),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.muted,
-        )
-        PermissionButton(permission, onPermission)
-    }
-}
-
-/** "Allow notifications" while the system can still ask, else "Open notification settings". */
-@Composable
-private fun PermissionButton(
-    permission: NotificationPermission,
-    onPermission: () -> Unit,
-) {
-    val label =
-        if (permission == NotificationPermission.ASK) {
-            R.string.settings_notifications_ask
-        } else {
-            R.string.settings_notifications_open
-        }
-    OutlinedButton(onClick = onPermission, modifier = Modifier.heightIn(min = MIN_TARGET)) {
-        Text(stringResource(label))
-    }
-}
-
 /** One labelled value of a section; a value that is plan content is shown as written. */
 @Composable
-private fun LabelledValue(
+internal fun LabelledValue(
     @StringRes label: Int,
     value: String,
 ) {

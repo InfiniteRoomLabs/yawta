@@ -12,7 +12,7 @@ Added in 0.7.0 for Phase 9 (spec section 11, manual tests: Doze and the battery 
 
 ### 1. Turn reminders on (live 1)
 Do (manual): In yawta, open Settings and scroll to Reminders. Turn "Session reminders" on; if the system asks whether yawta may send notifications, allow it.
-Expect: the switch shows on and the section says "Notifications are allowed, so reminders can be shown."; otherwise FAIL.
+Expect: the switch shows on, and the Notifications section (further down the screen) says "Allowed"; otherwise FAIL.
 Record: `reminders=on`
 
 ### 2. Choose the time before the session (live 2)

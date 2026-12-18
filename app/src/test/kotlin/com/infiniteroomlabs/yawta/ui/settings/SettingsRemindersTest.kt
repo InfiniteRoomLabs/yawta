@@ -138,38 +138,24 @@ class SettingsRemindersTest {
     }
 
     @Test
-    fun sad_without_notifications_the_group_says_no_reminder_is_shown_and_offers_the_button() {
+    fun happy_the_reminders_group_holds_the_switch_and_the_lead_and_no_notification_state() {
+        // Whether notifications are allowed is the notifications group's to say, once (SettingsNotificationsTest).
         show(reminders(enabled = true, permission = NotificationPermission.ASK))
 
-        compose
-            .onNodeWithText("Notifications are not allowed, so no reminder is shown.")
-            .performScrollTo()
-            .assertIsDisplayed()
-        compose
-            .onNodeWithText("Allow notifications")
-            .performScrollTo()
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
-
-        assertEquals(listOf("permission"), calls)
+        compose.onNodeWithText("Reminders").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Session reminders").assertIsDisplayed()
+        compose.onNodeWithText("Not allowed").assertDoesNotExist()
+        compose.onNodeWithText("Allow notifications").assertDoesNotExist()
+        compose.onNodeWithText("Notifications are not allowed", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Notifications are allowed", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun happy_with_notifications_allowed_the_group_says_so_and_offers_no_button() {
+    fun happy_about_is_a_group_of_the_screen_and_the_old_line_that_it_arrives_later_is_gone() {
         show(reminders(enabled = true))
 
-        compose
-            .onNodeWithText(
-                "Notifications are allowed, so reminders can be shown.",
-            ).performScrollTo()
-            .assertIsDisplayed()
-        compose.onNodeWithText("Allow notifications").assertDoesNotExist()
-        compose.onNodeWithText("Open notification settings").assertDoesNotExist()
-        compose
-            .onNodeWithTag(
-                SETTINGS_LIST_TAG,
-            ).performScrollToNode(hasText("About arrives in a later version of the app."))
-        compose.onNodeWithText("Reminders and About arrive", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText("About"))
+        compose.onNodeWithText("About arrives in a later version of the app.").assertDoesNotExist()
     }
 
     @Test
@@ -183,8 +169,6 @@ class SettingsRemindersTest {
         for (theme in listOf(false, true)) {
             dark = theme
             compose.waitForIdle()
-            compose.onNodeWithText("Notifications are not allowed, so no reminder is shown.").performScrollTo()
-            compose.assertNoTextOverflows()
             lead("60 minutes").performScrollTo().assertIsDisplayed()
             compose.assertNoTextOverflows()
         }

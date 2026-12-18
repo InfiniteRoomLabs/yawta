@@ -13,6 +13,7 @@ import android.content.pm.ProviderInfo
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -199,19 +200,21 @@ class MainActivityRemindersTest {
         assertFalse("no alarm for a reminder that cannot show", alarmIsSet())
 
         nav("Settings").performClick()
-        val denied = "Notifications are not allowed, so no reminder is shown."
+        val denied =
+            "Session reminders are switched off in the system settings for this app, so no reminder is shown. " +
+                "Timer alerts are not affected."
         compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText(denied))
         compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText("Open notification settings"))
         compose.onNodeWithText("Open notification settings").performClick()
 
         assertEquals(
-            "the button of the reminders' own state",
+            "the button of the reminders' own state, told once in the notifications group",
             Settings.ACTION_APP_NOTIFICATION_SETTINGS,
             shadowOf(started.get()).nextStartedActivity?.action,
         )
-        // The timers' state is their own.
-        compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText("Timer alerts in the background"))
-        compose.onNodeWithText("Allowed").assertExists()
+        // The state is told once: the app's own permission is allowed, and the one line says it is the channel.
+        compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText("Timer alerts and session reminders"))
+        compose.onAllNodesWithText("Not allowed").assertCountEquals(1)
     }
 
     private companion object {
