@@ -99,10 +99,10 @@ expect_no_writes() {
 # slurp <file> <variable>: the file's text in the variable without its trailing line ends, the
 # way $(<file) gives it, but with no process (a command substitution forks, and forks are slow).
 slurp() {
-  local text=""
-  IFS= read -r -d '' text <"$1" || true
-  while [[ "$text" == *$'\n' ]]; do text=${text%$'\n'}; done
-  printf -v "$2" '%s' "$text"
+  local slurped=""
+  IFS= read -r -d '' slurped <"$1" || true
+  while [[ "$slurped" == *$'\n' ]]; do slurped=${slurped%$'\n'}; done
+  printf -v "$2" '%s' "$slurped"
 }
 
 # --- running what is under test -------------------------------------------------
@@ -234,9 +234,12 @@ crlf_terms=$'qamadeupfirst91\r\nqamadeupmiddle91\r\nqamadeupother91==>a made-up 
 zero_id=0000000000000000000000000000000000000000
 
 # redact_setup <terms text>: a copy of the repository, a resolver that prints the text as it
-# is, and a fake uv first on PATH for the next redact_run.
+# is, and a fake uv first on PATH for the next redact_run. The copy's own user.email is a
+# made-up no-reply address (the runner's global one, script-tests@example.invalid, is what the
+# identity guard refuses), so the commits a test makes pass it; a test of the guard changes it.
 redact_setup() {
   own_repo
+  git -C "$repo" config user.email made-up-person@users.noreply.github.com
   mkdir -p "$t/tools/bin"
   printf '%s' "$1" >"$t/tools/terms.txt"
   # shellcheck disable=SC2016 # the resolver's line is expanded by the resolver's shell
@@ -291,4 +294,62 @@ hooks_setup() {
 # the tools and the term list; sets $status, $out, and $err.
 hooks_git() {
   REDACTION_TERMS_RESOLVER="$t/tools/resolver.sh" PATH="$t/tools/bin:$PATH" call git -C "$repo" "$@"
+}
+
+# --- the second machine (check-remote.sh) -----------------------------------------------------
+# "The second machine" is a directory of the test (the fake ssh runs the script it is sent
+# there, with the remote-* fakes first on its PATH): $t/ssh/remote-home is its login directory,
+# holding a clone of the throwaway repository at projects/clone.
+
+# remote_setup: a copy of the repository for the local side, the clone on the other, the
+# fakes there, and the two settings. Every name is made up.
+remote_setup() {
+  local name
+  own_repo
+  mkdir -p "$t/ssh/remote-home/projects" "$t/ssh/remote-bin" "$t/ssh/pgrep"
+  git clone -q "$template" "$t/ssh/remote-home/projects/clone"
+  for name in mise pgrep; do
+    cp "$repo_root/scripts/tests/fakes/remote-$name" "$t/ssh/remote-bin/$name"
+  done
+  for name in nice ionice; do
+    cp "$repo_root/scripts/tests/fakes/remote-nice" "$t/ssh/remote-bin/$name"
+  done
+  export GATE_REMOTE_HOST=made-up-second-machine GATE_REMOTE_DIR=projects/clone
+}
+
+# remote_commit: a new commit in the local repository, so that its HEAD is not the clone's.
+remote_commit() {
+  printf 'a change\n' >"$repo/a-change.txt"
+  git -C "$repo" add -- a-change.txt
+  git -C "$repo" commit -q -m "a made-up change"
+}
+
+# remote_calls <file>: what the second machine's fake recorded in its file, sets $calls.
+remote_calls() {
+  calls=""
+  [ ! -f "$t/ssh/$1" ] || slurp "$t/ssh/$1" calls
+  calls=${calls//\\//}
+}
+expect_remote_call() { # <file> <needle>
+  local calls
+  note_assert
+  remote_calls "$1"
+  [[ "$calls" == *"$2"* ]] || note_failure "expected '$2' in the second machine's $1; it holds: ${calls:0:300}"
+}
+
+# --- the issue database (kpi.sh) --------------------------------------------------------------
+# bd_answer <kind> <header> <rows...>: what the fake bd answers to the query of that kind.
+bd_answer() {
+  local kind=$1
+  shift
+  mkdir -p "$t/bd/answers"
+  printf '%s\n' "$@" >"$t/bd/answers/$kind"
+}
+
+# The four answers of an empty database: no phase, no finding, no red run, nobody waiting.
+bd_empty() {
+  bd_answer phases 'id,phase,status,basis,days,has_meta,cr_b,cr_a,si_b,si_a,se_b,se_a,qa_b,qa_a'
+  bd_answer findings 'id,phase,lane,sev,outcome'
+  bd_answer reds 'id,phase,cause'
+  bd_answer owner 'id,kind,age_days'
 }

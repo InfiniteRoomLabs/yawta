@@ -36,8 +36,16 @@ ANDROID_USER_HOME = "{{config_root}}/.android-user"
 LIKEC4_VERSION = "1.59.2"
 
 [tasks.check]
-description = "The gate: fmt, lint, banned, test, cover, build, e2e, arch; `mise run check -- <step>` for one; fails on a dirty tree"
+description = "The gate: fmt, lint, banned, test, cover, build, e2e, arch; `mise run check -- <step>` for one; fails on a dirty tree. `-- --no-e2e` leaves the emulator out: NOT a full gate, exit status 3"
 run = "scripts/check.sh"
+
+[tasks."check:remote"]
+description = "The full gate on the second machine (GATE_REMOTE_HOST and GATE_REMOTE_DIR in mise.local.toml): sends exactly the committed HEAD, runs `mise run check` there at low priority, brings back the log (build/gate/remote.log) and the exit status"
+run = "scripts/check-remote.sh"
+
+[tasks.kpi]
+description = "One table from the issue database (bd): a row per phase, days from claim to close, findings by lane and severity and what became of them, red gate runs by cause, what waits on the owner. Reads only; never run by the gate or CI"
+run = "scripts/kpi.sh"
 
 [tasks.gradle]
 description = "Run the committed Gradle wrapper with the pinned toolchain: `mise run gradle -- <tasks>` (e.g. ktlintFormat)"

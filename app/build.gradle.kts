@@ -286,6 +286,12 @@ tasks.withType<Test>().configureEach {
     // Robolectric's native runtime loads a native library; the JDK requires
     // that grant and warns, then will refuse, without it.
     jvmArgs("--enable-native-access=ALL-UNNAMED")
+    // Test processes in parallel: Gradle hands each test class to one of up to this many
+    // JVMs, and Kover's agent in each of them appends to the task's one binary report
+    // (spec section 10, callout of 2026-12-17: sources, timings, memory). A fixed number,
+    // not the machine's core count, so a run means the same everywhere; the property is for
+    // measuring and for a machine with little memory.
+    maxParallelForks = providers.gradleProperty("yawta.testForks").map(String::toInt).getOrElse(2)
     // A failing test prints its assertion message, so a CI log is enough.
     testLogging {
         events(TestLogEvent.FAILED)

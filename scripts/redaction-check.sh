@@ -16,6 +16,12 @@
 # has pointed the clone at them. A finding says where and gives the term's number, never
 # the term.
 #
+# Where a term list is configured it also refuses a commit whose author or committer address
+# does not end in @users.noreply.github.com (a committer of noreply@github.com, GitHub's own
+# merges, is accepted in a commit already made): an address is no term of the list, and a real
+# one in a commit's own lines is published with the commit. It names the commit and never
+# prints the address. In a push it reads only the commits the remote does not have yet.
+#
 # Optional for outside contributors: it needs `usage` on PATH (this script's interpreter,
 # so `mise install` first), and when no resolver is configured it exits 0 with a notice
 # instead of failing.
@@ -31,6 +37,9 @@
 #USAGE flag "--pushed-refs <file>" help="With --pre-push: a file holding the lines git gives a pre-push hook on its standard input"
 
 set -euo pipefail
+# The term list never reaches a trace: an inherited xtrace (SHELLOPTS=xtrace in the environment,
+# or `bash -x`) would print every term, in the variable and in each grep.
+set +x
 
 fail() {
   echo "redaction-check: $*" >&2
@@ -55,8 +64,7 @@ if [ -z "$remote" ] && [ -n "$pushed_refs" ]; then fail "--pushed-refs goes with
 # for: an unresolvable range (a typo, a shallow CI checkout) or a file that is not there
 # must never read as "nothing to scan" and a green result.
 if [ -n "$range" ] && ! git rev-list --count --end-of-options "$range" >/dev/null 2>&1; then
-  echo "redaction-check: unusable range: $range" >&2
-  exit 2
+  fail "unusable range: $range"
 fi
 if [ -n "$message_file" ] && { [ ! -f "$message_file" ] || [ ! -r "$message_file" ]; }; then
   fail "cannot read the message file $message_file; not clean"
@@ -67,25 +75,42 @@ fi
 
 resolver="${REDACTION_TERMS_RESOLVER:-}"
 
-if [ -z "$resolver" ] || [ ! -f "$resolver" ]; then
+# Unset is an outside contributor's clone: a notice, and a pass. Set is an operator's clone,
+# where a list that cannot be had is never a pass: a moved resolver, one that fails, or one
+# that prints no term would otherwise let every commit and push through with one line.
+if [ -z "$resolver" ]; then
   echo "redaction-check: term list not configured (optional for outside contributors)"
   exit 0
 fi
-
-terms_raw=$(cd "$(dirname "$resolver")" && uv run "$(basename "$resolver")")
-if [ -z "$terms_raw" ]; then
-  echo "redaction-check: no redaction terms configured"
-  exit 0
+if [ ! -f "$resolver" ] || [ ! -r "$resolver" ]; then
+  fail "REDACTION_TERMS_RESOLVER is set but names no readable file; not clean"
 fi
+
+terms_raw=$(cd "$(dirname "$resolver")" && uv run "$(basename "$resolver")") ||
+  fail "the term resolver failed (its own message is above); not clean"
 
 # A resolver on Windows (Python) ends its lines with CR LF; mapfile -t keeps the CR, and a
 # term that ends in one never matches (every term but the last, unless a "==>" part cut it).
 terms_raw=${terms_raw//$'\r'/}
 mapfile -t terms <<<"$terms_raw"
+# A blank line is no term; a line whose search part (before "==>") is empty is a broken one.
+n_terms=0
+for term in "${terms[@]}"; do
+  [ -n "$term" ] || continue
+  [ -n "${term%%==>*}" ] || fail "the term list has a line with an empty search part; not clean"
+  n_terms=$((n_terms + 1))
+done
+[ "$n_terms" -gt 0 ] || fail "the term resolver printed no term; not clean"
+# An optional positive control (mise.local.toml): fewer terms than expected is a list cut short.
+if [ -n "${REDACTION_TERMS_MIN:-}" ]; then
+  [[ "$REDACTION_TERMS_MIN" =~ ^[0-9]+$ ]] || fail "REDACTION_TERMS_MIN is not a number; not clean"
+  [ "$n_terms" -ge "$REDACTION_TERMS_MIN" ] || fail "the term resolver printed $n_terms terms, fewer than REDACTION_TERMS_MIN; not clean"
+fi
 
 # A clone with a term list whose git does not run the hooks: the check then runs only when
 # somebody remembers it.
-if [ "$(git config --get core.hooksPath 2>/dev/null || true)" != scripts/hooks ]; then
+hooks_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo .git)/hooks"
+if [ "$(git config --get core.hooksPath 2>/dev/null || true)" != "$hooks_dir" ] || [ ! -x "$hooks_dir/redact-hook" ]; then
   echo "redaction-check: note: git does not run the hooks of scripts/hooks in this clone; \`mise run hooks\` makes every commit and push run this check" >&2
 fi
 
@@ -94,10 +119,7 @@ fi
 # (A pipe into `grep -q` could end the writer with SIGPIPE under pipefail, and a hit would
 # read as no hit; a here-string larger than the pipe buffer goes through a temporary file
 # whose failed write reads as status 1.)
-work=$(mktemp -d) || {
-  echo "redaction-check: cannot make a temporary file; not clean" >&2
-  exit 2
-}
+work=$(mktemp -d) || fail "cannot make a temporary file; not clean"
 trap 'rm -rf "$work"' EXIT
 
 # Short terms (< 8 chars) are ordinary-English-word collision risks; require
@@ -114,6 +136,7 @@ ids=()
 labels=()
 n_files=0
 n_messages=0
+identity_failed=0
 : >"$work/names"
 
 add_item() { # <kind> <id> <label>
@@ -146,6 +169,7 @@ collect_staged() {
 collect_commits() {
   local sha type rest
   git rev-list "$@" >"$work/list" || fail "cannot list the commits; not clean"
+  identity_of_commits "$@"
   while IFS= read -r sha; do
     add_item message "$sha" "the message of commit ${sha:0:10}"
     n_messages=$((n_messages + 1))
@@ -163,17 +187,66 @@ collect_commits() {
     esac
     [ -z "$rest" ] || printf '%s\n' "$rest" >>"$work/names"
   done <"$work/list"
+  # rev-list names each object once, under the first path it meets, and never an object the
+  # excluded side already has: a rename, a new empty file, a moved directory, or a second file
+  # with the same bytes brings a name and no new object. So every path each commit adds or
+  # changes is read from its diff too (-t: directories as well; -m: a merge against each
+  # parent; --no-renames: a rename is an added path).
+  git log --format= --name-only -z --no-renames --diff-filter=d -t -m "$@" >"$work/paths" ||
+    fail "cannot list the file names of the commits; not clean"
+  tr '\0' '\n' <"$work/paths" >>"$work/names" || fail "cannot read the file names of the commits; not clean"
+}
+
+# The identity guard (a term list is configured when this runs). A commit's author and
+# committer addresses must end in @users.noreply.github.com; GitHub's own merge commits have
+# noreply@github.com as committer. A finding names the commit and never prints the address.
+noreply_suffix=@users.noreply.github.com
+identity_refused() { # <what the commit is called>
+  echo "redaction-check: identity: the author or committer address of $1 does not end in $noreply_suffix; set a no-reply address as this clone's user.email (git config --local user.email <id>+<login>$noreply_suffix)" >&2
+  identity_failed=1
+}
+
+# identity_of_commits <git rev-list arguments...>: every commit of the arguments.
+identity_of_commits() {
+  local sha author committer ok
+  git log --format='%H|%ae|%ce' "$@" >"$work/identities" || fail "cannot read the identities of the commits; not clean"
+  while IFS='|' read -r sha author committer; do
+    author=${author%$'\r'}
+    committer=${committer%$'\r'}
+    ok=1
+    case "$author" in *"$noreply_suffix") ;; *) ok=0 ;; esac
+    case "$committer" in *"$noreply_suffix" | noreply@github.com) ;; *) ok=0 ;; esac
+    [ "$ok" = 1 ] || identity_refused "commit ${sha:0:10}"
+  done <"$work/identities"
+}
+
+# identity_of_next_commit: the commit being made takes its identity from the environment and the
+# configuration, as git var reads them. When git cannot name one, the commit itself fails.
+identity_of_next_commit() {
+  local author committer
+  author=$(git var GIT_AUTHOR_IDENT 2>/dev/null) || return 0
+  committer=$(git var GIT_COMMITTER_IDENT 2>/dev/null) || return 0
+  author=${author#*<}
+  author=${author%%>*}
+  committer=${committer#*<}
+  committer=${committer%%>*}
+  case "$author" in *"$noreply_suffix") ;; *) author="" ;; esac
+  case "$committer" in *"$noreply_suffix") ;; *) committer="" ;; esac
+  [ -n "$author" ] && [ -n "$committer" ] || identity_refused "the commit being made"
 }
 
 # The lines git gives a pre-push hook: <local ref> <local id> <remote ref> <remote id>.
 # What a ref publishes is every commit it reaches that no branch of that remote, as this
 # clone last saw it, and not the remote's present commit, reaches already.
 collect_pushed() {
-  local local_ref local_sha remote_sha type args zero='^0+$'
-  while read -r local_ref local_sha _ remote_sha <&3 || [ -n "${local_ref:-}" ]; do
+  local local_ref local_sha remote_ref remote_sha type args zero='^0+$'
+  : >"$work/refs"
+  while read -r local_ref local_sha remote_ref remote_sha <&3 || [ -n "${local_ref:-}" ]; do
     remote_sha=${remote_sha%$'\r'}
     # A blank line, or a ref the push deletes: nothing is published.
     if [ -z "$local_sha" ] || [[ "$local_sha" =~ $zero ]]; then continue; fi
+    # The name the remote will show (a branch or tag name is published too), and the local one.
+    printf '%s\n%s\n' "$remote_ref" "$local_ref" >>"$work/refs"
     type=$(git cat-file -t "$local_sha" 2>/dev/null) || fail "cannot read what $local_ref points at; not clean"
     if [ "$type" = tag ]; then add_item tag "$local_sha" "the message of the tag $local_ref"; fi
     args=("$local_sha" --not "--remotes=$remote")
@@ -212,9 +285,11 @@ elif [ -n "$remote" ]; then
 else
   what="the staged files"
   collect_staged
+  identity_of_next_commit
   summary="staged files: $n_files"
 fi
 if [ -s "$work/names" ]; then add_item text "$work/names" "a file or directory name"; fi
+if [ -s "$work/refs" ]; then add_item text "$work/refs" "a branch or tag name the push publishes"; fi
 
 # --- the scan --------------------------------------------------------------------------
 # First everything in one file, a line end after each part, so a clean run costs one grep
@@ -238,10 +313,7 @@ has_term() {
   fi
   case "$rc" in
   0 | 1) return "$rc" ;;
-  *)
-    echo "redaction-check: grep failed (status $rc) on $3; not clean" >&2
-    exit 2
-    ;;
+  *) fail "grep failed (status $rc) on $3; not clean" ;;
   esac
 }
 
@@ -276,6 +348,10 @@ for i in "${!terms[@]}"; do
 done
 
 if [ "${#hits[@]}" -eq 0 ]; then
+  if [ "$identity_failed" -ne 0 ]; then
+    echo "redaction-check: not clean: the identity of a commit is refused (above)" >&2
+    exit 1
+  fi
   echo "redaction-check: clean ($summary)"
   exit 0
 fi

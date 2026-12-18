@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# A fake `bd` for the script tests (scripts/tests/run.sh): it never reaches the issue
+# database. It knows one command, `bd sql --csv <one SELECT>`, and records each call in
+# $FAKE_BD_DIR/calls (one line, the arguments). It answers from the file of the query's kind
+# under $FAKE_BD_DIR/answers/ (header line and rows, as bd prints CSV): phases, findings,
+# reds, or owner, told apart by what the query names. Other things the test controls:
+#   $FAKE_BD_DIR/unreachable   exists: prints a connection error and exits 1, as bd does
+#   $FAKE_BD_DIR/crlf          exists: the answers end their lines with CR LF, as bd does on Windows
+# Any other call (a write, another command, a query that is not a SELECT) is recorded in
+# $FAKE_BD_DIR/unexpected and fails with status 99, and the test fails whatever the script
+# did with that status.
+set -u
+dir="${FAKE_BD_DIR:?the fake bd runs only under scripts/tests/run.sh}"
+printf '%s\n' "$*" >>"$dir/calls"
+if [ "${1:-}" != sql ] || [ "${2:-}" != --csv ] || [ $# -ne 3 ] || [[ "$3" != SELECT\ * ]]; then
+  printf '%s\n' "$*" >>"$dir/unexpected"
+  echo "fake bd: unexpected call: $*" >&2
+  exit 99
+fi
+if [ -f "$dir/unreachable" ]; then
+  echo "Error: failed to connect to the database server: dial tcp: connection refused" >&2
+  exit 1
+fi
+query=$3
+case "$query" in
+*owner-action*) kind=owner ;;
+*gate-red*) kind=reds ;;
+*"= 'finding'"*) kind=findings ;;
+*"LIKE 'phase:%'"*) kind=phases ;;
+*)
+  printf '%s\n' "$*" >>"$dir/unexpected"
+  echo "fake bd: a query the fake does not know" >&2
+  exit 99
+  ;;
+esac
+file="$dir/answers/$kind"
+[ -f "$file" ] || {
+  printf '%s\n' "no answer for $kind" >>"$dir/unexpected"
+  echo "fake bd: no answer prepared for $kind" >&2
+  exit 99
+}
+if [ -f "$dir/crlf" ]; then sed 's/$/\r/' "$file"; else cat "$file"; fi

@@ -1,11 +1,16 @@
 #!/usr/bin/env -S usage bash
 #USAGE arg "[step]" help="A single gate step (fmt, lint, banned, test, cover, build, e2e, arch), or 'all' (default: all)"
+#USAGE flag "--no-e2e" help="Leave the e2e step (the emulator) out of a whole run. Such a run is NOT a full gate: its last line says so and its exit status is 3, never 0. Refused with a single step and where CI is set"
 
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 step="${usage_step:-all}"
+no_e2e="${usage_no_e2e:-false}"
+
+# shellcheck source=lib/gate.sh
+source scripts/lib/gate.sh
 
 # The gate (spec section 10). Every step is also runnable alone:
 # `mise run check -- <step>`. Gradle runs only through the committed wrapper.
@@ -194,14 +199,36 @@ run_script_tests() {
   fi
 }
 
-# --rerun: the build cache would otherwise restore the result files of an
-# earlier run with the same inputs, and the step would pass without running a
-# test (Phase 6 QA saw `FROM-CACHE`); the cache key covers only the inputs
-# Gradle knows of (the Lint gotcha in CLAUDE.md is one it did not).
+# The unit tests (:app:testDebugUnitTest) run with --rerun: the build cache would otherwise
+# restore the result files of an earlier run with the same inputs, and the step would pass
+# without running a test (Phase 6 QA saw `FROM-CACHE`); the cache key covers only the
+# inputs Gradle knows of (the Lint gotcha in CLAUDE.md is one it did not). On top of that the
+# old result files are deleted first, the Gradle log must show the task executing, and the
+# result files are read afterwards (scripts/lib/gate.sh): a step that finds none, or no test
+# in them, or a failed one, fails and names it.
+unit_results=app/build/test-results/testDebugUnitTest
+
+unit_sources=app/src/test
+
+# `test` alone runs the script tests and the unit tests without coverage. In a whole gate
+# (gate_full=1) the unit tests are not run here: they run once, with coverage, in the
+# `cover` step that follows, which is the same task with the Kover agent attached, so a
+# second run would only repeat it. A failing unit test still stops the gate there, before
+# `build`, and is named.
 run_test() {
   echo "== test =="
   run_script_tests
-  gradle :app:testDebugUnitTest --rerun
+  if [ "${gate_full:-0}" = 1 ]; then
+    echo "test: the unit tests run once in this gate, in the cover step, with coverage"
+    return 0
+  fi
+  local log=build/gate/unit-tests.log status=0
+  mkdir -p build/gate
+  rm -rf "$unit_results"
+  # Output to a file, not a pipe: a Gradle daemon started here would hold a pipe open.
+  gradle :app:testDebugUnitTest --rerun >"$log" 2>&1 || status=$?
+  cat "$log"
+  gate_unit_verdict "$status" "$log" "$unit_results" "$unit_sources"
 }
 
 # The deprecation messages Kover 0.9.11 prints on Gradle 9.9.3, exactly
@@ -212,10 +239,15 @@ kover_deprecations=(
   "(Run with --stacktrace to get the full stack trace of this deprecation warning.)"
 )
 
+# The unit tests run here once with the Kover agent attached (Kover adds its agent to every
+# Test task, as an input of the task, so this is not the run of `check -- test`), and then
+# the coverage is verified and reported from that run. --rerun and the deleted result files
+# make it a run of the tests, never a restored one; the result files are read after.
 run_cover() {
   echo "== cover =="
   local log=build/gate/cover.log status=0 unexpected
   mkdir -p build/gate
+  rm -rf "$unit_results"
   # Kover is applied only with -Pyawta.coverage=true (app/build.gradle.kts),
   # and only this step relaxes the warning mode, to `all`, so that Kover's
   # two known deprecations print instead of failing; every other deprecation
@@ -223,6 +255,7 @@ run_cover() {
   # Gradle daemon started here would hold a pipe open and hang the gate.
   # --continue: check both floors and write the reports even when one fails.
   ./gradlew --console=plain --warning-mode=all --dependency-verification strict -Pyawta.coverage=true --continue \
+    :app:testDebugUnitTest --rerun \
     :app:koverVerifyDebug :app:koverVerifyDomain \
     :app:koverLogDebug :app:koverLogDomain \
     :app:koverXmlReportDebug :app:koverHtmlReportDebug :app:koverHtmlReportDomain \
@@ -235,6 +268,8 @@ run_cover() {
     echo "$unexpected"
     status=1
   fi
+  # A failed or empty test run is named (and fails) even when Gradle's own status was 0.
+  gate_unit_verdict "$status" "$log" "$unit_results" "$unit_sources" || status=$?
   [ "$status" -eq 0 ] || forget_configuration
   return "$status"
 }
@@ -344,34 +379,10 @@ e2e_every_test_ran() {
 # result files. Prints each failed test, its failure message, and the stack
 # frames in this app's own code (the line that failed).
 e2e_print_failures() {
-  find "$e2e_results" -type f -name 'TEST-*.xml' -exec awk '
-    function attr(name,   v) {
-      v = $0
-      if (!sub(".*[[:space:]]" name "=\"", "", v)) return ""
-      sub(/".*/, "", v)
-      return v
-    }
-    function show(s) {
-      if (sub(/<\/(failure|error)>.*/, "", s)) body = 0
-      if (s == "" || s ~ /^[[:space:]]+\.\.\. [0-9]+ more/) return
-      if (s ~ /^[[:space:]]+at / && s !~ /^[[:space:]]+at com\.infiniteroomlabs\./) return
-      sub(/^[[:space:]]+/, "  ", s)
-      gsub(/&lt;/, "<", s); gsub(/&gt;/, ">", s); gsub(/&quot;/, "\"", s)
-      gsub(/&apos;/, "\047", s); gsub(/&amp;/, "\\&", s)
-      print "    " s
-    }
-    /<testcase[[:space:]]/ { test = attr("classname") "." attr("name") }
-    /<(failure|error)[[:space:]>\/]/ {
-      print "e2e: FAILED " test
-      if ($0 ~ /<(failure|error)[^>]*\/>/) { show(attr("message")); next }
-      body = 1
-      line = $0
-      sub(/.*<(failure|error)[^>]*>/, "", line)
-      show(line)
-      next
-    }
-    body { show($0) }
-  ' {} + 2>/dev/null || true
+  local files=()
+  mapfile -t files < <(find "$e2e_results" -type f -name 'TEST-*.xml' 2>/dev/null)
+  # awk given no file would read standard input.
+  [ "${#files[@]}" -eq 0 ] || gate_print_failures e2e "${files[@]}"
 }
 
 # e2e_test <task>: one instrumented test task on an empty result directory.
@@ -521,21 +532,4 @@ run_step() {
   esac
 }
 
-if [ "$step" = "all" ]; then
-  for s in "${steps[@]}"; do run_step "$s"; done
-else
-  run_step "$step"
-fi
-
-# A green gate describes the working tree, so it must equal HEAD.
-dirty=$(git status --porcelain)
-if [ -n "$dirty" ]; then
-  echo
-  echo "!! gate ran on a DIRTY tree -- this result describes disk, not HEAD:"
-  echo "$dirty"
-  echo
-  echo "check.sh: $step FAILED (dirty tree)"
-  exit 1
-fi
-
-echo "check.sh: $step OK"
+gate_drive "$step" "$no_e2e"

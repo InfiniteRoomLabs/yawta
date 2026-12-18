@@ -8,41 +8,51 @@
 
 # --- the installer --------------------------------------------------------------------------
 
-test_happy_hooks_install_points_git_at_the_hooks_and_check_says_so() {
+test_happy_hooks_install_copies_heads_hooks_and_check_says_so() {
   own_repo
+  local name
   run_script hooks-install --check
   expect_status 1
-  expect_err "hooks: not installed (core.hooksPath is not set)"
-  expect_eq "$(git -C "$repo" config --local --get core.hooksPath)" "" "core.hooksPath after --check"
+  expect_err "hooks: not installed"
+  expect_no_path "$repo/.git/hooks/redact-hook"
   run_script hooks-install
   expect_status 0
-  expect_out "hooks: installed; git runs scripts/hooks at every commit and push in this clone"
+  expect_out "hooks: installed; git runs HEAD's scripts/hooks (copied into the git directory) at every commit and push in this clone"
   expect_out "never commit or push from somebody else's branch you have not read"
   expect_out "no term list is configured here"
-  expect_out "this clone has no user.email of its own"
-  expect_eq "$(git -C "$repo" config --local --get core.hooksPath)" "scripts/hooks" "core.hooksPath"
+  expect_out "this clone has no user.email of its own that ends in @users.noreply.github.com"
+  expect_eq "$(git -C "$repo" config --local --get core.hooksPath)" "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)/hooks" "core.hooksPath"
+  for name in pre-commit pre-merge-commit commit-msg pre-push redact-hook; do
+    expect_eq "$(git -C "$repo" show "HEAD:scripts/hooks/$name" | cmp -s - "$repo/.git/hooks/$name" && echo same)" same "the copy of $name"
+  done
   run_script hooks-install --check
   expect_status 0
-  expect_out "hooks: installed (core.hooksPath is scripts/hooks)"
+  expect_out "hooks: installed (HEAD's scripts/hooks, copied into the git directory)"
+  # A copy that is not HEAD's any more (scripts/hooks changed, or somebody edited it).
+  printf '#!/bin/sh\nexit 0\n' >"$repo/.git/hooks/pre-push"
+  run_script hooks-install --check
+  expect_status 1
+  expect_err "missing or not HEAD's: pre-push"
 }
 
 test_edge_hooks_install_says_what_it_replaces_and_that_a_term_list_is_there() {
   redact_setup "$crlf_terms"
-  git -C "$repo" config core.hooksPath made-up/dir
-  git -C "$repo" config user.email made-up@example.invalid
+  git -C "$repo" config core.hooksPath scripts/hooks
+  git -C "$repo" config user.email made-up@users.noreply.github.com
   mkdir -p "$repo/.git/hooks"
   printf '#!/bin/sh\n' >"$repo/.git/hooks/pre-commit"
   printf '#!/bin/sh\n' >"$repo/.git/hooks/pre-push.sample"
   REDACTION_TERMS_RESOLVER="$t/tools/resolver.sh" run_script hooks-install
   expect_status 0
-  expect_out "hooks: core.hooksPath was made-up/dir"
+  expect_out "hooks: core.hooksPath was scripts/hooks; it now names the git directory's hooks, so git runs the copies"
   expect_out "hooks: a term list is configured, so the hooks check against it"
   expect_no_out "user.email"
-  expect_out "hooks: note: pre-commit in the repository's own hooks directory no longer runs"
+  expect_out "hooks: note: the old pre-commit of the git directory is kept as pre-commit.before-hooks-install"
+  expect_file "$repo/.git/hooks/pre-commit.before-hooks-install"
   expect_no_out "pre-push.sample"
   # Where the term list is stays out of the output.
   expect_no_output "resolver.sh"
-  expect_eq "$(git -C "$repo" config --local --get core.hooksPath)" "scripts/hooks" "core.hooksPath"
+  expect_eq "$(git -C "$repo" config --local --get core.hooksPath)" "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)/hooks" "core.hooksPath"
 }
 
 test_sad_hooks_install_stops_when_a_hook_is_missing_or_not_executable() {
@@ -50,14 +60,51 @@ test_sad_hooks_install_stops_when_a_hook_is_missing_or_not_executable() {
   git -C "$repo" update-index --chmod=-x scripts/hooks/commit-msg
   run_script hooks-install
   expect_status 1
-  expect_err "scripts/hooks/commit-msg is not marked executable in git"
-  expect_eq "$(git -C "$repo" config --local --get core.hooksPath)" "" "core.hooksPath after a refusal"
-  git -C "$repo" update-index --chmod=+x scripts/hooks/commit-msg
-  rm "$repo/scripts/hooks/pre-push"
+  expect_err "scripts/hooks has changes that are not committed"
+  git -C "$repo" -c core.hooksPath="$run_dir/no-hooks" commit -q -m "a made-up mode change"
+  # The file's own bit follows the committed mode, or git on Linux (core.filemode) sees a change.
+  chmod -x "$repo/scripts/hooks/commit-msg"
   run_script hooks-install
   expect_status 1
-  expect_err "scripts/hooks/pre-push is missing"
-  expect_eq "$(git -C "$repo" config --local --get core.hooksPath)" "" "core.hooksPath after a refusal"
+  expect_err "scripts/hooks/commit-msg is not marked executable in git"
+  expect_no_path "$repo/.git/hooks/redact-hook"
+  git -C "$repo" update-index --chmod=+x scripts/hooks/commit-msg
+  chmod +x "$repo/scripts/hooks/commit-msg"
+  git -C "$repo" rm -q scripts/hooks/pre-push
+  git -C "$repo" -c core.hooksPath="$run_dir/no-hooks" commit -q -m "a made-up removal"
+  run_script hooks-install
+  expect_status 1
+  expect_err "scripts/hooks/pre-push is missing in HEAD"
+  expect_no_path "$repo/.git/hooks/redact-hook"
+}
+
+test_raging_hooks_of_a_checked_out_branch_do_not_run() {
+  # A branch that adds hooks of other names to scripts/hooks: with the copies installed, git
+  # never looks there, so switching to it, fetching, and committing on it run none of them.
+  hooks_setup
+  run_script hooks-install
+  expect_status 0
+  redact_remote
+  git -C "$repo" switch -q -c made-up-outside-branch
+  local name
+  for name in post-checkout reference-transaction post-commit; do
+    # shellcheck disable=SC2016 # the hook's line is expanded by the hook's shell
+    printf '#!/bin/sh\n: >"$(git rev-parse --git-dir)/%s-ran"\n' "$name" >"$repo/scripts/hooks/$name"
+    git -C "$repo" add "scripts/hooks/$name"
+    git -C "$repo" update-index --chmod=+x "scripts/hooks/$name"
+  done
+  git -C "$repo" -c core.hooksPath="$run_dir/no-hooks" commit -q -m "made-up hooks of other names"
+  git -C "$repo" switch -q main
+  hooks_git switch -q made-up-outside-branch
+  expect_status 0
+  hooks_git fetch -q origin
+  redact_stage "nothing to see here"
+  hooks_git commit -q -m "a made-up commit on the branch"
+  expect_status 0
+  expect_in "$out$err" "redaction-check: clean (staged files: 1)" "the installed pre-commit hook still runs"
+  for name in post-checkout reference-transaction post-commit; do
+    expect_no_path "$repo/.git/$name-ran"
+  done
 }
 
 test_edge_hooks_are_executable_in_this_repository() {
