@@ -33,7 +33,10 @@ Run with `/goal complete everything in @GOAL.md`. Each run ships exactly one pha
 
 ## Blocked on user
 
-Nothing is parked.
+Parked on 2026-12-18. Phase 10 stands at its QA stage: the implementer's work and the three read-only lane reports are committed on `phase-10/hardening` (pull request #18), and QA needs the emulator of the second machine, which the owner took back for their own use and asked the lead to leave alone.
+
+- **The one action:** the owner says the second machine is free again. The lead then restarts the QA lane from the top (nothing of its first run is kept), and Phase 10 goes on: QA, one fix commit, the lead's gate, the merge, v0.8.0.
+- Done meanwhile, on the development machine only: the Phase 11 audit of the history and of what is public on GitHub. Its findings are in the private issue tracker under `yawta-da9df6fe` (three wait on the owner: `bd list --label-any owner-action,owner-decision --status open`). Phase 11 is closed after Phase 10 merges, with the audit repeated over Phase 10's commits.
 
 ### Self-advance (do this as the last Ship step, every run)
 
