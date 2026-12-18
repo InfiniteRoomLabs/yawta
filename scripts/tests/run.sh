@@ -5,7 +5,7 @@
 #
 # What it tests: scripts/release-guard.sh, release-build.sh, release-verify.sh,
 # release-environment.sh, rulesets.sh, changelog-section.sh, redaction-check.sh (with a made-up
-# term resolver), hooks-install.sh, check-remote.sh (against a fake ssh and a directory that
+# term resolver), hooks-install.sh, mt-reboot.sh and mt-update.sh (against a fake adb), check-remote.sh (against a fake ssh and a directory that
 # stands for the second machine), kpi.sh (against a fake bd), scripts/lib/release.sh, and the
 # gate's driver and result reader (scripts/lib/gate.sh, with stub steps),
 # each started as a mise task starts it (`usage bash scripts/<name>.sh`), the git hooks under
@@ -186,7 +186,7 @@ state_before=$(real_state) || {
 # Every release script has a case file of its name and is copied into the throwaway
 # repository, and no case file is missing: a new script without tests, or a deleted case
 # file, stops the run instead of passing with fewer tests.
-template_scripts="release-guard release-build release-verify release-environment rulesets changelog-section redaction-check hooks-install check-remote kpi"
+template_scripts="release-guard release-build release-verify release-environment rulesets changelog-section redaction-check hooks-install check-remote kpi mt-reboot"
 # The git hooks (scripts/hooks) go into the throwaway repository too, as executable files.
 template_hooks="redact-hook pre-commit pre-merge-commit commit-msg pre-push"
 for name in $template_scripts build-tools release-version gate; do
@@ -268,13 +268,18 @@ build_template() {
     IFS= read -r -d '' content <"$repo_root/scripts/$name.sh" || true
     st_file 100644 "scripts/$name.sh" "$content"
   done
-  for name in release gate remote-gate; do
+  for name in release gate remote-gate device; do
     IFS= read -r -d '' content <"$repo_root/scripts/lib/$name.sh" || true
     st_file 100644 "scripts/lib/$name.sh" "$content"
   done
   for name in $template_hooks; do
     IFS= read -r -d '' content <"$repo_root/scripts/hooks/$name" || true
     st_file 100755 "scripts/hooks/$name" "$content"
+  done
+  # The synthetic plans the emulator scripts write into the app (mt-reboot.sh, mt-update.sh).
+  for name in reminders.plan.json values.plan.json; do
+    IFS= read -r -d '' content <"$repo_root/app/src/androidTest/assets/e2e/$name" || true
+    st_file 100644 "app/src/androidTest/assets/e2e/$name" "$content"
   done
   IFS= read -r -d '' content <"$run_dir/bin/gradlew" || true
   st_file 100755 gradlew "$content"
@@ -382,7 +387,7 @@ reset_template() {
 # removal is spread over the jobs and does not wait for the end).
 run_test() {
   local fn=$1 t="$run_dir/t$2" fake code text
-  mkdir -p "$t/gh" "$t/java" "$t/aapt" "$t/gradle" "$t/ssh" "$t/bd" "$t/tmp"
+  mkdir -p "$t/gh" "$t/java" "$t/aapt" "$t/gradle" "$t/ssh" "$t/bd" "$t/adb" "$t/tmp"
   : >"$t/gh/rules"
   : >"$t/java/output"
   printf 0 >"$t/java/status"
@@ -393,14 +398,14 @@ run_test() {
   (
     set +e
     repo=$template
-    export FAKE_GH_DIR="$t/gh" FAKE_JAVA_DIR="$t/java" FAKE_AAPT_DIR="$t/aapt" FAKE_GRADLE_DIR="$t/gradle" FAKE_SSH_DIR="$t/ssh" FAKE_BD_DIR="$t/bd"
+    export FAKE_GH_DIR="$t/gh" FAKE_JAVA_DIR="$t/java" FAKE_AAPT_DIR="$t/aapt" FAKE_GRADLE_DIR="$t/gradle" FAKE_SSH_DIR="$t/ssh" FAKE_BD_DIR="$t/bd" FAKE_ADB_DIR="$t/adb"
     export TMPDIR="$t/tmp"
     secret_values=()
     "$fn"
   ) >"$t/test-output" 2>&1
   code=$?
   printf '%s %s\n' "$(((${EPOCHREALTIME/./} - began) / 1000))" "$fn" >"$run_dir/duration.$2"
-  for fake in gh java aapt ssh bd; do
+  for fake in gh java aapt ssh bd adb; do
     if [ -e "$t/$fake/unexpected" ]; then
       echo "    the fake $fake got a call the test did not expect: $(tr '\n' '|' <"$t/$fake/unexpected")" >>"$t/failures"
     fi

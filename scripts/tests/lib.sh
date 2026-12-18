@@ -353,3 +353,37 @@ bd_empty() {
   bd_answer reds 'id,phase,cause'
   bd_answer owner 'id,kind,age_days'
 }
+
+# --- the emulator scripts (mt-reboot.sh, mt-update.sh) ------------------------------------------
+# The scripts find adb at $ANDROID_HOME/platform-tools/adb, the repository's own; a test makes that
+# a copy of the fake (scripts/tests/fakes/adb, whose header says what it answers from).
+
+# adb_setup <serial:state:qemu>...: the fake as the SDK's adb, and the devices it lists (the state
+# adb prints, and what `getprop ro.kernel.qemu` answers: 1 for an emulator). A dummy APK is
+# $t/app.apk. Exports ANDROID_HOME.
+adb_setup() {
+  local spec serial rest state
+  mkdir -p "$t/sdk/platform-tools"
+  cp "$repo_root/scripts/tests/fakes/adb" "$t/sdk/platform-tools/adb"
+  chmod +x "$t/sdk/platform-tools/adb"
+  export ANDROID_HOME="$t/sdk"
+  printf 'List of devices attached\n' >"$t/adb/devices"
+  for spec in "$@"; do
+    serial=${spec%%:*}
+    rest=${spec#*:}
+    state=${rest%%:*}
+    printf '%s\t%s\r\n' "$serial" "$state" >>"$t/adb/devices"
+    printf '%s\r\n' "${rest#*:}" >"$t/adb/qemu.$serial"
+  done
+  printf 'not an apk\n' >"$t/app.apk"
+}
+
+# adb_flag <name> [text]: a file the fake reads (see its header).
+adb_flag() { printf '%s' "${2:-}" >"$t/adb/$1"; }
+
+# The fake's device clock starts here; mt-reboot.sh's reminder is due on the whole minute that is
+# `--minutes` (default 6) minutes after the one after this (the first look at the clock).
+adb_clock_start=1797589000
+due_of() { # <minutes>: the time the script computes from the first look at the clock
+  echo $((((adb_clock_start / 60) + 1 + $1) * 60))
+}
