@@ -6,9 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+
 ## [0.7.2] - 2026-12-18
 Nothing in the app changes in this release. It adds tests of what only a device shows, run on an emulator: the system's file picker, the Files app's share, a restart, and an update of the app. It also carries the tools added since 0.7.1 for whoever builds yawta, such as running the whole check on a second machine.
-Nothing in the app changes in this release. It tests more of what only a device can show: the system's own file picker and Files app, and a restart of the phone's software, now run on the emulator, and a second machine can run the whole check. Most of the other entries are tools for whoever builds yawta.
 
 ### Added
 
