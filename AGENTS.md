@@ -26,3 +26,14 @@ Native Android companion for a weekly workout plan: today's session, set trackin
 `mise run check` runs eight steps in this order: `fmt`, `lint`, `banned`, `test`, `cover`, `build`, `e2e`, `arch`; `mise run check -- <step>` runs one. `e2e` boots a Gradle managed device, which needs hardware virtualization (KVM on Linux, the Windows Hypervisor Platform on Windows); it uses a device that the repository's `adb` lists instead only when that device is an emulator without the app installed or `E2E_DEVICE_SERIAL` names its serial, because the run removes the app and its data afterwards. With no usable device and no virtualization it fails, it never skips, and it fails when no test ran. See `CLAUDE.md` (Commands, Gotchas) for the rest.
 
 Keep this AGENTS.md and `CLAUDE.md` in sync.
+
+<!-- irl-beads:begin (managed; edit outside this block) -->
+## Task tracking: beads (`bd`)
+
+Work items live in beads, in database `yawta` on the IRL homelab Dolt service (tailnet only). Issue ids look like `yawta-a1b2`.
+
+- Find work `bd ready`; read `bd show <id>`; start `bd update <id> --claim`; finish `bd close <id> --reason "..."`; new `bd create --title "..." --description "..." --type task|bug|feature -p 0-4`. Full reference: `bd prime --export`.
+- **The issue database is private and this repository may be public.** Never add a Dolt remote or `sync.remote`, never run `bd dolt push`, never enable or commit a JSONL export.
+- `bd` says access denied or cannot connect: the machine needs the tailnet and the password. Run `/initialize-project-in-irl-beads` (it repairs both) or see the `irl-beads` skill.
+- Never `bd edit` (it opens an editor and hangs an agent); use `bd update <id> --title/--description/--notes`.
+<!-- irl-beads:end -->

@@ -64,3 +64,19 @@ Thumbs.db
 !.vscode/extensions.json
 .idea/
 *.swp
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
+
+# beads: local runtime files and exports stay out of git
+.beads/dolt-config.log
+.beads/dolt-server.port
+.beads/issues.jsonl
+
+# beads: these two name the private server, so each clone creates its own (run the irl-beads setup)
+.beads/config.yaml
+.beads/metadata.json

@@ -1,10 +1,16 @@
 {
   "extraKnownMarketplaces": {
     "claude-plugins-official": {
-      "source": { "source": "github", "repo": "anthropics/claude-plugins-official" }
+      "source": {
+        "source": "github",
+        "repo": "anthropics/claude-plugins-official"
+      }
     },
     "infinite-room-labs": {
-      "source": { "source": "github", "repo": "InfiniteRoomLabs/agent-ops" }
+      "source": {
+        "source": "github",
+        "repo": "InfiniteRoomLabs/agent-ops"
+      }
     }
   },
   "enabledPlugins": {
@@ -12,5 +18,20 @@
     "superpowers@claude-plugins-official": true,
     "claude-md-management@claude-plugins-official": true
   },
-  "enabledMcpjsonServers": ["likec4"]
+  "enabledMcpjsonServers": [
+    "likec4"
+  ],
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bd prime --hook-json"
+          }
+        ]
+      }
+    ]
+  }
 }
