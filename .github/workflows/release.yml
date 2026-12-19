@@ -7,6 +7,15 @@ name: Release
 # Nothing from the tag name, the changelog, or the release notes is written
 # into a shell line: those values reach the scripts through `env:` only.
 # Every action is pinned to a full commit SHA with its version in a comment.
+#
+# Each job installs only the tools it runs. mise.toml [tools] is the gate's
+# list (usage, node, pnpm, java, shellcheck), and `mise run` would install
+# every missing one of them by itself, so a job that names its tools with
+# `install_args` also sets MISE_TASK_RUN_AUTO_INSTALL to "false": the guard
+# job needs `usage` (the scripts' shebang) and the build job `usage` and
+# `java` (Gradle, apksigner); neither runs node, pnpm, or shellcheck, and the
+# build job, which holds the signing secrets, does not download them. What the
+# gate pins is not touched: the gate job below is ci.yml, which installs it all.
 
 on:
   push:
@@ -40,6 +49,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
     outputs:
       version_name: ${{ steps.guard.outputs.version_name }}
       commit: ${{ steps.guard.outputs.commit }}
@@ -53,6 +64,7 @@ jobs:
         with:
           version: 2026.12.6
           install: true
+          install_args: usage
           cache: false
       - name: Check the tag
         id: guard
@@ -99,6 +111,8 @@ jobs:
     permissions:
       contents: read
     cache-mode: none
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
     steps:
       # Exactly the commit the guard checked.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,6 +123,7 @@ jobs:
         with:
           version: 2026.12.6
           install: true
+          install_args: usage java
           cache: false
       # The owner accepted the Android SDK license terms (spec K-19).
       - name: Install the Android SDK from the pins

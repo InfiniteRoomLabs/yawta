@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -27,6 +30,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.plan.isolate
@@ -91,7 +95,16 @@ fun YawtaApp(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = { BottomBars(timers, destination) { destination = it } },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+        // imePadding on the content only: the keyboard covers the navigation and timer bars, and the
+        // content ends above it, so a number input with its refusal under it can be scrolled into the
+        // part that shows (edge to edge, the window does not resize by itself).
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding(),
+        ) {
             if (state !is PlanUiState.Ready) {
                 Loading()
             } else {
@@ -139,12 +152,37 @@ private fun BottomBars(
                     selected = item == destination,
                     onClick = { onSelect(item) },
                     icon = { Icon(painterResource(item.icon), contentDescription = null) },
-                    label = { Text(stringResource(item.label)) },
+                    label = { NavigationLabel(stringResource(item.label)) },
                 )
             }
         }
     }
 }
+
+/**
+ * A navigation label: its own small style, not the week strip's (the bar took its labels from the
+ * theme's `labelMedium`, the week strip's day name, so at font scale 2.0 on a 320 dp screen "Notes"
+ * and "Settings" broke inside the word), on one line, and as large as the item has room for: the
+ * system's font size scales it, and it steps down only as far as it must to fit.
+ */
+@Composable
+private fun NavigationLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        maxLines = 1,
+        autoSize =
+            TextAutoSize.StepBased(
+                minFontSize = NAV_LABEL_MIN,
+                maxFontSize = NAV_LABEL_MAX,
+                stepSize = NAV_LABEL_STEP,
+            ),
+    )
+}
+
+private val NAV_LABEL_MAX = 12.sp
+private val NAV_LABEL_MIN = 6.sp
+private val NAV_LABEL_STEP = 0.5.sp
 
 /**
  * The reminders' part of the shell (spec F-15, K-22): the one-time question, once no import dialog

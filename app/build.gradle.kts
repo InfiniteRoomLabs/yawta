@@ -471,6 +471,7 @@ abstract class CheckManifestPermissions : DefaultTask() {
             requested.mapNotNull { requestProblem(it, ownPermission) } +
                 missing.map { "does not request $it, which spec section 7 lists for the timer or the reminders" } +
                 declared.mapNotNull { declarationProblem(it, ownPermission) } +
+                backupProblems(ManifestXml.elements(document, "application")) +
                 exported
                     .map { "${it.tagName} ${ManifestXml.android(it, "name")}" }
                     .filter { it.substringAfter(' ') !in EXPORTED_COMPONENTS }
@@ -517,6 +518,24 @@ abstract class CheckManifestPermissions : DefaultTask() {
         }
     }
 
+    /**
+     * Spec section 7, "Backup": backup is on, the application names both rule files (API 31 and later, and
+     * below), and sets none of the attributes that change how a backup is made or restored.
+     */
+    private fun backupProblems(applications: List<org.w3c.dom.Element>): List<String> {
+        val application = applications.singleOrNull() ?: return listOf("has no single <application> element")
+        val named =
+            BACKUP_ATTRIBUTES.mapNotNull { (attribute, expected) ->
+                val actual = ManifestXml.android(application, attribute)
+                if (actual == expected) null else "android:$attribute is '$actual', spec section 7 requires '$expected'"
+            }
+        val extra =
+            BACKUP_ABSENT
+                .filter { ManifestXml.android(application, it).isNotEmpty() }
+                .map { "android:$it is set; spec section 7 allows none of $BACKUP_ABSENT" }
+        return named + extra
+    }
+
     private fun declarationProblem(
         element: org.w3c.dom.Element,
         ownPermission: String,
@@ -545,6 +564,20 @@ abstract class CheckManifestPermissions : DefaultTask() {
                 "android.permission.VIBRATE",
                 "android.permission.RECEIVE_BOOT_COMPLETED",
             )
+
+        /** The backup rule files (spec section 7, Phase 10): what is kept is in res/xml, tested by BackupRulesTest. */
+        val BACKUP_ATTRIBUTES =
+            mapOf(
+                "dataExtractionRules" to "@xml/data_extraction_rules",
+                "fullBackupContent" to "@xml/backup_rules",
+                "allowBackup" to "true",
+            )
+
+        /**
+         * Attributes that change what a backup is or how it is restored, which a library's manifest could merge into
+         * `<application>` when the app sets none (Phase 10 security finding 5): the app names none of them.
+         */
+        val BACKUP_ABSENT = listOf("backupAgent", "fullBackupOnly", "restoreAnyVersion", "backupInForeground")
 
         /** Spec section 7: nothing is exported but the launcher activity. */
         val EXPORTED_COMPONENTS = setOf("com.infiniteroomlabs.yawta.ui.MainActivity")

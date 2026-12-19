@@ -244,7 +244,17 @@ class MainActivityShareTest {
         val after = flow.state.value
         other.close()
 
-        assertEquals(ImportUiState.Confirm("Second Plan", trainingDays = 5, items = 9, fromShare = true), after)
+        // Both files have the id of the plan the first one made active (planBytes), so the question says so.
+        assertEquals(
+            ImportUiState.Confirm(
+                "Second Plan",
+                trainingDays = 5,
+                items = 9,
+                fromShare = true,
+                sameIdAs = "First Plan",
+            ),
+            after,
+        )
     }
 
     @Test

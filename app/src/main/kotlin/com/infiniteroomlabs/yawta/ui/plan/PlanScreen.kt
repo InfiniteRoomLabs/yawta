@@ -17,6 +17,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -88,20 +92,36 @@ fun PlanScreen(
     actions: PlanActions,
     modifier: Modifier = Modifier,
 ) {
-    val day = state.selectedDay
-    LazyColumn(
-        modifier = modifier.fillMaxSize().testTag(PLAN_LIST_TAG),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
-    ) {
-        item(key = "header") { PlanHeader(state.plan) }
-        section("today") { TodayCard(state) }
-        section("week") { WeekStrip(state, actions.onSelectDay) }
-        if (state.isSample) section("sample-banner") { SampleBanner() }
-        section("title") { DayTitle(state, state.selectedProgress) }
-        if (day.blocks.isEmpty()) {
-            section("no-blocks") { DayTypeCard(day.dayType) }
-        } else {
-            day.blocks.forEach { block -> blockRows(state, block, actions) }
+    // The number input being edited, kept across a rotation (FocusMemory).
+    val focusMemory = rememberSaveable(saver = FocusMemory.Saver) { FocusMemory() }
+    // A restored memory hands the focus over only to an input composed in the first frames; one that
+    // comes later (another day, a row scrolled away) would open the keyboard long after the rotation.
+    LaunchedEffect(focusMemory) {
+        withFrameNanos {}
+        withFrameNanos {}
+        focusMemory.dropRestore()
+    }
+    // Showing another day ends the edit of an input of the day shown before.
+    LaunchedEffect(state.selected) {
+        if (focusMemory.wanted?.startsWith("${state.selected}/") == false) focusMemory.released()
+    }
+    TrackKeyboard(focusMemory)
+    CompositionLocalProvider(LocalFocusMemory provides focusMemory) {
+        val day = state.selectedDay
+        LazyColumn(
+            modifier = modifier.fillMaxSize().testTag(PLAN_LIST_TAG),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
+        ) {
+            item(key = "header") { PlanHeader(state.plan) }
+            section("today") { TodayCard(state) }
+            section("week") { WeekStrip(state, actions.onSelectDay) }
+            if (state.isSample) section("sample-banner") { SampleBanner() }
+            section("title") { DayTitle(state, state.selectedProgress) }
+            if (day.blocks.isEmpty()) {
+                section("no-blocks") { DayTypeCard(day.dayType) }
+            } else {
+                day.blocks.forEach { block -> blockRows(state, block, actions) }
+            }
         }
     }
 }

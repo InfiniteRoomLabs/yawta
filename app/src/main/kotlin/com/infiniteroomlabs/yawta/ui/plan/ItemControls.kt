@@ -81,7 +81,7 @@ internal fun SetsOptionControl(
                         Modifier
                             .defaultMinSize(minWidth = MIN_TARGET, minHeight = MIN_TARGET)
                             .background(if (selected) colors.ink else Color.Transparent, PillShape)
-                            .border(2.dp, if (selected) colors.ink else colors.line, PillShape)
+                            .border(2.dp, if (selected) colors.ink else colors.muted, PillShape)
                             .selectable(selected = selected, role = Role.RadioButton) { onChoose(choice.value) }
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
@@ -193,7 +193,7 @@ private fun SetCircles(
                     Modifier
                         .defaultMinSize(minWidth = MIN_TARGET, minHeight = MIN_TARGET)
                         .background(if (filled) colors.done else Color.Transparent, CircleShape)
-                        .border(2.dp, if (filled) colors.done else colors.line, CircleShape)
+                        .border(2.dp, if (filled) colors.done else colors.muted, CircleShape)
                         .clickable(role = Role.Button) { onTap(circle) }
                         .clearAndSetSemantics { contentDescription = description },
                 contentAlignment = Alignment.Center,
@@ -264,7 +264,7 @@ private fun CheckToggle(
         OutlinedButton(
             onClick = onToggle,
             modifier = Modifier.heightIn(min = MIN_TARGET),
-            border = BorderStroke(2.dp, colors.line),
+            border = BorderStroke(2.dp, colors.muted),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink),
         ) {
             Text(stringResource(R.string.check_mark_done), fontWeight = FontWeight.Bold)

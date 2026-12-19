@@ -670,6 +670,38 @@ class PlanScreenTest {
         scrollTo("Sunday's plan").assertExists()
     }
 
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun edge_on_a_360_dp_screen_today_s_button_is_whole_in_the_week_strip_on_a_sunday() {
+        // Code-review finding 6: seven buttons of 48 dp and six gaps are 360 dp, wider than the strip
+        // on a 360 dp phone, so the last day starts off the screen unless the strip scrolls to it.
+        show(SUNDAY)
+        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(2)
+        compose.waitForIdle()
+
+        val sunday = compose.onNodeWithContentDescription("Sunday, ${iso("Rest")}, today").fetchSemanticsNode()
+        assertEquals(
+            "the part of today's button on the screen",
+            sunday.size.width.toFloat(),
+            sunday.boundsInRoot.width,
+            TOLERANCE_PX,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp-mdpi")
+    fun edge_an_unselected_day_button_is_outlined_in_the_control_color_not_the_divider_color() {
+        // QA-6: the other controls' outlines are `muted` (3 to 1); `line` is a decoration. At mdpi a dp
+        // is a pixel and the outline is 2 of them, so the pixel at the middle of the left edge is it.
+        show(WEDNESDAY) { content -> YawtaTheme(darkTheme = false, content = content) }
+        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(2)
+        compose.waitForIdle()
+
+        val image = compose.onNodeWithContentDescription("Monday, ${iso("Lift")}").captureToImage()
+
+        assertEquals(LightTokens.muted, image.colorAt(1f, image.height / 2f))
+    }
+
     /** The text layout of a text [node]. */
     private fun layoutOf(node: SemanticsNode): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
@@ -682,6 +714,7 @@ class PlanScreenTest {
         val TUESDAY: LocalDate = LocalDate.of(2026, 12, 15)
         val WEDNESDAY: LocalDate = LocalDate.of(2026, 12, 16)
         val SATURDAY: LocalDate = LocalDate.of(2026, 12, 19)
+        val SUNDAY: LocalDate = LocalDate.of(2026, 12, 20)
         const val MAX_ITEMS_PER_BLOCK = 50
         const val TOLERANCE_PX = 1f
 

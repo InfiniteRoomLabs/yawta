@@ -564,6 +564,8 @@ class ImportFlowTest {
 
         flow.import(source(other))
         reader.finishWhatIsQueued()
+        // The confirmation also asks the store for the active plan's name, on the io dispatcher.
+        pump()
 
         assertTrue("the first stream was closed", never.closed.await(WAIT_SECONDS, TimeUnit.SECONDS))
         assertEquals(ImportUiState.Confirm("Other Plan", trainingDays = 5, items = SAMPLE_ITEMS), flow.shown())

@@ -140,14 +140,11 @@
     <string name="settings_plan_source_imported">Imported plan</string>
     <string name="settings_import_plan">Import plan</string>
     <string name="settings_restore_sample">Restore sample plan</string>
-    <string name="settings_later">About arrives in a later version of the app.</string>
     <!-- Settings, reminders section (spec F-13, F-15). -->
     <string name="settings_reminders_heading">Reminders</string>
     <string name="settings_reminders_switch">Session reminders</string>
     <string name="settings_reminders_switch_detail">A notification before each session of the plan starts.</string>
     <string name="settings_reminders_lead">Before the session starts</string>
-    <string name="settings_reminders_allowed">Notifications are allowed, so reminders can be shown.</string>
-    <string name="settings_reminders_denied">Notifications are not allowed, so no reminder is shown.</string>
     <!-- The one-time question after the first import of a plan with a session (spec section 7, K-22). -->
     <string name="reminder_prompt_title">Turn on session reminders?</string>
     <string name="reminder_prompt_text">This plan has session times. The app can show a notification before each session starts. You can change this and the time before the session in Settings.</string>
@@ -159,12 +156,27 @@
     <string name="settings_timers_heading">Timers</string>
     <string name="settings_timer_sound">Alert sound</string>
     <string name="settings_timer_sound_detail">A timer that ends while the app is in the background makes a sound as well as vibrating.</string>
-    <string name="settings_notifications">Timer alerts in the background</string>
+    <string name="settings_notifications_heading">Notifications</string>
+    <string name="settings_notifications">Timer alerts and session reminders</string>
     <string name="settings_notifications_allowed">Allowed</string>
     <string name="settings_notifications_denied">Not allowed</string>
-    <string name="settings_notifications_without">Without notifications a timer still counts down and ends in the app, and nothing is shown while the app is in the background.</string>
+    <string name="settings_notifications_timers_only">Timer alerts only</string>
+    <string name="settings_notifications_without">Without notifications a timer still counts down and ends in the app, and nothing is shown while the app is in the background. No session reminder is shown either.</string>
+    <string name="settings_notifications_reminders_off">Session reminders are switched off in the system settings for this app, so no reminder is shown. Timer alerts are not affected.</string>
     <string name="settings_notifications_ask">Allow notifications</string>
     <string name="settings_notifications_open">Open notification settings</string>
+
+    <string name="about_heading">About</string>
+    <string name="about_name_version">%1$s %2$s</string>
+    <string name="about_offline">Works offline. The app has no network permission and sends nothing anywhere, and it collects nothing about you. Your plan, your progress, and your settings stay on this phone; they leave it only in Android\'s own backup and a phone-to-phone transfer, if you use them (the timer is never part of either).</string>
+    <string name="about_source">Source code and releases</string>
+    <string name="about_licences_summary">yawta is under the MIT licence. Its fonts, Bricolage Grotesque and Atkinson Hyperlegible, are under the SIL Open Font License 1.1. Its libraries, AndroidX (Jetpack Compose and the libraries under it), Kotlin and kotlinx, JSpecify, and Guava\'s ListenableFuture, are under the Apache License 2.0.</string>
+    <string name="about_licences_show">Show licence texts</string>
+    <string name="about_licences_hide">Hide licence texts</string>
+    <string name="about_licence_app">yawta: MIT licence</string>
+    <string name="about_licence_bricolage">Bricolage Grotesque: SIL Open Font License 1.1</string>
+    <string name="about_licence_atkinson">Atkinson Hyperlegible: SIL Open Font License 1.1</string>
+    <string name="about_licence_libraries">Libraries: Apache License 2.0</string>
     <string name="restore_title">Restore the sample plan?</string>
     <string name="restore_text">The bundled sample plan becomes the active plan again and the imported plan is removed from this app. Progress you saved is kept.</string>
     <string name="restore_action">Restore</string>
@@ -188,6 +200,8 @@
     </plurals>
     <string name="import_confirm_from_share">This file was shared to this app by another app.</string>
     <string name="import_confirm_replaces">It replaces the current plan.</string>
+    <!-- %1$s: the name of the current plan, which has this file's id. -->
+    <string name="import_confirm_same_id">It has the same id as the current plan, %1$s, so the progress saved for that plan will be shown for this one.</string>
     <string name="import_confirm_reminders">Session reminders are on and will follow this plan.</string>
     <string name="import_confirm_action">Import</string>
     <!-- %1$s: the plan's name. -->

@@ -12,7 +12,7 @@ Added in 0.7.0 for Phase 9 (spec section 11, manual tests: a reboot inside an in
 
 ### 1. Turn reminders on with a 60 minute lead (live 1)
 Do (manual): In yawta, open Settings, scroll to Reminders, turn "Session reminders" on (allow notifications if the system asks), and choose "60 minutes" under "Before the session starts".
-Expect: the switch shows on, "60 minutes" is selected, and the section says "Notifications are allowed, so reminders can be shown."; otherwise FAIL.
+Expect: the switch shows on, "60 minutes" is selected, and the Notifications section (further down the screen) says "Allowed"; otherwise FAIL.
 Record: `reminders=on`, `lead=60`
 
 ### 2. Restart the phone (live 2)

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -19,18 +21,25 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.hintText
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -81,7 +90,12 @@ internal fun TrackedFields(
         states.forEach { state ->
             // The saved text of an input is scoped by this key: a day, an item, and a field each have their own.
             key(date, item.id, state.field.key) {
-                TrackedInput(item, state, locale, state.field.key in unsaved) { value -> onSet(state.field, value) }
+                TrackedInput(
+                    item,
+                    state,
+                    focusKeyOf(date, item.id, state.field.key),
+                    state.field.key in unsaved,
+                ) { value -> onSet(state.field, value) }
             }
         }
         states.firstOrNull()?.let { LastTime(it, locale) }
@@ -143,6 +157,9 @@ internal class InputText(
     var lastShown: String,
 ) {
     var text: String by mutableStateOf(text)
+
+    /** The key the screen's [FocusMemory] knows the input by; set by the screen at each composition. */
+    var focusKey: String = ""
 
     /**
      * Whether the input has the focus. Losing it is not a signal to change the text: on a rotation
@@ -240,14 +257,16 @@ internal class InputText(
 private fun TrackedInput(
     item: Item,
     state: TrackedState,
-    locale: Locale,
+    focusKey: String,
     unsaved: Boolean,
     onSet: (Double?) -> Unit,
 ) {
+    val locale = currentLocale()
     val colors = LocalYawtaColors.current
     val field = state.field
     val shown = state.shown?.let { numberText(it, locale) }.orEmpty()
     val input = rememberSaveable(saver = InputText.Saver) { InputText(shown, shown) }
+    input.focusKey = focusKey
     LaunchedEffect(shown) { input.follow(shown) }
     SideEffect { input.stored = state.stored }
     val separator = decimalSeparator(locale)
@@ -275,13 +294,13 @@ private fun TrackedInput(
             NumberInput(
                 input = input,
                 shown = shown,
-                error = typed == TypedValue.Refused || unsaved,
+                unsaved = unsaved,
                 modifier =
                     Modifier
                         .weight(1f)
                         .defaultMinSize(minWidth = MIN_FIELD_WIDTH)
                         .testTag(trackedInputTag(item.id, field.key))
-                        .semantics { contentDescription = described },
+                        .semantics { hintText = described },
                 onSet = onSet,
             )
             if (field.step != null) {
@@ -290,27 +309,44 @@ private fun TrackedInput(
                 }
             }
         }
-        if (typed == TypedValue.Refused) ErrorLine(stringResource(R.string.track_refused))
-        if (unsaved) ErrorLine(stringResource(R.string.track_not_saved))
+        if (typed == TypedValue.Refused) ErrorLine(stringResource(R.string.track_refused), input.focused)
+        if (unsaved) ErrorLine(stringResource(R.string.track_not_saved), input.focused)
     }
 }
 
-/** One line under an input that says what is wrong with it. */
+/**
+ * One line under an input that says what is wrong with it. It is brought into view when it appears
+ * under the input being edited ([bring]: it can sit below the fold of the list, or behind the
+ * keyboard); a line that is composed again when its row scrolls back into the list moves nothing.
+ * It is a live region, so a screen reader says it as it appears, not only when the user reaches it.
+ */
 @Composable
-private fun ErrorLine(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+private fun ErrorLine(
+    text: String,
+    bring: Boolean,
+) {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) { if (bring) requester.bringIntoView() }
+    Text(
+        text,
+        modifier = Modifier.bringIntoViewRequester(requester).semantics { liveRegion = LiveRegionMode.Polite },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error,
+    )
 }
 
 /**
  * The text field of one input: a number keyboard, and only what [TrackedValues.parse] accepts is
- * sent to [onSet] as a number (see [InputText] for what a refused text sends). [error] marks the
- * field when its text is refused or its value was not saved.
+ * sent to [onSet] as a number (see [InputText] for what a refused text sends). The field is marked
+ * when its text is refused or its [unsaved] value was not saved, and a screen reader says what is
+ * wrong with it together with the field.
+ * The input the user was editing before a rotation gets the focus back ([FocusMemory]).
  */
 @Composable
 private fun NumberInput(
     input: InputText,
     shown: String,
-    error: Boolean,
+    unsaved: Boolean,
     modifier: Modifier,
     onSet: (Double?) -> Unit,
 ) {
@@ -318,7 +354,16 @@ private fun NumberInput(
     val separator = decimalSeparator(locale)
     val grouping = groupingSeparator(locale)
     val focusManager = LocalFocusManager.current
+    val memory = LocalFocusMemory.current
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (memory?.takeRestore(input.focusKey) == true) requester.requestFocus() }
     val refused = { text: String -> TrackedValues.parse(text, separator, grouping) == TypedValue.Refused }
+    val problem =
+        when {
+            refused(input.text) -> stringResource(R.string.track_refused)
+            unsaved -> stringResource(R.string.track_not_saved)
+            else -> null
+        }
     // Leaving the app while a refused text is being typed puts back what was stored.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { input.stopped(refused(input.text), onSet) }
     OutlinedTextField(
@@ -329,14 +374,22 @@ private fun NumberInput(
                 input.edit(new, TrackedValues.parse(new, separator, grouping), refused(input.text), onSet)
             }
         },
-        modifier = modifier.onFocusChanged { input.focusChanged(it.isFocused, refused(input.text), onSet) },
+        modifier =
+            modifier
+                .focusRequester(requester)
+                .semantics { problem?.let { error(it) } }
+                .onFocusChanged {
+                    if (it.isFocused) memory?.gained(input.focusKey)
+                    input.focusChanged(it.isFocused, refused(input.text), onSet)
+                },
         singleLine = true,
-        isError = error,
+        isError = problem != null,
         placeholder = { if (shown.isNotEmpty()) Text(shown) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions =
             KeyboardActions(
                 onDone = {
+                    memory?.released()
                     focusManager.clearFocus()
                     input.settle(shown)
                 },
@@ -357,7 +410,7 @@ private fun StepButton(
         modifier =
             Modifier
                 .defaultMinSize(minWidth = MIN_TARGET, minHeight = MIN_TARGET)
-                .border(2.dp, colors.line, PillShape)
+                .border(2.dp, colors.muted, PillShape)
                 .clickable(role = Role.Button, onClick = onClick)
                 .clearAndSetSemantics { contentDescription = description }
                 .padding(horizontal = 12.dp),

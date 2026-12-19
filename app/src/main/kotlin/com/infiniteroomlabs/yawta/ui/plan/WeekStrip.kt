@@ -19,8 +19,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -31,13 +36,16 @@ import com.infiniteroomlabs.yawta.R
 import com.infiniteroomlabs.yawta.domain.plan.isolate
 import com.infiniteroomlabs.yawta.domain.schedule.PlanDay
 import com.infiniteroomlabs.yawta.ui.theme.LocalYawtaColors
+import com.infiniteroomlabs.yawta.ui.theme.MIN_TARGET
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 /**
  * Seven day buttons, Monday to Sunday (spec F-04): the short weekday name and the day type's
  * label; today has an accent outline, the selected day inverted colors, and a complete day (at
  * least one item, every one done) a check before its name. They share the width equally; when
- * larger text needs more room the row scrolls sideways instead of clipping. Each button announces
+ * larger text needs more room, or the screen is too narrow for 48 dp each, the row scrolls sideways
+ * instead of clipping. Each button announces
  * itself as "<weekday>, <label>", with ", today" and ", complete" when they apply (spec F-18), so
  * neither state is carried by color alone.
  */
@@ -49,16 +57,36 @@ internal fun WeekStrip(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = 4.dp
         val cell = (maxWidth - gap * (state.week.size - 1)) / state.week.size
+        val scroll = rememberScrollState()
+        // Where each button starts and ends in the row, so a selected day off the strip is scrolled into it
+        // (the row is wider than the screen below about 392 dp, or with large text).
+        val starts = remember(state.week.size) { IntArray(state.week.size) }
+        val ends = remember(state.week.size) { IntArray(state.week.size) }
+        val selected = state.week.indexOfFirst { it.date == state.selected }
+        LaunchedEffect(state.selected) {
+            withFrameNanos {}
+            if (selected >= 0) {
+                val visible = scroll.value..(scroll.value + scroll.viewportSize)
+                when {
+                    starts[selected] < visible.first -> scroll.animateScrollTo(starts[selected])
+                    ends[selected] > visible.last -> scroll.animateScrollTo(ends[selected] - scroll.viewportSize)
+                }
+            }
+        }
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(scroll),
             horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
-            state.week.forEach { day ->
+            state.week.forEachIndexed { index, day ->
                 DayButton(
                     state = state,
                     day = day,
                     onClick = { onSelectDay(day.date) },
-                    modifier = Modifier.widthIn(min = cell),
+                    modifier =
+                        Modifier.widthIn(min = maxOf(cell, MIN_TARGET)).onPlaced {
+                            starts[index] = it.positionInParent().x.roundToInt()
+                            ends[index] = starts[index] + it.size.width
+                        },
                 )
             }
         }
@@ -83,7 +111,7 @@ private fun DayButton(
         when {
             isSelected -> colors.ink
             isToday -> colors.accent
-            else -> colors.line
+            else -> colors.muted
         }
     Column(
         modifier =

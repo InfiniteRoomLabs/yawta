@@ -43,9 +43,9 @@ class SampleAssetTest {
 
     @Test
     fun happy_the_end_to_end_plans_the_device_tests_import_are_valid() {
-        // E2E-02, E2E-03, and E2E-08 to E2E-09 write or share these; a plan the parser refuses
+        // E2E-02, E2E-03, E2E-08 to E2E-09, and NumberInputTest write or share these; a plan the parser refuses
         // would make a device test fail for a reason that is not the app's.
-        for (name in listOf("small.plan.json", "tracking.plan.json")) {
+        for (name in listOf("small.plan.json", "tracking.plan.json", "numbers.plan.json")) {
             val file = File("src/androidTest/assets/e2e/$name")
 
             val result = PlanParser.parse(file.readBytes())

@@ -25,7 +25,8 @@ fun colorSchemeOf(
         onSurface = tokens.ink,
         surfaceContainer = tokens.surface,
         onSurfaceVariant = tokens.muted,
-        outline = tokens.line,
+        // The outline of a control (a text field) needs 3:1 against the screen (WCAG 1.4.11); `line` is for dividers.
+        outline = tokens.muted,
         outlineVariant = tokens.line,
         // The snackbar: ink is the token for such bars (spec section 8), with bg text on it.
         inverseSurface = tokens.ink,

@@ -37,7 +37,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 
-/** The Settings screen's timers section (spec F-13): the alert sound and the notification permission. */
+/**
+ * The Settings screen's timers section (spec F-13): the alert sound. The notification permission is
+ * told once, in the notifications group (`SettingsNotificationsTest`).
+ */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsTimersTest {
@@ -91,46 +94,6 @@ class SettingsTimersTest {
         sound.assertIsOn().performClick()
 
         assertEquals(listOf("sound false"), calls)
-    }
-
-    @Test
-    fun happy_an_allowed_permission_says_so_and_offers_nothing() {
-        show(timers())
-
-        compose.onNodeWithText("Timer alerts in the background").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Allowed").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Allow notifications").assertDoesNotExist()
-        compose.onNodeWithText("Open notification settings").assertDoesNotExist()
-    }
-
-    @Test
-    fun sad_a_permission_that_can_still_be_asked_for_says_what_happens_without_it_and_asks() {
-        show(timers(permission = NotificationPermission.ASK))
-
-        compose.onNodeWithText("Not allowed").performScrollTo().assertIsDisplayed()
-        compose
-            .onNodeWithText(
-                "Without notifications a timer still counts down and ends in the app, and nothing is shown while " +
-                    "the app is in the background.",
-            ).assertExists()
-        compose
-            .onNodeWithText("Allow notifications")
-            .performScrollTo()
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
-
-        assertEquals(listOf("permission"), calls)
-    }
-
-    @Test
-    fun sad_a_permission_denied_for_good_opens_the_system_settings() {
-        show(timers(permission = NotificationPermission.SETTINGS))
-
-        compose.onNodeWithText("Not allowed").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Allow notifications").assertDoesNotExist()
-        compose.onNodeWithText("Open notification settings").performScrollTo().performClick()
-
-        assertEquals(listOf("permission"), calls)
     }
 
     @Test

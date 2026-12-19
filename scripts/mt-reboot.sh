@@ -85,12 +85,7 @@ trap 'echo "$script_name: a command failed near line $LINENO" >&2' ERR
 dev_pass device "$serial is an emulator without $app_id; adb server: $adb_server"
 
 # --- install -------------------------------------------------------------------------------------
-dev_install "$(dev_local "$apk")" || {
-  tr -d '\r' <"$work/install.out" | tail -n 3
-  dev_fail install "adb install -R failed (a copy of the app there is never replaced)"
-}
-installed=1
-first_install=$(dev_first_install)
+dev_install_or_fail install "$apk" "adb install -R failed (a copy of the app there is never replaced)"
 version=$(dev_version)
 # A value read from the device is data: each is checked against a pattern before it reaches $(( )),
 # a test, a file of the app, or the tracked results file (bash evaluates a variable named in $(( ))

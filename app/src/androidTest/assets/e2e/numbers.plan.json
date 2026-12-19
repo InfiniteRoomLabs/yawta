@@ -1,0 +1,185 @@
+{
+  "schemaVersion": 1,
+  "id": "e2e-numbers",
+  "name": "E2E Numbers Plan",
+  "tagline": "Synthetic test plan",
+  "setsOption": {
+    "label": "Sets per exercise",
+    "choices": [
+      {
+        "value": 2,
+        "label": "2"
+      },
+      {
+        "value": 3,
+        "label": "3"
+      }
+    ],
+    "default": 2
+  },
+  "week": {
+    "monday": "day",
+    "tuesday": "day",
+    "wednesday": "day",
+    "thursday": "day",
+    "friday": "day",
+    "saturday": "day",
+    "sunday": "day"
+  },
+  "dayTypes": {
+    "day": {
+      "label": "Day",
+      "summary": "The same every day.",
+      "blocks": [
+        "main"
+      ]
+    }
+  },
+  "blocks": {
+    "main": {
+      "title": "Main block",
+      "items": [
+        {
+          "id": "lift-1",
+          "name": "Lift 1",
+          "kind": "sets",
+          "track": [
+            {
+              "key": "weight",
+              "label": "Weight",
+              "unit": "lbs",
+              "start": 20,
+              "step": 5
+            }
+          ]
+        },
+        {
+          "id": "lift-2",
+          "name": "Lift 2",
+          "kind": "sets",
+          "track": [
+            {
+              "key": "weight",
+              "label": "Weight",
+              "unit": "lbs",
+              "start": 20,
+              "step": 5
+            }
+          ]
+        },
+        {
+          "id": "lift-3",
+          "name": "Lift 3",
+          "kind": "sets",
+          "track": [
+            {
+              "key": "weight",
+              "label": "Weight",
+              "unit": "lbs",
+              "start": 20,
+              "step": 5
+            }
+          ]
+        },
+        {
+          "id": "lift-4",
+          "name": "Lift 4",
+          "kind": "sets",
+          "track": [
+            {
+              "key": "weight",
+              "label": "Weight",
+              "unit": "lbs",
+              "start": 20,
+              "step": 5
+            }
+          ]
+        },
+        {
+          "id": "lift-5",
+          "name": "Lift 5",
+          "kind": "sets",
+          "track": [
+            {
+              "key": "weight",
+              "label": "Weight",
+              "unit": "lbs",
+              "start": 20,
+              "step": 5
+            }
+          ]
+        },
+        {
+          "id": "lift-6",
+          "name": "Lift 6",
+          "kind": "sets",
+          "track": [
+            {
+              "key": "weight",
+              "label": "Weight",
+              "unit": "lbs",
+              "start": 20,
+              "step": 5
+            }
+          ]
+        },
+        {
+          "id": "lift-7",
+          "name": "Lift 7",
+          "kind": "sets",
+          "track": [
+            {
+              "key": "weight",
+              "label": "Weight",
+              "unit": "lbs",
+              "start": 20,
+              "step": 5
+            }
+          ]
+        },
+        {
+          "id": "lift-8",
+          "name": "Lift 8",
+          "kind": "sets",
+          "track": [
+            {
+              "key": "weight",
+              "label": "Weight",
+              "unit": "lbs",
+              "start": 20,
+              "step": 5
+            }
+          ]
+        },
+        {
+          "id": "lift-9",
+          "name": "Lift 9",
+          "kind": "sets",
+          "track": [
+            {
+              "key": "weight",
+              "label": "Weight",
+              "unit": "lbs",
+              "start": 20,
+              "step": 5
+            }
+          ]
+        },
+        {
+          "id": "lift-10",
+          "name": "Lift 10",
+          "kind": "sets",
+          "track": [
+            {
+              "key": "weight",
+              "label": "Weight",
+              "unit": "lbs",
+              "start": 20,
+              "step": 5
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

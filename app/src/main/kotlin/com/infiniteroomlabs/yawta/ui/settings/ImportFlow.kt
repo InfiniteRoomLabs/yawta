@@ -63,12 +63,16 @@ sealed interface ImportUiState {
      * @property trainingDays the weekdays with at least one item.
      * @property items the items in the plan.
      * @property fromShare whether the file arrived through another app's share rather than the picker.
+     * @property sameIdAs the name of the active plan when the file has that plan's id and another
+     *   name: the stored progress is kept by plan id, so it will be shown for this plan (spec section
+     *   6, Phase 10); null otherwise.
      */
     data class Confirm(
         val name: String,
         val trainingDays: Int,
         val items: Int,
         val fromShare: Boolean = false,
+        val sameIdAs: String? = null,
     ) : ImportUiState
 
     /**
@@ -188,7 +192,14 @@ class ImportFlow(
             scope.launch {
                 val work = async(readIo) { PlanImporter.check { source()?.also(handle::opened) } }
                 val check = withTimeoutOrNull(readTimeoutMs) { work.await() } ?: endedByDeadline(work, handle::end)
-                if (mine == generation) show(check, fromShare)
+                // The active plan's id and name, read off the main thread, for the confirmation's one extra line.
+                val sameIdAs =
+                    (check as? ImportCheck.Accepted)?.candidate?.plan?.let { incoming ->
+                        withContext(io) { runCatching { store.current() }.getOrNull() }
+                            ?.takeIf { it.id == incoming.id && it.name != incoming.name }
+                            ?.name
+                    }
+                if (mine == generation) show(check, fromShare, sameIdAs)
             }
     }
 
@@ -270,13 +281,14 @@ class ImportFlow(
     private fun show(
         check: ImportCheck,
         fromShare: Boolean,
+        sameIdAs: String?,
     ) {
         mutableState.value =
             when (check) {
                 is ImportCheck.Accepted -> {
                     candidate = check.candidate
                     val plan = check.candidate.plan
-                    ImportUiState.Confirm(plan.name, plan.trainingDays, plan.itemCount, fromShare)
+                    ImportUiState.Confirm(plan.name, plan.trainingDays, plan.itemCount, fromShare, sameIdAs)
                 }
 
                 is ImportCheck.Refused -> {

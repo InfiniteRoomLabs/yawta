@@ -11,8 +11,8 @@ Added in 0.6.0 for Phase 8 (spec section 11, manual tests: Doze and the battery 
 ## Steps
 
 ### 1. Allow the timer's notifications (live 1)
-Do (manual): In yawta, open Settings and scroll to Timers. If "Timer alerts in the background" says Not allowed, tap the button under it and allow notifications.
-Expect: "Timer alerts in the background" says Allowed, and the "Alert sound" switch is off (its default); otherwise FAIL.
+Do (manual): In yawta, open Settings and scroll to Notifications. If "Timer alerts and session reminders" says Not allowed, tap the button under it and allow notifications.
+Expect: "Timer alerts and session reminders" says Allowed, and the "Alert sound" switch in the Timers section is off (its default); otherwise FAIL.
 Record: `permission=allowed`
 
 ### 2. Start the plank timer (live 2)

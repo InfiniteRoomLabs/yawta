@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Cloud backup and device-to-device transfer on Android 12 and later (spec
+    section 6, "Backup", and section 7). An include list, not an exclude list:
+    a path in these files has no wildcard (developer.android.com, "Back up user
+    data with Auto Backup"), so the temporary files of an interrupted write
+    (plan/active-*.json.tmp, datastore/*.tmp) cannot be named, and a list of
+    what is kept leaves out every file the app has not named, a future one too.
+    Kept: the plan, the progress, and the settings. Left out by that list:
+    datastore/timer.json (a transferred timer could resume on another phone),
+    datastore/reset (a notice that belongs to this phone), and the temporary
+    files. plan/active.json.bad (a plan the app set aside) is named as well,
+    as a guard: Lint refuses an exclude that no include covers (it refused
+    timer.json and reset) and passed this one, and the include list is what
+    leaves it out. A store file that arrives from a backup is read like any other: one that
+    cannot be read is reset (spec section 6). The same lists are in
+    backup_rules.xml for Android 11 and earlier; BackupRulesTest keeps them equal.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="plan/active.json" />
+        <include domain="file" path="datastore/progress.json" />
+        <include domain="file" path="datastore/settings.json" />
+        <exclude domain="file" path="plan/active.json.bad" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="plan/active.json" />
+        <include domain="file" path="datastore/progress.json" />
+        <include domain="file" path="datastore/settings.json" />
+        <exclude domain="file" path="plan/active.json.bad" />
+    </device-transfer>
+</data-extraction-rules>

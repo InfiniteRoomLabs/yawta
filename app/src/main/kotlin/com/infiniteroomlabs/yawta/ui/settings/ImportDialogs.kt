@@ -140,6 +140,8 @@ private fun ConfirmDialog(
                 Text(pluralStringResource(R.plurals.import_item_count, state.items, state.items))
                 if (state.fromShare) Text(stringResource(R.string.import_confirm_from_share))
                 Text(stringResource(R.string.import_confirm_replaces), modifier = Modifier.padding(top = 6.dp))
+                // The old plan's name is plan text as well: shown as written, in an isolate of the app's sentence.
+                state.sameIdAs?.let { Text(stringResource(R.string.import_confirm_same_id, isolate(it))) }
                 if (remindersOn) Text(stringResource(R.string.import_confirm_reminders))
             }
         },

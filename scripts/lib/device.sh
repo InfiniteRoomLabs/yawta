@@ -156,6 +156,17 @@ dev_pick() {
 # it when the app is there after all (a plain `adb install` replaces an app signed with the same key).
 dev_install() { ad install -R "$1" >"$work/install.out" 2>&1; }
 
+# dev_install_or_fail <step> <local apk> <message>: installs as dev_install does, or prints the end of adb's
+# answer and fails <step> with <message>; then marks the app installed and reads its first install time.
+dev_install_or_fail() {
+  dev_install "$(dev_local "$2")" || {
+    tr -d '\r' <"$work/install.out" | tail -n 3
+    dev_fail "$1" "$3"
+  }
+  installed=1
+  first_install=$(dev_first_install)
+}
+
 # dev_first_install: when the app the device holds was first installed (dumpsys package), or nothing.
 dev_first_install() {
   a_to "$work/first" shell dumpsys package "$app_id" || return 0
