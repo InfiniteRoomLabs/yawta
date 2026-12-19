@@ -61,7 +61,7 @@ jobs:
         run: mise run changelog:section -- "$VERSION" >/dev/null
       - name: Nothing but usage was installed
         run: |
-          installed=$(find "${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | tr '\n' ' ')
+          installed=$(find "${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | tr '\n' ' ')
           echo "installed: $installed"
           [ "$installed" = "usage " ] || { echo "expected only usage" >&2; exit 1; }
 
@@ -104,7 +104,7 @@ jobs:
           ls -l build/rehearsal
       - name: Nothing but usage and java was installed
         run: |
-          installed=$(find "${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | tr '\n' ' ')
+          installed=$(find "${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | tr '\n' ' ')
           echo "installed: $installed"
           [ "$installed" = "java usage " ] || { echo "expected only java and usage" >&2; exit 1; }
       - name: A java checksum that does not match mise.lock stops the install
