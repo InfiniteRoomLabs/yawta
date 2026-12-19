@@ -92,10 +92,11 @@ jobs:
           ks="$RUNNER_TEMP/rehearsal-key"
           mkdir -m 700 "$ks"
           password=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
-          mise exec -- keytool -genkeypair -keystore "$ks/key.p12" -storetype pkcs12 -alias rehearsal \
+          keytool="$(mise where java)/bin/keytool"
+          "$keytool" -genkeypair -keystore "$ks/key.p12" -storetype pkcs12 -alias rehearsal \
             -keyalg RSA -keysize 2048 -validity 1 -storepass "$password" -keypass "$password" \
             -dname "CN=yawta release rehearsal" >/dev/null 2>&1
-          digest=$(mise exec -- keytool -list -v -keystore "$ks/key.p12" -storepass "$password" | awk '/SHA256:/ { print $2; exit }')
+          digest=$("$keytool" -list -v -keystore "$ks/key.p12" -storepass "$password" | awk '/SHA256:/ { print $2; exit }')
           git tag "v$VERSION"
           YAWTA_KEYSTORE_B64=$(base64 -w0 "$ks/key.p12") YAWTA_KEYSTORE_PASSWORD="$password" \
             YAWTA_KEY_ALIAS=rehearsal YAWTA_KEY_PASSWORD="$password" YAWTA_CERT_SHA256="$digest" \
