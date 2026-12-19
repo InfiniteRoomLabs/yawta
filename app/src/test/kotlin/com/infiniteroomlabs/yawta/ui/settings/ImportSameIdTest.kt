@@ -8,8 +8,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.data.PlanStore
 import com.infiniteroomlabs.yawta.data.fixedClock
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
-import com.infiniteroomlabs.yawta.domain.plan.isolate
 import com.infiniteroomlabs.yawta.ui.ComponentActivityRegistration
+import com.infiniteroomlabs.yawta.ui.iso
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -123,7 +123,7 @@ class ImportSameIdTest {
 
         compose
             .onNodeWithText(
-                "It has the same id as the current plan, ${isolate(name)}, so the progress saved for that plan " +
+                "It has the same id as the current plan, ${iso(name)}, so the progress saved for that plan " +
                     "will be shown for this one.",
             ).assertIsDisplayed()
     }
@@ -146,7 +146,7 @@ class ImportSameIdTest {
 
         compose
             .onNodeWithText(
-                "It has the same id as the current plan, ${isolate(hostile)}, so the progress",
+                "It has the same id as the current plan, ${iso(hostile)}, so the progress",
                 substring = true,
             ).assertIsDisplayed()
     }

@@ -82,8 +82,9 @@ class AboutSectionTest {
         compose
             .onNodeWithText(
                 "Works offline. The app has no network permission and sends nothing anywhere, and it collects " +
-                    "nothing about you. Your plan, your progress, and your settings stay on this phone; the one way " +
-                    "they leave it is Android's own backup, if you have it on (the timer is never part of it).",
+                    "nothing about you. Your plan, your progress, and your settings stay on this phone; they " +
+                    "leave it only in Android's own backup and a phone-to-phone transfer, if you use them (the " +
+                    "timer is never part of either).",
             ).assertExists()
     }
 

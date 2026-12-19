@@ -7,8 +7,8 @@
 # release that touches the stores, the rule files, or the manifest (TESTING.md).
 #
 # What it uses: the emulator's own local backup transport (`com.android.localtransport`, with
-# `backup_local_transport_parameters=is_encrypted=true`, which the cloud rules' disableIfNoEncryptionCapabilities
-# asks for), `bmgr backupnow`, an uninstall, and the install that follows (the platform restores the app's
+# `backup_local_transport_parameters=is_encrypted=true`, as the platform's "Test backup and restore" page
+# does: a phone with a screen lock), `bmgr backupnow`, an uninstall, and the install that follows (the platform restores the app's
 # data from the transport when the app is installed again). The cloud transport of Google Play services
 # and the device-to-device transport are not on the emulator image: the cloud-backup rules are the ones
 # this shows, and the device-transfer section and the Android 11 file hold the same lists
@@ -28,7 +28,8 @@
 #             for byte, and every file that must not travel is not, and nothing else came back
 #   launch    the restored app starts and stays up, sets nothing aside, and tells the user of no reset
 #             (the restored stores were readable); the results are read from its files
-#   clean     the app is removed again, and the backup manager is put back as it was
+#   clean     the app's backup set is taken out of the transport (`bmgr wipe`), the app is removed again, and the backup
+#             manager is put back as it was
 #
 # It records one line in the manual test's results file (`--no-record` does not), with runner=script.
 # It touches an emulator only, never a phone, and reads no signing input.
@@ -70,6 +71,8 @@ version=unknown
 kept_back=0
 left_behind=0
 undo=()
+# 1 once the transport step has selected the local transport: from then on a backup set of the app may be in it.
+wipe=0
 work=$(mktemp -d)
 
 # results_line <PASS|FAIL>: the line for the results file (dev_finish calls it after the clean step).
@@ -77,10 +80,19 @@ results_line() {
   printf '%s\n' "ts=$(dev_timestamp) test=MT-006 repo=yawta result=$1 version=$version build=debug runner=script live=$steps_run failed=$steps_failed transport=local kept=$kept_back left_out=$left_behind$outcome note=\"emulator, the local transport, the cloud-backup rules; the cloud transport, a transfer between two phones, and the owner's data stay a person's check\""
 }
 
-# put_back: puts the backup manager back as it was found (what the transport step changed).
+# put_back: takes this run's backup set out of the local transport, then puts the backup manager back as it was found (what the
+# transport step changed). The set goes first and by itself (`bmgr wipe <transport> <package>`): the set of a run that was
+# left in the transport, with the manager enabled, restored seeded data into the next install on that emulator (Phase 10 QA-3).
+# Nothing else of the transport is touched by it. `bmgr enable false`, which puts back a manager that was disabled, wipes the
+# whole transport, but a disabled manager takes no backups and the image starts disabled and empty, so little else is in it;
+# a manager that was enabled is never turned off.
 put_back() {
+  if [ "$wipe" = 1 ]; then
+    a shell bmgr wipe "$transport" "$app_id" >/dev/null 2>&1 ||
+      echo "$script_name: could not wipe the backup set of $app_id from $transport on $serial; the next install there may restore seeded data" >&2
+  fi
   local step
-  for step in "${undo[@]}"; do
+  for step in ${undo[@]+"${undo[@]}"}; do
     a shell "$step" >/dev/null 2>&1 || echo "$script_name: could not undo '$step' on $serial; look at it by hand" >&2
   done
 }
@@ -88,7 +100,7 @@ put_back() {
 finish() {
   local status=$?
   trap - EXIT
-  if [ "${#undo[@]}" -gt 0 ]; then put_back; fi
+  if [ "${#undo[@]}" -gt 0 ] || [ "$wipe" = 1 ]; then put_back; fi
   dev_finish "$status"
 }
 
@@ -124,12 +136,7 @@ digest_of() {
 }
 
 # --- install -------------------------------------------------------------------------------------
-dev_install "$(dev_local "$apk")" || {
-  tr -d '\r' <"$work/install.out" | tail -n 3
-  dev_fail install "adb install -R failed (a copy of the app there is never replaced)"
-}
-installed=1
-first_install=$(dev_first_install)
+dev_install_or_fail install "$apk" "adb install -R failed (a copy of the app there is never replaced)"
 version=$(dev_version)
 if ! [[ "$version" =~ ^[0-9A-Za-z.+-]{1,40}$ ]]; then
   version=invalid
@@ -204,6 +211,7 @@ selected=$(grep -E '^ +\* ' "$work/transports" | head -n 1 | tr -d ' *' || true)
 if [ "$selected" != "$transport" ]; then
   if [[ "$selected" =~ ^[A-Za-z0-9._/$-]{1,120}$ ]]; then undo+=("bmgr transport $selected"); fi
 fi
+wipe=1
 a shell bmgr enable true >/dev/null || dev_fail transport "bmgr enable true failed"
 a shell settings put secure backup_local_transport_parameters is_encrypted=true >/dev/null || dev_fail transport "the local transport could not be told to encrypt"
 selection=$(a shell bmgr transport "$transport" || true)
@@ -219,12 +227,7 @@ dev_pass backup "bmgr backupnow of the app: Success"
 # --- restore -------------------------------------------------------------------------------------
 installed=0
 a uninstall "$app_id" >/dev/null 2>&1 || dev_fail restore "the app could not be removed before the restore"
-dev_install "$(dev_local "$apk")" || {
-  tr -d '\r' <"$work/install.out" | tail -n 3
-  dev_fail restore "adb install -R failed after the removal"
-}
-installed=1
-first_install=$(dev_first_install)
+dev_install_or_fail restore "$apk" "adb install -R failed after the removal"
 # The platform restores the data during the install; the kept plan is what shows that it has.
 for _ in $(seq 1 12); do
   files_of_app >"$work/restored" 2>/dev/null && grep -qxF plan/active.json "$work/restored" && break
@@ -240,8 +243,9 @@ for path in $left_out; do
   if grep -qxF "$path" "$work/restored"; then dev_fail restore "$path came back, and must not travel"; fi
   left_behind=$((left_behind + 1))
 done
-# Nothing else: the platform's own file of the profile installer is the only one the app makes by itself.
-extra=$(grep -vxF -e plan/active.json -e datastore/progress.json -e datastore/settings.json -e profileInstalled "$work/restored" || true)
+# Nothing else: the app has not been started since the install, so nothing it makes by itself (the profile installer's `profileInstalled`, for one) exists yet, and an archive made under these rules holds only the three kept files (looked at on an emulator, Phase 10).
+for path in $kept; do printf '%s\n' "$path"; done >"$work/expected"
+extra=$(grep -vxFf "$work/expected" "$work/restored" || true)
 [ -z "$extra" ] || dev_fail restore "files came back that no rule names: $(printf '%s' "$extra" | tr '\n' ' ' | cut -c1-160)"
 dev_pass restore "$kept_back files are back byte for byte, $left_behind did not travel, and nothing else came back"
 

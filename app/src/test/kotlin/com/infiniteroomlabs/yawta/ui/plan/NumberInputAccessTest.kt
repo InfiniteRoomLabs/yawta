@@ -1,10 +1,13 @@
 package com.infiniteroomlabs.yawta.ui.plan
 
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -20,17 +23,23 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.infiniteroomlabs.yawta.domain.plan.Item
 import com.infiniteroomlabs.yawta.domain.plan.PlanFixtures
 import com.infiniteroomlabs.yawta.domain.plan.item
 import com.infiniteroomlabs.yawta.ui.ComponentActivityRegistration
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -107,11 +116,13 @@ class NumberInputAccessTest {
     @Test
     @Config(qualifiers = "w411dp-h260dp")
     fun happy_an_input_that_could_not_be_saved_has_its_message_brought_into_view_too() {
-        val unsaved = UnsavedValue(sample.id, WEDNESDAY, "goblet-squat", "weight")
-        compose.setContent {
-            YawtaTheme(darkTheme = false) { PlanScreen(ready().copy(unsaved = setOf(unsaved)), PlanActions()) }
-        }
+        // The write of what the user is typing failed: the message appears under the focused input.
+        var current by mutableStateOf(ready())
+        compose.setContent { YawtaTheme(darkTheme = false) { PlanScreen(current, PlanActions()) } }
         scrollTo("Goblet squat")
+        input().performScrollTo()
+        type("25")
+        current = ready().copy(unsaved = setOf(UnsavedValue(sample.id, WEDNESDAY, "goblet-squat", "weight")))
 
         compose.onNodeWithText("Could not be saved.").assertIsDisplayed()
     }
@@ -149,6 +160,37 @@ class NumberInputAccessTest {
         scrollTo("Goblet squat")
 
         input().assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, "Could not be saved."))
+    }
+
+    /** Where the squat's name is after the list is scrolled to its top and then down to the name. */
+    private fun squatNameAfterScrollingBack(): Float {
+        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(0)
+        scrollTo("Goblet squat")
+        compose.waitForIdle()
+        return compose
+            .onNodeWithText("Goblet squat")
+            .fetchSemanticsNode()
+            .positionInRoot.y
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h260dp")
+    fun edge_a_refusal_the_user_moved_on_from_does_not_pull_the_list_when_its_row_comes_back() {
+        // Code-review finding 4: a refused text stays after the focus leaves (only Done resets it), so
+        // its line is composed again each time its row comes back into the list; it must not scroll the
+        // list each time.
+        show()
+        val before = squatNameAfterScrollingBack()
+        input().performScrollTo()
+        type("-")
+        compose.onNodeWithText(refusal).assertIsDisplayed()
+        scrollTo(pushUp.name)
+        input(pushUp).performScrollTo().performClick()
+        input(pushUp).assertIsFocused()
+
+        val after = squatNameAfterScrollingBack()
+
+        assertEquals("the list stops where the scroll took it", before, after, 1f)
     }
 
     /**
@@ -226,6 +268,58 @@ class NumberInputAccessTest {
     }
 
     @Test
+    fun edge_a_rotation_while_another_day_shows_does_not_take_the_focus_when_the_day_comes_back() {
+        // Code-review finding 3 (a): the input of a day that is not shown at the rotation is not on the
+        // screen to take the focus back, and must not take it when the user returns to that day.
+        var current by mutableStateOf(ready())
+        val tester = StateRestorationTester(compose)
+        lateinit var focus: FocusManager
+        tester.setContent {
+            focus = LocalFocusManager.current
+            YawtaTheme(darkTheme = false) { PlanScreen(current, PlanActions()) }
+        }
+        scrollTo("Goblet squat")
+        type("33")
+        input().assertIsFocused()
+        current = ready().copy(selected = MONDAY)
+        compose.waitForIdle()
+
+        compose.runOnIdle { focus.clearFocus() }
+        tester.emulateSavedInstanceStateRestore()
+        current = ready()
+        compose.waitForIdle()
+        scrollTo("Goblet squat")
+
+        input().assertIsNotFocused()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h260dp")
+    fun edge_an_input_scrolled_away_at_the_rotation_does_not_take_the_focus_when_it_comes_back() {
+        // Code-review finding 3 (b): the input is not composed right after the rotation (the list
+        // shows its top), so the restore must not wait for it and open the keyboard when the user
+        // later scrolls to it.
+        val tester = StateRestorationTester(compose)
+        lateinit var focus: FocusManager
+        tester.setContent {
+            focus = LocalFocusManager.current
+            YawtaTheme(darkTheme = false) { PlanScreen(ready(), PlanActions()) }
+        }
+        scrollTo("Goblet squat")
+        input().performScrollTo()
+        type("33")
+        input().assertIsFocused()
+        compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToIndex(0)
+
+        compose.runOnIdle { focus.clearFocus() }
+        tester.emulateSavedInstanceStateRestore()
+        scrollTo("Goblet squat")
+        input().performScrollTo()
+
+        input().assertIsNotFocused()
+    }
+
+    @Test
     fun edge_nothing_is_focused_after_a_rotation_when_no_input_was_edited() {
         val tester = StateRestorationTester(compose)
         tester.setContent { YawtaTheme(darkTheme = false) { PlanScreen(ready(), PlanActions()) } }
@@ -237,7 +331,104 @@ class NumberInputAccessTest {
         input().assertIsNotFocused()
     }
 
+    /** The first Compose view under [view]'s window: what the system's accessibility service reads through. */
+    private fun composeViewOf(view: View): View? =
+        if (view.javaClass.name.contains("AndroidComposeView")) {
+            view
+        } else {
+            (view as? ViewGroup)?.let { group ->
+                (0 until group.childCount).firstNotNullOfOrNull { composeViewOf(group.getChildAt(it)) }
+            }
+        }
+
+    /** Types into the squat's input, shows then (when [putAway]) hides the keyboard, and rotates as the device does. */
+    private fun rotateWithKeyboard(putAway: Boolean) {
+        lateinit var host: View
+        lateinit var focus: FocusManager
+        val tester = StateRestorationTester(compose)
+        tester.setContent {
+            host = LocalView.current
+            focus = LocalFocusManager.current
+            YawtaTheme(darkTheme = false) { PlanScreen(ready(), PlanActions()) }
+        }
+        scrollTo("Goblet squat")
+        type("33")
+        input().assertIsFocused()
+        keyboard(host, visible = true)
+        if (putAway) keyboard(host, visible = false)
+
+        compose.runOnIdle { focus.clearFocus() }
+        tester.emulateSavedInstanceStateRestore()
+        scrollTo("Goblet squat")
+    }
+
+    /** What the window's insets say when the keyboard shows or goes. */
+    private fun keyboard(
+        host: View,
+        visible: Boolean,
+    ) {
+        val ime = WindowInsetsCompat.Type.ime()
+        val insets =
+            WindowInsetsCompat
+                .Builder()
+                .setInsets(
+                    ime,
+                    androidx.core.graphics.Insets
+                        .of(0, 0, 0, if (visible) KEYBOARD_PX else 0),
+                ).setVisible(ime, visible)
+                .build()
+        compose.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(composeViewOf(host.rootView)!!, insets) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun happy_a_keyboard_that_is_up_at_the_rotation_comes_back_with_the_focus() {
+        rotateWithKeyboard(putAway = false)
+
+        input().assertIsFocused()
+    }
+
+    @Test
+    fun edge_a_keyboard_put_away_with_back_does_not_come_back_after_a_rotation() {
+        // QA-2: Back hides the keyboard and leaves the focus in the input; the rotation then gave the
+        // focus, and so the keyboard, back to it.
+        rotateWithKeyboard(putAway = true)
+
+        input().assertIsNotFocused()
+    }
+
+    @Test
+    fun happy_the_field_s_own_accessibility_node_has_its_name_its_value_and_its_error() {
+        // QA-5: a contentDescription on a field that merges its children never reaches the node a screen
+        // reader reads (the delegate sets it only for a node without children), so the field had no name.
+        // This reads the node the way an accessibility service does, not the semantics tree.
+        lateinit var host: View
+        compose.setContent {
+            host = LocalView.current
+            YawtaTheme(darkTheme = false) { PlanScreen(ready(), PlanActions()) }
+        }
+        scrollTo("Goblet squat")
+        input().performTextClearance()
+        type("-")
+        compose.waitForIdle()
+
+        val provider = composeViewOf(host.rootView)!!.accessibilityNodeProvider
+        val info = provider.createAccessibilityNodeInfo(input().fetchSemanticsNode().id)!!
+
+        assertTrue(
+            "the field is one focusable edit box",
+            info.isFocusable && info.className == "android.widget.EditText",
+        )
+        assertEquals("the value", "-", info.text.toString())
+        assertEquals("the error", refusal, info.error.toString())
+        assertTrue(
+            "the name: ${info.hintText}",
+            info.hintText.toString().contains("Weight") && info.hintText.toString().contains("lbs"),
+        )
+    }
+
     private companion object {
+        const val KEYBOARD_PX = 300
         val MONDAY: LocalDate = LocalDate.of(2026, 12, 14)
         val WEDNESDAY: LocalDate = LocalDate.of(2026, 12, 16)
     }

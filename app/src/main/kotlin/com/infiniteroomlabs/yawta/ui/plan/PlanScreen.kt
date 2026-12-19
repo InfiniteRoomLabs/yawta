@@ -18,7 +18,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -92,6 +94,18 @@ fun PlanScreen(
 ) {
     // The number input being edited, kept across a rotation (FocusMemory).
     val focusMemory = rememberSaveable(saver = FocusMemory.Saver) { FocusMemory() }
+    // A restored memory hands the focus over only to an input composed in the first frames; one that
+    // comes later (another day, a row scrolled away) would open the keyboard long after the rotation.
+    LaunchedEffect(focusMemory) {
+        withFrameNanos {}
+        withFrameNanos {}
+        focusMemory.dropRestore()
+    }
+    // Showing another day ends the edit of an input of the day shown before.
+    LaunchedEffect(state.selected) {
+        if (focusMemory.wanted?.startsWith("${state.selected}/") == false) focusMemory.released()
+    }
+    TrackKeyboard(focusMemory)
     CompositionLocalProvider(LocalFocusMemory provides focusMemory) {
         val day = state.selectedDay
         LazyColumn(

@@ -114,7 +114,10 @@ class SettingsNotificationsTest {
     fun sad_only_the_reminders_channel_switched_off_says_so_with_the_reminders_button_and_spares_the_timers() {
         show(NotificationPermission.ALLOWED, NotificationPermission.SETTINGS)
 
-        count("Not allowed").assertCountEquals(1)
+        // Timer alerts can still be shown: the value says what is allowed, never "Not allowed" beside
+        // the line that says timer alerts are not affected.
+        count("Not allowed").assertCountEquals(0)
+        count("Timer alerts only").assertCountEquals(1)
         compose
             .onNodeWithText(
                 "Session reminders are switched off in the system settings for this app, so no reminder is shown. " +

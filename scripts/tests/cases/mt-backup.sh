@@ -46,14 +46,14 @@ test_happy_the_seed_holds_the_kept_files_and_the_files_that_must_not_travel() {
     datastore/settings.json datastore/settings.json.tmp datastore/timer.json datastore/reset; do
     expect_no_path "$t/adb/appdata/files/$path"
   done
-  expect_file "$t/adb/backup/files/plan/active.json"
-  expect_file "$t/adb/backup/files/datastore/progress.json"
-  expect_file "$t/adb/backup/files/datastore/settings.json"
-  expect_no_path "$t/adb/backup/files/datastore/timer.json"
-  slurp "$t/adb/backup/files/datastore/settings.json" settings
+  expect_file "$t/adb/backup.wiped/files/plan/active.json"
+  expect_file "$t/adb/backup.wiped/files/datastore/progress.json"
+  expect_file "$t/adb/backup.wiped/files/datastore/settings.json"
+  expect_no_path "$t/adb/backup.wiped/files/datastore/timer.json"
+  slurp "$t/adb/backup.wiped/files/datastore/settings.json" settings
   expect_in "$settings" '"remindersEnabled":true' "the seeded settings"
   expect_in "$settings" '"lastReminder"' "the member a rule file cannot cut out"
-  slurp "$t/adb/backup/files/datastore/progress.json" progress
+  slurp "$t/adb/backup.wiped/files/datastore/progress.json" progress
   expect_in "$progress" '"squat":{"weight":45}' "a tracked value"
 }
 
@@ -68,6 +68,61 @@ test_happy_the_backup_manager_is_put_back_as_it_was_found() {
   expect_call adb "bmgr transport com.android.example/.CloudTransport"
   expect_call adb "settings put secure backup_local_transport_parameters is_encrypted=false"
   expect_no_call adb "settings delete secure backup_local_transport_parameters"
+}
+
+test_happy_the_apps_backup_set_is_taken_out_of_the_transport_when_the_run_ends() {
+  # Phase 10 QA-3: with the backup manager enabled, the set stayed in the transport, and a later plain
+  # install on that emulator restored the seeded plan, progress, and settings.
+  backup_setup
+  backup_run
+  expect_status 0
+  expect_call adb "bmgr wipe com.android.localtransport/.LocalTransport com.infiniteroomlabs.yawta"
+  expect_no_path "$t/adb/backup"
+  # The manager was enabled, so it is not turned off (that would wipe every app's set).
+  expect_no_call adb "bmgr enable false"
+}
+
+test_happy_the_set_is_wiped_before_the_manager_is_put_back_and_before_the_transport_is_changed() {
+  backup_setup
+  adb_flag transport "com.android.example/.CloudTransport"
+  adb_flag bmgr-disabled
+  backup_run
+  expect_status 0
+  local calls
+  fake_calls adb
+  local before_wipe=${calls%%bmgr wipe*} before_off=${calls%%bmgr enable false*} before_back=${calls%%bmgr transport com.android.example/.CloudTransport*}
+  [[ "$calls" == *"bmgr wipe"* ]] || note_failure "the set was not wiped"
+  (( ${#before_wipe} < ${#before_off} )) || note_failure "the manager was turned off before the set was wiped"
+  (( ${#before_wipe} < ${#before_back} )) || note_failure "the old transport was put back before the set was wiped"
+  expect_no_path "$t/adb/backup"
+}
+
+test_sad_a_backup_that_fails_still_has_its_set_wiped_and_the_manager_put_back() {
+  backup_setup
+  adb_flag backup-rejected
+  adb_flag bmgr-disabled
+  backup_run
+  expect_status 1
+  expect_call adb "bmgr wipe com.android.localtransport/.LocalTransport com.infiniteroomlabs.yawta"
+  expect_call adb "bmgr enable false"
+}
+
+test_sad_a_wipe_that_fails_is_said_and_the_rest_is_still_put_back() {
+  backup_setup
+  adb_flag wipe-fails
+  adb_flag bmgr-disabled
+  backup_run
+  expect_status 0
+  expect_err "could not wipe the backup set of com.infiniteroomlabs.yawta"
+  expect_call adb "bmgr enable false"
+}
+
+test_sad_a_run_that_stops_before_the_transport_wipes_nothing() {
+  backup_setup
+  adb_flag install-fails
+  backup_run
+  expect_status 1
+  expect_no_call adb "bmgr wipe"
 }
 
 test_happy_an_untouched_default_is_put_back_by_deleting_the_setting() {

@@ -146,16 +146,6 @@ class SettingsRemindersTest {
         compose.onNodeWithText("Session reminders").assertIsDisplayed()
         compose.onNodeWithText("Not allowed").assertDoesNotExist()
         compose.onNodeWithText("Allow notifications").assertDoesNotExist()
-        compose.onNodeWithText("Notifications are not allowed", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Notifications are allowed", substring = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun happy_about_is_a_group_of_the_screen_and_the_old_line_that_it_arrives_later_is_gone() {
-        show(reminders(enabled = true))
-
-        compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText("About"))
-        compose.onNodeWithText("About arrives in a later version of the app.").assertDoesNotExist()
     }
 
     @Test

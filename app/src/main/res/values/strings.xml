@@ -160,6 +160,7 @@
     <string name="settings_notifications">Timer alerts and session reminders</string>
     <string name="settings_notifications_allowed">Allowed</string>
     <string name="settings_notifications_denied">Not allowed</string>
+    <string name="settings_notifications_timers_only">Timer alerts only</string>
     <string name="settings_notifications_without">Without notifications a timer still counts down and ends in the app, and nothing is shown while the app is in the background. No session reminder is shown either.</string>
     <string name="settings_notifications_reminders_off">Session reminders are switched off in the system settings for this app, so no reminder is shown. Timer alerts are not affected.</string>
     <string name="settings_notifications_ask">Allow notifications</string>
@@ -167,7 +168,7 @@
 
     <string name="about_heading">About</string>
     <string name="about_name_version">%1$s %2$s</string>
-    <string name="about_offline">Works offline. The app has no network permission and sends nothing anywhere, and it collects nothing about you. Your plan, your progress, and your settings stay on this phone; the one way they leave it is Android\'s own backup, if you have it on (the timer is never part of it).</string>
+    <string name="about_offline">Works offline. The app has no network permission and sends nothing anywhere, and it collects nothing about you. Your plan, your progress, and your settings stay on this phone; they leave it only in Android\'s own backup and a phone-to-phone transfer, if you use them (the timer is never part of either).</string>
     <string name="about_source">Source code and releases</string>
     <string name="about_licences_summary">yawta is under the MIT licence. Its fonts, Bricolage Grotesque and Atkinson Hyperlegible, are under the SIL Open Font License 1.1. Its libraries, AndroidX (Jetpack Compose and the libraries under it), Kotlin and kotlinx, JSpecify, and Guava\'s ListenableFuture, are under the Apache License 2.0.</string>
     <string name="about_licences_show">Show licence texts</string>

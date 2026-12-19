@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import androidx.test.uiautomator.UiDevice
 import com.infiniteroomlabs.yawta.e2e.TrackingFiles
 import com.infiniteroomlabs.yawta.ui.plan.PLAN_LIST_TAG
 import com.infiniteroomlabs.yawta.ui.plan.trackedInputTag
@@ -64,6 +65,8 @@ class NumberInputTest {
 
     @After
     fun putTheKeyboardSettingBack() {
+        device.setOrientationNatural()
+        device.unfreezeRotation()
         shell("settings put secure show_ime_with_hard_keyboard ${keyboardSetting ?: 0}")
         TrackingFiles.clear()
     }
@@ -114,24 +117,47 @@ class NumberInputTest {
             "bottom=${insets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom} window height=${view.height}"
     }
 
-    @Test
-    fun happy_with_the_keyboard_shown_the_last_input_and_its_refusal_are_above_it() {
+    private val device: UiDevice get() = UiDevice.getInstance(instrumentation)
+
+    /** Starts the app, taps the last input, and waits until the keyboard really is on the screen. */
+    private fun showKeyboardOnLastInput() {
         TrackingFiles.launch()
         compose.waitUntil(TIMEOUT_MS) {
             compose.onAllNodesWithText(NUMBERS_PLAN_NAME).fetchSemanticsNodes().isNotEmpty()
         }
         // The last item's input, at the bottom of the list.
+        scrollToLastInput()
+        lastInput.performClick()
+        waitForKeyboard()
+    }
+
+    private fun scrollToLastInput() {
         compose.waitUntil(TIMEOUT_MS) {
             runCatching { compose.onNodeWithTag(PLAN_LIST_TAG).performScrollToNode(hasText("Lift 10")) }.isSuccess
         }
-        lastInput.performClick()
-        // The trigger first: the keyboard really is on the screen, or the assertions below prove nothing.
-        // It slides in: the insets say "visible" a few frames before they have its height.
+    }
+
+    /** The trigger first: the keyboard slides in, and its insets say "visible" a few frames before a height. */
+    private fun waitForKeyboard() {
         val deadline = System.nanoTime() + TIMEOUT_MS * NANOS_PER_MS
         while (keyboardTop()?.let { it < rootView().height - MIN_KEYBOARD_PX } != true) {
             check(System.nanoTime() < deadline) { "the keyboard did not show: ${keyboardState()}" }
             Thread.sleep(POLL_MS)
         }
+    }
+
+    /** Turns the screen on its side as a person does; the activity is made again, from its saved state. */
+    private fun rotate() {
+        device.setOrientationLeft()
+        compose.waitUntil(TIMEOUT_MS) {
+            runCatching { compose.onNodeWithTag(PLAN_LIST_TAG).assertIsDisplayed() }.isSuccess
+        }
+        scrollToLastInput()
+    }
+
+    @Test
+    fun happy_with_the_keyboard_shown_the_last_input_and_its_refusal_are_above_it() {
+        showKeyboardOnLastInput()
 
         // A keyboard sends one key at a time; a minus sign is no number.
         lastInput.performTextInput("-")
@@ -158,6 +184,36 @@ class NumberInputTest {
         assertTrue("the keyboard is still shown", keyboardTop() != null)
     }
 
+    @Test
+    fun happy_a_keyboard_that_is_up_at_a_rotation_comes_back_with_the_input() {
+        showKeyboardOnLastInput()
+        lastInput.performTextInput("3")
+
+        rotate()
+
+        // The activity was made again and the focus given back to the input being edited, so the keyboard returns.
+        waitForKeyboard()
+    }
+
+    @Test
+    fun edge_a_keyboard_put_away_with_back_stays_away_after_a_rotation() {
+        // QA-2: Back hides the keyboard and leaves the focus in the input; the rotation then brought it back.
+        showKeyboardOnLastInput()
+        lastInput.performTextInput("3")
+        device.pressBack()
+        val deadline = System.nanoTime() + TIMEOUT_MS * NANOS_PER_MS
+        while (keyboardTop() != null) {
+            check(System.nanoTime() < deadline) { "the keyboard did not go: ${keyboardState()}" }
+            Thread.sleep(POLL_MS)
+        }
+
+        rotate()
+        // Whatever would bring the keyboard back does it within moments of the new screen's first frames.
+        Thread.sleep(SETTLE_MS)
+
+        assertTrue("the keyboard stays away: ${keyboardState()}", keyboardTop() == null)
+    }
+
     private companion object {
         const val NUMBERS_PLAN = "e2e/numbers.plan.json"
         const val NUMBERS_PLAN_NAME = "E2E Numbers Plan"
@@ -170,5 +226,6 @@ class NumberInputTest {
         const val TIMEOUT_MS = 60_000L
         const val NANOS_PER_MS = 1_000_000L
         const val POLL_MS = 100L
+        const val SETTLE_MS = 4_000L
     }
 }

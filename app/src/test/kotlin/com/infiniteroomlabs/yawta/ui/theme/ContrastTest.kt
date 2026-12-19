@@ -61,7 +61,7 @@ class ContrastTest {
     @Test
     fun happy_every_outline_that_identifies_a_control_has_3_to_1_against_the_screen_and_the_card() {
         for ((name, c) in themes()) {
-            // The empty set circle, the unselected sets pill, the outlined buttons, and the step buttons.
+            // The empty set circle, the unselected sets pill and day buttons, the outlined and step buttons.
             assertAtLeast(CONTROL, name, "muted outline on bg", c.muted, c.bg)
             assertAtLeast(CONTROL, name, "muted outline on surface", c.muted, c.surface)
             // The filled set circle and the selected pill and day, the today outline.

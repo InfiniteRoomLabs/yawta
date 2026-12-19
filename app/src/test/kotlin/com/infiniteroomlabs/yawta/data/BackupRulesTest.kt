@@ -139,7 +139,10 @@ class BackupRulesTest {
     }
 
     @Test
-    fun happy_the_cloud_section_asks_for_encryption_and_the_transfer_does_not_need_it() {
+    fun happy_no_section_holds_the_backup_back_on_a_phone_without_a_screen_lock() {
+        // K-20: backup is on. disableIfNoEncryptionCapabilities would leave a phone without a screen lock
+        // with no cloud copy on Android 12 and later only (the Android 11 file cannot say it), which
+        // narrows that decision (spec section 6, Phase 10 review gate).
         val root =
             DocumentBuilderFactory
                 .newInstance()
@@ -148,7 +151,7 @@ class BackupRulesTest {
                 .documentElement
         val cloud = root.getElementsByTagName("cloud-backup").item(0) as Element
         val transfer = root.getElementsByTagName("device-transfer").item(0) as Element
-        assertEquals("true", cloud.getAttribute("disableIfNoEncryptionCapabilities"))
+        assertEquals("", cloud.getAttribute("disableIfNoEncryptionCapabilities"))
         assertEquals("", transfer.getAttribute("disableIfNoEncryptionCapabilities"))
     }
 

@@ -425,7 +425,7 @@ e2e_app_id=com.infiniteroomlabs.yawta
 # test's result also depends on the device, so every gate run runs them.
 run_e2e() {
   echo "== e2e =="
-  local sdk adb accel serials why
+  local sdk adb accel why
   [ -n "${ANDROID_HOME:-}" ] || {
     echo "e2e: ANDROID_HOME is not set; run the gate as 'mise run check'"
     return 1
@@ -440,17 +440,15 @@ run_e2e() {
   # not, is scripts/lib/e2e-device.sh's: an emulator is taken only when the
   # app's absence is shown, and the step fails when it cannot be.
   e2e_pick_devices "$adb" "${E2E_DEVICE_SERIAL:-}" "$e2e_app_id" || return 1
-  serials=$e2e_serials
-  listed=$e2e_listed
-  if [ -n "$serials" ]; then
+  if [ -n "$e2e_serials" ]; then
     # What the run does to such a device, observed in Phase 6 QA (spec section 11, callout of
     # 2026-12-15): the plugin installs the app, the test APK, and the orchestrator's two APKs and
     # removes all four at the end; the verifier setting it changes, it was not seen restoring.
-    echo "e2e: on the device(s) $serials (passed to Gradle as ANDROID_SERIAL). The run installs the debug build, the test APK, and the test orchestrator's two APKs, and removes all four, the app's data included, when it ends; while it lasts, androidx.test.services holds storage, network, and package-query permissions there, and the Android Gradle plugin sets the global setting verifier_verify_adb_installs to 0, which it was not seen setting back."
-    ANDROID_SERIAL="$serials" e2e_test :app:connectedDebugAndroidTest
+    echo "e2e: on the device(s) $e2e_serials (passed to Gradle as ANDROID_SERIAL). The run installs the debug build, the test APK, and the test orchestrator's two APKs, and removes all four, the app's data included, when it ends; while it lasts, androidx.test.services holds storage, network, and package-query permissions there, and the Android Gradle plugin sets the global setting verifier_verify_adb_installs to 0, which it was not seen setting back."
+    ANDROID_SERIAL="$e2e_serials" e2e_test :app:connectedDebugAndroidTest
     return
   fi
-  if [ -n "$listed" ]; then why="adb lists no device the gate may use"; else why="adb lists no device"; fi
+  if [ -n "$e2e_listed" ]; then why="adb lists no device the gate may use"; else why="adb lists no device"; fi
   if ! accel=$("$sdk/emulator/emulator" -accel-check 2>&1 | tr -d '\r'); then
     printf '%s\n' "$accel"
     echo "e2e: $why, and the emulator cannot run here: this machine offers it no hardware virtualization (KVM on Linux, the Windows Hypervisor Platform on Windows)."

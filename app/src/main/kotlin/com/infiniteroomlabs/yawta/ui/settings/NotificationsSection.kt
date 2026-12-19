@@ -31,13 +31,15 @@ internal fun NotificationsSection(
     val channelOff = appAllowed && reminders.permission != NotificationPermission.ALLOWED
     val permission = if (appAllowed) reminders.permission else timers.permission
     val allowed = permission == NotificationPermission.ALLOWED
+    // With only the reminders' channel off, timer alerts still show: the value says so, not "Not allowed".
+    val value =
+        when {
+            allowed -> R.string.settings_notifications_allowed
+            channelOff -> R.string.settings_notifications_timers_only
+            else -> R.string.settings_notifications_denied
+        }
     SettingsSection(R.string.settings_notifications_heading) {
-        LabelledValue(
-            R.string.settings_notifications,
-            stringResource(
-                if (allowed) R.string.settings_notifications_allowed else R.string.settings_notifications_denied,
-            ),
-        )
+        LabelledValue(R.string.settings_notifications, stringResource(value))
         if (!allowed) {
             Text(
                 stringResource(
@@ -57,7 +59,7 @@ internal fun NotificationsSection(
 
 /** "Allow notifications" while the system can still ask, else "Open notification settings". */
 @Composable
-internal fun PermissionButton(
+private fun PermissionButton(
     permission: NotificationPermission,
     onPermission: () -> Unit,
 ) {

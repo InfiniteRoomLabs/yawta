@@ -24,8 +24,8 @@ A plan is one JSON file of at most 256 KB, written by you in any text editor. Wh
 The parts of a plan:
 
 - `schemaVersion` is `1`; `id` names the plan (lowercase letters, digits, and hyphens, at most 40 characters) and `name` is what the app shows.
-- `week` gives each weekday a day type; `dayTypes` describes each day type (its label, a summary, the `blocks` it shows, and optionally a `session` with a `start` and `end` time, which is what a reminder is set from); `blocks` holds the blocks, each with a title and its `items`.
-- An item is `sets` (the app shows one circle for each set; you tap a circle when you finish a set) or `check` (one Mark done button). It can have a `dose`, a `cue`, a `restSeconds`, up to three `timers`, and up to four tracked fields in `track`: a number you enter on each day (a weight, a speed), with a unit, a start value, and a step for its minus and plus buttons.
+- `week` gives each weekday a day type; `dayTypes` describes each day type (its label, a summary, the `blocks` it shows, and optionally a `session` with a `start` time and an optional `end` time; the start is what a reminder is set from); `blocks` holds the blocks, each with a title and its `items`.
+- An item is `sets` (the app shows one circle for each set; you tap a circle when you finish a set) or `check` (one Mark done button). It can have a `dose`, a `cue`, a `restSeconds`, up to three `timers`, and up to four tracked fields in `track`: a number you enter on each day (a weight, a speed), with a `key` and a `label`, and optionally a unit, a start value, and a step for its minus and plus buttons.
 
 A small plan that the app accepts (the app's own tests check that it does):
 
@@ -90,11 +90,11 @@ Import the file in the app:
 
 The app checks the file first and shows the plan's name, its number of training days, and its number of items; the plan is replaced only when you confirm. A file with a mistake is not imported: the app says how many problems it found and shows the first one and where it is, and your current plan stays as it was. If the new file has the same `id` as the plan you have and another name, the confirmation says so, because the progress you saved is kept by plan `id` and will be shown for the new plan. Changing a plan's `id` starts its progress afresh; the old progress stays on the phone, unused, until you clear the app's data. Settings, then Restore sample plan, brings back the bundled sample.
 
-Your real plan is yours: it is read from the file you choose and kept on the phone only.
+Your real plan is yours: it is read from the file you choose and kept on the phone, and in Android's backup if that is on (below).
 
 ## What the app stores, and what it backs up
 
-Everything is in the app's private storage on the phone, in four files that no other app can read:
+Everything is in the app's private storage on the phone, in these files, which no other app can read:
 
 | File | Holds |
 |---|---|
@@ -102,13 +102,23 @@ Everything is in the app's private storage on the phone, in four files that no o
 | `files/datastore/progress.json` | The sets you ticked and the numbers you entered, for each day and plan. |
 | `files/datastore/settings.json` | Your settings: reminders, the lead time, the timer sound, your choice of sets for each plan, and a note of the last reminder shown. |
 | `files/datastore/timer.json` | The timer that is running, if one is. |
+| `files/plan/active.json.bad` | A plan file the app could not read at its start, set aside so that the sample shows instead. Absent unless that happened; the next import removes it. |
+| `files/datastore/reset` | A note that a saved file could not be read and was reset, kept until the app has told you once. |
 
 The app has no network permission: it cannot send anything anywhere, and it collects nothing about you. It asks Android for these permissions and no others: notifications (to show timer alerts and session reminders), exact alarms (so a timer and a reminder come on time), vibration (a timer that ends), and being told when the phone has restarted (to set the next reminder again). One more entry of the app's own libraries is in its manifest, a permission only the app itself can hold; it grants nothing and Android does not show it. There is no account and no export: the files above are the only copy the app keeps.
 
-**Backup.** If Android's backup is on for your phone (on many phones: Settings, System, Backup), Android's own backup copies three of the files to your Google account, and a phone-to-phone transfer copies them to the new phone: the plan, the progress, and the settings. The timer is never copied: it belongs to the phone it ran on. The copy in your Google account is made only when the phone has a screen lock, since Android encrypts the backup with it. A restored file is checked like any other; a file the app cannot read is reset to its defaults and the app tells you once ("Saved data was unreadable and has been reset"). The notification permission is not part of a backup: after a restore on another phone, Settings, Notifications, says whether it is allowed.
+**Backup.** If Android's backup is on for your phone (on many phones: Settings, System, Backup), Android's own backup copies three of the files to your Google account, and a phone-to-phone transfer copies them too: the plan, the progress, and the settings. The timer is never copied: it belongs to the phone it ran on. Android uploads the copy to your Google Drive, protected by your Google account's credentials; on Android 9 and newer it is also end-to-end encrypted with the phone's PIN, pattern, or password, if the phone has a screen lock. yawta is not on Google Play, so setting up a new phone does not install it: install the APK there (above), and Android can restore the copy at that install; reminders start once you have opened the app on that phone. A restored file is checked like any other; a file the app cannot read is reset to its defaults and the app tells you once ("Saved data was unreadable and has been reset"). Whether the notification permission comes back with a restore is up to Android: after a restore, Settings, Notifications, says whether it is allowed.
 
 **Removing it.** In the phone's own settings, Apps, then yawta, then Storage, then Clear data (the wording differs between phones), removes the plan, the progress, the settings, and the timer; uninstalling the app does the same. A backup that Android already made stays in your Google account until you delete it there.
 
 ## Reminders and timers
 
 Session reminders are off until you turn them on in Settings; the app asks once, after the first plan you import that has sessions. Both reminders and timer alerts need the notification permission. Settings, then Notifications, says whether it is allowed and has the button that asks for it or opens the phone's settings for the app. A reminder comes at the session's start minus the time you choose; after a restart of the phone the app sets the next reminder again by itself, but after a force stop (Settings, Apps, yawta, Force stop) Android cancels the app's alarms and nothing comes until you open the app once. The [README](../README.md) has the details and the other known limits.
+
+## Large text, screen readers, and the keyboard
+
+The screens follow the phone's font size. At the largest size the week strip scrolls sideways and the labels of the bottom navigation shrink to stay on one line. Every button is at least 48 dp by 48 dp and has a name a screen reader can say.
+
+While you type a number, the keyboard covers the navigation bar and the timer bar; the list ends above the keyboard and the number you are typing stays in view. A number the app refuses ("Enter a number from 0 to 100000.") shows under its input and scrolls into view, and a screen reader says it as it appears. If you turn the phone while you type, the same input has the focus again and the keyboard comes back, unless you had put the keyboard away with the Back button first.
+
+These are checked by tests that read the names, states, and sizes a screen reader is given, and by device tests with the keyboard on the screen. TalkBack's speech itself was not heard on a device, so how it sounds is not shown.

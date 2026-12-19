@@ -19,6 +19,7 @@ import com.infiniteroomlabs.yawta.ui.plan.PlanActions
 import com.infiniteroomlabs.yawta.ui.plan.PlanUiState
 import com.infiniteroomlabs.yawta.ui.theme.YawtaTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -81,6 +82,9 @@ class NavigationLabelsTest {
             label(text).assertIsDisplayed()
             val laid = layout(text)
             assertEquals("$text is on one line at font scale $fontScale", 1, laid.lineCount)
+            // One line is what maxLines = 1 gives by itself; the text must also fit on it, not be cut.
+            val cut = laid.multiParagraph.didExceedMaxLines || laid.hasVisualOverflow
+            assertFalse("$text is cut at font scale $fontScale", cut)
         }
         // The items are tall enough to touch.
         for (text in labels) compose.onNode(hasText(text) and hasClickAction()).assertHeightIsAtLeast(48.dp)

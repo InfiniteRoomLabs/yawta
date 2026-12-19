@@ -52,6 +52,8 @@
 #   backup-drops       a path under files/ that the backup leaves out although it should carry it
 #   backup-corrupts    a path under files/ that the backup carries changed
 #   backup-rejected    present: the transport rejects the app whatever it was told
+#   wipe-fails         present: `bmgr wipe` fails (the transport answers an error)
+#   (a set that `bmgr wipe` or `bmgr enable false` took out of the transport is kept in backup.wiped, for a test to read)
 #   reset-notice-on-start, set-plan-aside-on-start  present: starting the app writes the reset notice,
 #                      or sets the plan aside (what an app does with a store it cannot read)
 #   restore-nothing    present: installing the app again restores nothing from the backup
@@ -269,7 +271,18 @@ shell)
     ;;
   "bmgr enable false")
     : >"$dir/bmgr-disabled"
+    mv "$dir/backup" "$dir/backup.wiped" 2>/dev/null || true # the platform wipes the whole transport when the manager is turned off; the test reads what it held
     echo "Backup Manager now disabled"
+    ;;
+  "bmgr wipe "*)
+    # bmgr wipe <transport> <package>: takes that package's set out of the transport (and nothing of another package's)
+    if [ -f "$dir/wipe-fails" ]; then
+      echo "Unknown transport"
+      exit 1
+    fi
+    mv "$dir/backup" "$dir/backup.wiped" 2>/dev/null || true # a test reads what the transport held
+    wanted=${cmd#bmgr wipe }
+    echo "Wiped backup data for ${wanted#* } on ${wanted%% *}"
     ;;
   "bmgr transport "*)
     wanted=${cmd#bmgr transport }

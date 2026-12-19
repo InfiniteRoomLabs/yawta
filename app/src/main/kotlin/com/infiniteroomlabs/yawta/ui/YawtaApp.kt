@@ -90,16 +90,21 @@ fun YawtaApp(
     ImportMessage(imports, snackbar, actions.onMessageShown)
     ImportDialogs(imports, actions, import.reminders.settings.enabled)
     BackHandler(enabled = destination != Destination.PLAN) { destination = Destination.PLAN }
-    // imePadding: the keyboard takes room from the screen, so the list ends above it and a number input
-    // with its refusal under it can be scrolled into the part that shows (edge to edge, the window
-    // does not resize by itself).
     Scaffold(
-        modifier = Modifier.imePadding(),
         containerColor = LocalYawtaColors.current.bg,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = { BottomBars(timers, destination) { destination = it } },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+        // imePadding on the content only: the keyboard covers the navigation and timer bars, and the
+        // content ends above it, so a number input with its refusal under it can be scrolled into the
+        // part that shows (edge to edge, the window does not resize by itself).
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding(),
+        ) {
             if (state !is PlanUiState.Ready) {
                 Loading()
             } else {

@@ -181,12 +181,7 @@ dev_pass signer "both APKs verify and carry the certificate the repository varia
 # --- install and seed ------------------------------------------------------------------------------
 from_apk="$dir/$from_tag/yawta-$from_name.apk"
 to_apk="$dir/$to_tag/yawta-$to_name.apk"
-dev_install "$(dev_local "$from_apk")" || {
-  tr -d '\r' <"$work/install.out" | tail -n 3
-  dev_fail install "adb install -R of $from_tag failed (a copy of the app there is never replaced)"
-}
-installed=1
-first_install=$(dev_first_install)
+dev_install_or_fail install "$from_apk" "adb install -R of $from_tag failed (a copy of the app there is never replaced)"
 [ "$(dev_version)" = "$from_name" ] && [ "$(dev_version_code)" = "$from_code" ] ||
   dev_fail install "the device holds version $(dev_version) ($(dev_version_code)), not $from_name ($from_code)"
 install_ok=ok

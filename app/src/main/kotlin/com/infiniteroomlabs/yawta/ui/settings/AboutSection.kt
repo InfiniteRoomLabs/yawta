@@ -40,16 +40,14 @@ private const val LICENCES_DIRECTORY = "licenses"
  * collects nothing, the address of its repository as text, and the licences of the app, its fonts,
  * and its libraries, whose full texts show under the Licences button (they are in the app's
  * assets, read when the button is pressed).
- *
- * @param versionName the version the app shows; the build's own.
  */
 @Composable
-internal fun AboutSection(versionName: String = BuildConfig.VERSION_NAME) {
+internal fun AboutSection() {
     val colors = LocalYawtaColors.current
     var showLicences by rememberSaveable { mutableStateOf(false) }
     SettingsSection(R.string.about_heading) {
         Text(
-            stringResource(R.string.about_name_version, stringResource(R.string.app_name), versionName),
+            stringResource(R.string.about_name_version, stringResource(R.string.app_name), BuildConfig.VERSION_NAME),
             style = MaterialTheme.typography.titleSmall,
             color = colors.ink,
         )

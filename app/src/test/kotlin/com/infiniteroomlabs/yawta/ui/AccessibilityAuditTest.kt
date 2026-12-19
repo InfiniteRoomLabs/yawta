@@ -71,17 +71,17 @@ class AccessibilityAuditTest {
 
     private fun interactive(): List<SemanticsNode> = compose.onAllNodes(controls).fetchSemanticsNodes()
 
-    /** What a screen reader says for [node]: its text, its description, or the text typed into it. */
+    /** What a screen reader says for [node]: its text, description, hint (a text field's name), or typed text. */
     private fun name(node: SemanticsNode): String =
         listOfNotNull(
             node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "),
+            node.config.getOrNull(SemanticsProperties.HintText),
             node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" "),
             node.config.getOrNull(SemanticsProperties.EditableText)?.text,
         ).joinToString(" ").trim()
 
     private fun audit(destination: String) {
         open(destination)
-        compose.waitForIdle()
         val where = "$destination at font scale $fontScale in the ${if (dark) "dark" else "light"} theme"
         val density = compose.density.density
 
@@ -139,15 +139,6 @@ class AccessibilityAuditTest {
     @Config(qualifiers = "w411dp-h3000dp")
     fun happy_every_screen_passes_on_a_411_dp_screen_at_both_sizes_in_both_themes() =
         auditAll(listOf(1f, 2f), listOf(false, true))
-
-    @Test
-    fun happy_each_destination_opens_from_its_name() {
-        show()
-        for (destination in DESTINATIONS) {
-            open(destination)
-            compose.onNode(hasText(destination) and hasClickAction()).assertExists()
-        }
-    }
 
     private companion object {
         val DESTINATIONS = listOf("Plan", "Notes", "Log", "Settings")

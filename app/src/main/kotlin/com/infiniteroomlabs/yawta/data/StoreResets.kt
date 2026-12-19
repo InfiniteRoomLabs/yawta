@@ -39,4 +39,14 @@ class StoreResets(
         raised.value = false
         marker?.delete()
     }
+
+    /**
+     * A directory where a store's file belongs (the app never makes one; something else on the phone, or
+     * a restore that is not the platform's, might) cannot be read as data and cannot be written over, so every
+     * read and write of the store would fail for ever. It is removed with what it holds, and the user
+     * is told once, as for any file the store cannot read. A directory that cannot be removed is left.
+     */
+    fun clearDirectoryAt(file: File) {
+        if (file.isDirectory && file.deleteRecursively()) raise()
+    }
 }

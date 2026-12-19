@@ -89,22 +89,25 @@ class AppContainer(
     // file, and a write a screen started finishes even when the screen is gone.
     private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** A state store's file; a directory in its place is removed first and the user is told (spec section 6). */
+    private fun storeFile(name: String): File = File(filesDir, name).also(storeResets::clearDirectoryAt)
+
     /**
      * The progress store (spec section 6, F-17), `files/datastore/progress.json`. Made on first use,
      * so a container nobody reads progress from never opens the file.
      */
     val progressStore: ProgressStore by lazy {
-        DataStoreProgressStore.create(File(filesDir, PROGRESS_FILE), storeScope, storeResets)
+        DataStoreProgressStore.create(storeFile(PROGRESS_FILE), storeScope, storeResets)
     }
 
     /** The settings store (spec section 6, F-11), `files/datastore/settings.json`, made on first use. */
     val settingsStore: SettingsStore by lazy {
-        DataStoreSettingsStore.create(File(filesDir, SETTINGS_FILE), storeScope, storeResets)
+        DataStoreSettingsStore.create(storeFile(SETTINGS_FILE), storeScope, storeResets)
     }
 
     /** The timer store (spec section 6, F-10), `files/datastore/timer.json`, made on first use. */
     val timerStore: TimerStore by lazy {
-        DataStoreTimerStore.create(File(filesDir, TIMER_FILE), storeScope, storeResets)
+        DataStoreTimerStore.create(storeFile(TIMER_FILE), storeScope, storeResets)
     }
 
     /** The elapsed time since boot, which the timer's end is on (spec K-05). */

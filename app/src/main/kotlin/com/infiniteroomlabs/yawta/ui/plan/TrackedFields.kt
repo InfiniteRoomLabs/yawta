@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.hintText
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -299,7 +300,7 @@ private fun TrackedInput(
                         .weight(1f)
                         .defaultMinSize(minWidth = MIN_FIELD_WIDTH)
                         .testTag(trackedInputTag(item.id, field.key))
-                        .semantics { contentDescription = described },
+                        .semantics { hintText = described },
                 onSet = onSet,
             )
             if (field.step != null) {
@@ -308,20 +309,24 @@ private fun TrackedInput(
                 }
             }
         }
-        if (typed == TypedValue.Refused) ErrorLine(stringResource(R.string.track_refused))
-        if (unsaved) ErrorLine(stringResource(R.string.track_not_saved))
+        if (typed == TypedValue.Refused) ErrorLine(stringResource(R.string.track_refused), input.focused)
+        if (unsaved) ErrorLine(stringResource(R.string.track_not_saved), input.focused)
     }
 }
 
 /**
  * One line under an input that says what is wrong with it. It is brought into view when it appears
- * (it can sit below the fold of the list, or behind the keyboard), and it is a live region, so a
- * screen reader says it as it appears, not only when the user reaches it.
+ * under the input being edited ([bring]: it can sit below the fold of the list, or behind the
+ * keyboard); a line that is composed again when its row scrolls back into the list moves nothing.
+ * It is a live region, so a screen reader says it as it appears, not only when the user reaches it.
  */
 @Composable
-private fun ErrorLine(text: String) {
+private fun ErrorLine(
+    text: String,
+    bring: Boolean,
+) {
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(Unit) { requester.bringIntoView() }
+    LaunchedEffect(Unit) { if (bring) requester.bringIntoView() }
     Text(
         text,
         modifier = Modifier.bringIntoViewRequester(requester).semantics { liveRegion = LiveRegionMode.Polite },
@@ -351,7 +356,7 @@ private fun NumberInput(
     val focusManager = LocalFocusManager.current
     val memory = LocalFocusMemory.current
     val requester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (memory.takeRestore(input.focusKey)) requester.requestFocus() }
+    LaunchedEffect(Unit) { if (memory?.takeRestore(input.focusKey) == true) requester.requestFocus() }
     val refused = { text: String -> TrackedValues.parse(text, separator, grouping) == TypedValue.Refused }
     val problem =
         when {
@@ -374,7 +379,7 @@ private fun NumberInput(
                 .focusRequester(requester)
                 .semantics { problem?.let { error(it) } }
                 .onFocusChanged {
-                    if (it.isFocused) memory.gained(input.focusKey)
+                    if (it.isFocused) memory?.gained(input.focusKey)
                     input.focusChanged(it.isFocused, refused(input.text), onSet)
                 },
         singleLine = true,
@@ -384,7 +389,7 @@ private fun NumberInput(
         keyboardActions =
             KeyboardActions(
                 onDone = {
-                    memory.released()
+                    memory?.released()
                     focusManager.clearFocus()
                     input.settle(shown)
                 },

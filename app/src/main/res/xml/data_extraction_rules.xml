@@ -17,7 +17,7 @@
     backup_rules.xml for Android 11 and earlier; BackupRulesTest keeps them equal.
 -->
 <data-extraction-rules>
-    <cloud-backup disableIfNoEncryptionCapabilities="true">
+    <cloud-backup>
         <include domain="file" path="plan/active.json" />
         <include domain="file" path="datastore/progress.json" />
         <include domain="file" path="datastore/settings.json" />

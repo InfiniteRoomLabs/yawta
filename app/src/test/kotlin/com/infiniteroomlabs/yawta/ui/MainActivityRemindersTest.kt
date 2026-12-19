@@ -212,9 +212,11 @@ class MainActivityRemindersTest {
             Settings.ACTION_APP_NOTIFICATION_SETTINGS,
             shadowOf(started.get()).nextStartedActivity?.action,
         )
-        // The state is told once: the app's own permission is allowed, and the one line says it is the channel.
+        // The state is told once: the app's own permission is allowed, so timer alerts show, and the one line
+        // says it is the channel.
         compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText("Timer alerts and session reminders"))
-        compose.onAllNodesWithText("Not allowed").assertCountEquals(1)
+        compose.onAllNodesWithText("Not allowed").assertCountEquals(0)
+        compose.onAllNodesWithText("Timer alerts only").assertCountEquals(1)
     }
 
     private companion object {

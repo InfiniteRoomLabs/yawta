@@ -518,13 +518,22 @@ abstract class CheckManifestPermissions : DefaultTask() {
         }
     }
 
-    /** Spec section 7, "Backup": the application names both rule files (API 31 and later, and below). */
+    /**
+     * Spec section 7, "Backup": backup is on, the application names both rule files (API 31 and later, and
+     * below), and sets none of the attributes that change how a backup is made or restored.
+     */
     private fun backupProblems(applications: List<org.w3c.dom.Element>): List<String> {
         val application = applications.singleOrNull() ?: return listOf("has no single <application> element")
-        return BACKUP_ATTRIBUTES.mapNotNull { (attribute, expected) ->
-            val actual = ManifestXml.android(application, attribute)
-            if (actual == expected) null else "android:$attribute is '$actual', spec section 7 requires '$expected'"
-        }
+        val named =
+            BACKUP_ATTRIBUTES.mapNotNull { (attribute, expected) ->
+                val actual = ManifestXml.android(application, attribute)
+                if (actual == expected) null else "android:$attribute is '$actual', spec section 7 requires '$expected'"
+            }
+        val extra =
+            BACKUP_ABSENT
+                .filter { ManifestXml.android(application, it).isNotEmpty() }
+                .map { "android:$it is set; spec section 7 allows none of $BACKUP_ABSENT" }
+        return named + extra
     }
 
     private fun declarationProblem(
@@ -561,7 +570,14 @@ abstract class CheckManifestPermissions : DefaultTask() {
             mapOf(
                 "dataExtractionRules" to "@xml/data_extraction_rules",
                 "fullBackupContent" to "@xml/backup_rules",
+                "allowBackup" to "true",
             )
+
+        /**
+         * Attributes that change what a backup is or how it is restored, which a library's manifest could merge into
+         * `<application>` when the app sets none (Phase 10 security finding 5): the app names none of them.
+         */
+        val BACKUP_ABSENT = listOf("backupAgent", "fullBackupOnly", "restoreAnyVersion", "backupInForeground")
 
         /** Spec section 7: nothing is exported but the launcher activity. */
         val EXPORTED_COMPONENTS = setOf("com.infiniteroomlabs.yawta.ui.MainActivity")
