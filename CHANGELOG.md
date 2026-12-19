@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- `SECURITY.md` now says where the signing secrets really are (the release environment on GitHub), `docs/release.md` says that the signing certificate's digest can be read in a release run's log while GitHub keeps it, and the README's list of what the redaction check does not read names the author, committer, and tagger lines.
+
+### Added
+
+- A public-readiness audit of the repository's history and of what is public on GitHub, with its report in `docs/phases/11/reports/`.
+
 ## [0.8.0] - 2026-12-18
 
 This release is about using yawta with large text, with a screen reader, and with the keyboard on the screen, and about what leaves the phone. Settings has an About group with the version, the repository's address, and the licences. A backup still keeps your plan, your progress, and your settings, and now leaves out the running timer. A number you type that the app refuses now comes into view above the keyboard. There is a user guide in the repository. Your data is read and written as before, and the app asks for no new permission.

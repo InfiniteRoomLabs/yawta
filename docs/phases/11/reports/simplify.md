@@ -1,0 +1,33 @@
+# Phase 11 -- simplification lane
+
+Saved by the lead from the returned text, since the harness refused the agent its report file. Unchanged except that non-ASCII characters were replaced.
+
+
+**Verdict: OPTIONAL**
+
+Scope: `git show eec0411`, read once: `docs/phases/11/reports/audit.md` and the four changed sentences. Nothing was run, edited, or created. No finding blocks the merge. Findings 1 and 2 are the two worth taking; the rest are polish.
+
+1. **`docs/phases/11/reports/audit.md:89` -- the heading is stale in the commit that carries it.** "Doc corrections made (uncommitted)" is committed together with the four corrections it calls uncommitted. Line 3 already says the lead saved the text unchanged apart from non-ASCII characters, so either extend that note or change the heading. Proposed heading: `## Doc corrections made (committed with this report)`. If the body is to stay verbatim, add to line 3 instead: `The corrections it calls uncommitted are in the same commit as this report.`
+
+2. **`CLAUDE.md:216` and `docs/progress.md:12` -- the same fact is now worded two ways.** The phase changed CLAUDE.md to "the two draft-spec commits of 2026-12-04 and 2026-12-07, made before the planning session". `docs/progress.md:12` still says "the two commits of the first planning day that a tool authored (a no-reply address of the tool's maker, nothing private)", which is the wording item 3 of the audit calls wrong. Proposed for `docs/progress.md:12`, if that line is living status and not a dated ledger entry: `A whole-history run of --commits now refuses the two draft-spec commits of 2026-12-04 and 2026-12-07 (CLAUDE.md, Gotchas, the identity guard); pushes are not affected, since the push hook reads only what the remote lacks.` Whether the two descriptions of the addresses agree ("a no-reply address of the tool's maker" against "neither GitHub's nor a placeholder") is a claim question for the code-review lane. `docs/phases/9.1.1/reports/fix-round.md:55` has the old wording too, but it is a historical report and should stay.
+
+3. **`docs/phases/11/reports/audit.md:10-12` -- the first two verdict bullets say one thing, and the third names an item the reader has not met.** "New leaks: none" and "Private values found: none in ..." are the same result. "The item the first audit found" is not explained until line 70. Proposed, as two bullets:
+   - `**New leaks or private values:** none in the 31 new commits, their 128 file versions, file names, messages, and author and committer lines, in the 3 commits only pull request 19's ref holds, in the text of pull requests 18 and 19, in the v0.8.0 release, in the 4 newest workflow logs, or in the template issue.`
+   - `**The one item the first audit found at HEAD** (an absolute path of a development machine in a committed report): fixed at HEAD, still in history under a release tag.`
+
+   With that, line 68 ("New since the first audit: none") and the second bullet under "What is the owner's to accept" (line 84) say it a third time. They can stay as section anchors, but line 70 could shrink to `**Re-checked:** the path named in the verdict. The earlier version cannot be rewritten out of history (spec R-12).`
+
+4. **`docs/phases/11/reports/audit.md:24` and `:31` -- three things a reader outside the audit cannot follow.**
+   - `--message-file` is used from row 7 on and never explained. Proposed at first use (row 7): `... then mise run redact -- --message-file (the check's mode for one text file)`.
+   - Row 14 says "the account-name check on the report's current text" without saying which report or which check. Proposed: `... and the account-name needle (see "Shape scan") on the current text of the report the first audit named`.
+   - Line 6 and row 12 bring in "one issue filed on the template repository" without saying why another repository's issue is in scope. One clause there would do (for example, that it was filed from this work in the same window). The auditor has to supply the reason; I cannot derive it from the diff.
+
+5. **`SECURITY.md:5` -- one sentence carries four facts and a parenthesis, and the "not set up yet" state is now in three places.** The other two are `docs/release.md:64` and `docs/release.md:33` with `:56`. `CLAUDE.md:102` still lists the `fnox exec -- mise run release:build` command without that caveat. Proposed, same facts, two sentences: `Secrets never live in this repository. The release workflow reads the signing secrets from the repository's release environment on GitHub, which only a v* tag can deploy to. A signed build on the owner's machine is not set up yet; when it is, it gets them per command with fnox exec -- from a gitignored fnox.toml (docs/release.md, "Local signed builds").` A shorter form that leaves the mechanism to `docs/release.md` alone (`...is not set up yet (docs/release.md, "Local signed builds").`) would remove one place to keep in step. It drops the `fnox` detail from this file, so it is the owner's call.
+
+6. **`docs/release.md:95` -- the new middle sentence is 70 words with four clauses.** Proposed split, no fact changed: `Reading the variable through the API needs access to the repository. Its value is not hidden, though: it is a variable, not a secret, so the build job's log of every Release run lists it unmasked in the environment of the step that builds the APK. Anyone signed in to GitHub can read that log for as long as GitHub keeps it (90 days, the repository's log retention). Once no such log is kept, ...` The paragraph sits well beside step 3 at line 93 ("it is public, but keep it out of reports and commits"); no duplication needs action.
+
+7. **`README.md:70` and `CLAUDE.md:39` -- two hand-kept lists of what the redaction check does not read.** The phase's addition brings them into step on author and committer names, and the README wording is fine as it is. They still differ: CLAUDE.md also lists "GitHub's merge commit message" and says "release text edited on GitHub" where the README says "a release's notes". That difference predates this phase, so no change is proposed here. It is noted because whoever edits one list next has to edit the other.
+
+8. **`docs/phases/11/reports/audit.md:3-5` -- small.** There are two blank lines between the provenance note and the first paragraph (lines 4-5); one is enough. Nothing else in the table or the "Shape scan" list is worth shortening: the bracketed control counts are explained once at line 37, and the rows read on their own apart from the points in finding 4.
+
+**Not proposed:** any change to the table's counts, the "How sure" and "cannot see" sections, or the `.results` line. They are dense but each sentence carries a fact stated once.
