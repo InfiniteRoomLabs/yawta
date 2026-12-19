@@ -1,9 +1,8 @@
 # Phase 11 -- public-readiness audit
 
-Saved by the lead from the returned text, since the harness refused the agent its report file. Unchanged except that non-ASCII characters were replaced.
+Saved by the lead from the returned text, since the harness refused the agent its report file. Reworded in the fix round where the review lanes asked (their reports are beside this one); the counts are as of the audit, before this phase's own branch and pull request existed.
 
-
-A second public-readiness audit, run on 2026-12-18. The first audit (same day) covered `main` at `1f4c9e2`, every pull request ref, and the public text on GitHub. This one covers what came after: Phase 10 (pull request 18, merged as `9b91981`, released as v0.8.0), pull request 19 (a throwaway release rehearsal, closed without merging, branch deleted), the v0.8.0 release, the newest run of each workflow, and one issue filed on the template repository. It also re-checks the one item the first audit found at `HEAD`. History was not rewritten, no ref was deleted on GitHub, and nobody was contacted.
+A second public-readiness audit, run on 2026-12-18. The first audit (same day) covered `main` at `1f4c9e2`, every pull request ref, and the public text on GitHub. This one covers what came after: Phase 10 (pull request 18, merged as `9b91981`, released as v0.8.0), pull request 19 (a throwaway release rehearsal, closed without merging, branch deleted), the v0.8.0 release, the newest run of each workflow, and one issue filed on the template repository. It also re-checks the one item the first audit found in the current tree. The template repository's issue is in scope because it was filed from this work in the same window. History was not rewritten, no ref was deleted on GitHub, and nobody was contacted.
 
 ## Verdict
 
@@ -21,14 +20,14 @@ A second public-readiness audit, run on 2026-12-18. The first audit (same day) c
 | 4 | Pull request 18's ref | `git fetch --no-tags origin '+refs/pull/18/head:refs/remotes/pull/18'`, then `git merge-base --is-ancestor` | 1 ref | Its head (`f5286d3`) is an ancestor of `main`, so rows 1-2 cover it. |
 | 5 | Pull request 19's ref | the same fetch for 19, then `mise run redact -- --commits origin/main..pull/19`, plus the shape scan | 3 commits, 3 file versions (one throwaway workflow, three versions) | `redaction-check: clean (commits: 3, file versions: 3)`. Shapes clean. The workflow makes a key for the run on the runner and uses no secret. |
 | 6 | Author and committer addresses | `git log --format='%ae%n%ce'`, domain count | 68 lines (range 62, pull request 19 6) | 67 are the owner's GitHub no-reply address; 1 is `noreply@github.com`, GitHub as committer of its merge. No other address. |
-| 7 | Author and committer names | `git log --format='%an%n%cn'` to a file, then `mise run redact -- --message-file` | 68 lines | clean. These are the same names as on every earlier commit. |
+| 7 | Author and committer names | `git log --format='%an%n%cn'` to a file, then `mise run redact -- --message-file` | 68 lines | Not on the term list, and public by design: the same names as on every earlier commit. This row proves nothing more than that (`--message-file` is the check's mode for one text file). |
 | 8 | Text of pull requests 18 and 19: title, body, conversation comments, reviews, review comments | `gh api repos/InfiniteRoomLabs/yawta/pulls/<n>`, `.../issues/<n>/comments`, `.../pulls/<n>/comments`, `.../pulls/<n>/reviews`, each to a file, then `--message-file` and the shape scan | 2 titles and bodies, 1 comment, 0 reviews, 0 review comments | clean |
 | 9 | Force pushes on pull request branches | `gh api .../issues/<n>/timeline` | 30 and 32 commit events | No force push on either branch, so neither left an orphaned commit behind. Every commit of pull request 18 is on `main`; pull request 19 adds the 3 commits of row 5. |
 | 10 | The v0.8.0 release | `gh api .../releases/tags/v0.8.0` to a file, then `--message-file` and the shape scan; `gh release download v0.8.0 -p '*.sha256'` | 1 set of notes, 2 asset names | Clean. It is published, immutable, and the latest. The checksum file's digest equals GitHub's own digest of the APK. |
-| 11 | Newest run of each workflow (Release, CI, Dependency metadata, Release rehearsal) | `gh run view <id> --log` to a file, then `--message-file` and the shape scan | 4 logs, 4657 lines | Terms clean. The only home paths are the runner's own (472 lines). No address, no IP (one version string has the shape of one), no token or key. The four signing secrets show as `***`. The certificate digest is printed once (see "Not a leak"). |
+| 11 | Newest run of each workflow (Release, CI, Dependency metadata, Release rehearsal) | `gh run view <id> --log` to a file, then `--message-file` and the shape scan | 4 logs, 4657 lines | Terms clean. The only home paths are the runner's own (472 lines). No address, no IP (one version string has the shape of one), no token or key. The four signing secrets show as `***`. The certificate digest is printed twice in one step, in two spellings (see "Not a leak"). |
 | 12 | Template repository issue 2 | `gh api repos/InfiniteRoomLabs/template-repo/issues/2` (and its comments), then `--message-file` and the shape scan | 1 title and body, 0 comments | clean |
 | 13 | Other GitHub surfaces | `gh api` on commit comments, issues, the repository, and secret-scanning alerts | -- | 0 commit comments, 0 issues that are not pull requests, 19 pull requests, 0 forks, 0 secret-scanning alerts (open or resolved). Description unchanged, no topics, no homepage. |
-| 14 | The known item at `HEAD` | `git grep -I -o -i -E '<home-path shapes>' HEAD`, and the account-name check on the report's current text | whole `HEAD` tree | The report no longer holds an absolute path. The whole tree has 2 home-path shapes, both the documented placeholder `C:/Users/...`. |
+| 14 | The known item at `HEAD` | `git grep -I -o -i -E '<home-path shapes>' HEAD`, and a read of the report's current text | whole `HEAD` tree | The report no longer holds an absolute path. The whole tree has 2 home-path shapes, both the documented placeholder `C:/Users/...`. |
 
 In all, `--message-file` ran on 18 files (the GitHub text, the 4 logs, the range's and pull request 19's messages, and the fixed report). Each printed `redaction-check: clean`.
 
@@ -45,12 +44,12 @@ These are ripgrep patterns. Each was first shown to match a made-up value in a c
 - **Long hex and base64 runs** [2].
 - **Windows default host names** [1].
 - **Sensitive file names:** keystores, `.env`, `fnox.toml`, `mise.local.toml`, `local.properties`, ssh keys, and the issue tracker's private configuration files [10 of 10].
-- **Needles, counted and never displayed:** this machine's account name, the owner's surname, the owner's personal e-mail address, and the owner's GitHub account. Each was shown to fire on a real copy of that value taken from public history. Those control files were deleted afterwards.
+- **Needles, counted and never displayed:** this machine's account name, the owner's surname, the owner's personal e-mail address, and the owner's GitHub account. Each was shown to fire on a real copy of that value. Those control files were deleted afterwards.
 
 ## How sure each "clean" is
 
 - **Term-list check, `--commits`:** shown to work with the live list on this machine. A range already known from the first audit to hold a term ended `not clean` with term findings and identity refusals (exit 1). The commit and file-version counts in rows 1 and 5 match git's own.
-- **Term-list check, `--message-file`:** a file holding a value known to be on the list ended `not clean`, naming the term's number (exit 1).
+- **Term-list check, `--message-file`:** a file holding a value known to be on the list ended `not clean`, naming the term's number (exit 1). The term list was also shown not to hold some values of the kinds found earlier; for those, only the shape scan and the needles stand.
 - **Identity:** the check's guard passed the range, and the domain count in row 6 accounts for every one of the 68 address lines.
 - **Shape scan:** every pattern matched its made-up control in the same run that searched the corpus. Every hit in the corpus was read, and each was a documented placeholder, a public value, or an identifier.
 - **GitHub text:** rests on `gh api --paginate`. The counts agree with the repository (19 pull requests, 19 pull request refs).
@@ -58,9 +57,10 @@ These are ripgrep patterns. Each was first shown to match a made-up value in a c
 ## What a scan of this kind cannot see
 
 - **Values that are on no list and have no shape.** A "clean" line from the repository's check means "none of the configured terms". The term list is configuration outside the repository, and its completeness cannot be checked here (reading it is not allowed). A private value with no recognizable shape (a name, a place, a number) is visible only if it is on that list.
-- **Commits GitHub keeps outside the branches in this window.** The repository's events feed has no events yet for Phase 10's pushes, the v0.8.0 tag, or the rehearsal branch. So commits that GitHub serves by id but no ref reaches could not be listed for this window the way the first audit listed them. The pull request timelines (no force push) and `git ls-remote` stand in for it. A branch pushed and deleted without a pull request would not be seen.
+- **Commits GitHub keeps outside the branches in this window.** Commits that no ref reaches could not be enumerated for this window. The pull request timelines (no force push) and `git ls-remote` stand in for it. A branch pushed and deleted without a pull request would not be seen.
 - **Copies outside the API:** cached commit and compare pages, the Activity view, search indexes, and third-party archives. The repository has 0 forks.
-- **Only part of the workflow output.** 4 of the 23 runs since the first audit were read: the newest of each workflow. No artifact was downloaded. The v0.8.0 APK was not unpacked. It was built on a GitHub runner from the scanned commit `9b91981`, its checksum file matches GitHub's own digest, and the first audit's scans of the earlier APKs were clean.
+- **Host names.** None was a needle, and the shape scan knows only default names; a chosen host name has no shape.
+- **Only part of the workflow output.** Of the runs since the first audit, 4 were read: the newest of each workflow. Check-run annotations were not read. No artifact was downloaded. The v0.8.0 APK was not unpacked. It was built on a GitHub runner from the scanned commit `9b91981`, its checksum file matches GitHub's own digest, and the first audit's scans of the earlier APKs were clean.
 - **Machines and clones outside GitHub:** local-only branches and the second machine's clone were not inspected.
 
 ## Findings, by kind
@@ -72,7 +72,7 @@ These are ripgrep patterns. Each was first shown to match a made-up value in a c
 **Not a leak (public by design):**
 - The owner's display name in author and committer lines, as on every commit.
 - The owner's GitHub account inside the no-reply addresses that the identity guard requires.
-- The signing certificate's digest, printed once in the Release log. It is a repository variable, not a secret, and it is in every APK anyway. `docs/release.md` now says so.
+- The signing certificate's digest, printed in the Release log. It is a repository variable, not a secret, and it is in every APK anyway. `docs/release.md` now says so.
 - Generic words in `CLAUDE.md` for where the private issue tracker runs. There is no host name or address.
 - Placeholder values in tests and docs: `example.invalid`, `<id>+<login>`, `C:/Users/...`, loopback addresses, and a test token named "not a token".
 
@@ -86,7 +86,7 @@ These are the same kinds as the first audit; this run found nothing new.
 - **Publishing the certificate digest somewhere lasting**, as the verification anchor.
 - **Community files and settings:** CONTRIBUTING, a code of conduct, issue and pull request templates, and the unused wiki and Projects. These need a decision or a GitHub setting, so they were left alone.
 
-## Doc corrections made (uncommitted)
+## Doc corrections made (committed with this report)
 
 These come from the first audit's list. Each sentence was checked against the code and the repository before it was changed.
 
@@ -97,4 +97,4 @@ These come from the first audit's list. Each sentence was checked against the co
 
 Each edited file is ASCII and ran `redaction-check: clean` through `--message-file`.
 
-**Checked and not changed:** `docs/progress.md`'s sentence that the 2026-12-10 rewrite changed no tree, message, or date is true. All 23 commits that rewrite replaced have the same tree and message as their rewritten copies.
+**Checked and not changed:** `docs/progress.md`'s sentence that the 2026-12-10 rewrite changed no tree, message, or date is true.
