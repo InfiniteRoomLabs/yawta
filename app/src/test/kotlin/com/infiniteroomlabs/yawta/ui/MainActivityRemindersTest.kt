@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
@@ -89,9 +90,10 @@ class MainActivityRemindersTest {
         controller = started
         waitFor("Sample Week")
         val today = ready(started.get()).today
-        // Another day of the week, then another screen.
+        // Another day of the week, then another screen. The week strip scrolls sideways here and shows
+        // the selected day, so on a Sunday Monday is outside it until it is scrolled to.
         val other = if (today.dayOfWeek.value == 1) "Tuesday" else "Monday"
-        compose.onNode(hasContentDescription(other, substring = true)).performClick()
+        compose.onNode(hasContentDescription(other, substring = true)).performScrollTo().performClick()
         compose.waitUntil(TIMEOUT_MS) { ready(started.get()).selected != today }
         nav("Settings").performClick()
         waitFor("Import plan")
