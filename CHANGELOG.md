@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - A public-readiness audit of the repository's history and of what is public on GitHub, with its report in `docs/phases/11/reports/`.
-- A design file of the app as it stands, `docs/design/AppDesign.figcraft` (FigCraft): the color tokens in light and dark, the type scale, the components, every screen and dialog with the sample plan, and a click-through prototype, laid out in the app's two fonts. It describes the app; the code and the design spec stay the source of truth.
+- A design file of the app as it stands, `docs/design/AppDesign.figcraft` (FigCraft): the color tokens in light and dark, the type scale, the components, every screen and dialog with the sample plan, and a click-through prototype, laid out in the app's two fonts. Its building blocks (the screen shell, cards, item rows, dialogs, and the rows of each screen) are components with properties and slots, every screen in the file is assembled from them, so a change to a component shows in every screen that uses it, and a Templates page has one screen of each kind to start a new screen from. It describes the app; the code and the design spec stay the source of truth.
 
 ## [0.8.0] - 2026-12-18
 
