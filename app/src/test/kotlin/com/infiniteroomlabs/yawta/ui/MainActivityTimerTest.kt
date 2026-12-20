@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -59,10 +60,14 @@ class MainActivityTimerTest {
         condition: () -> Boolean,
     ) = compose.waitUntil(what, TIMEOUT_MS) { condition() }
 
-    /** Shows Monday, a training day with the mobility block and its timers, whatever today is. */
+    /**
+     * Shows Monday, a training day with the mobility block and its timers, whatever today is. The week
+     * strip scrolls sideways on this screen and brings the selected day into view, so on a Sunday
+     * Monday starts outside it, where a click reaches nothing: it is scrolled to first.
+     */
     private fun showMonday() {
         waitFor("the plan") { compose.onAllNodesWithText("Sample Week").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasContentDescription("Monday", substring = true)).performClick()
+        compose.onNode(hasContentDescription("Monday", substring = true)).performScrollTo().performClick()
     }
 
     private fun startThePlank() {
